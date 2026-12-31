@@ -10,6 +10,8 @@
 #include "mc125/world/furnace.h"
 #include "mc125/world/item_drops.h"
 #include "mc125/world/mobs.h"
+#include "mc125/audio/sound_engine.h"
+#include "mc125/world/player_vitals.h"
 #include "mc125/world/inventory.h"
 #include "mc125/world/local_world.h"
 #include "mc125/world/physics.h"
@@ -411,6 +413,9 @@ int run_singleplayer(const std::string& world_dir, const play_options& opts) {
     mc125::world::item_drop_manager item_drops;
     mc125::world::entity_tracker drop_tracker;
     mc125::world::mob_manager mobs(lw.seed());
+    mc125::world::player_vitals vitals;
+    mc125::audio::sound_engine sound;
+    double prev_player_y = player.y;
     (void)mobs.spawn(mc125::world::mob_type::pig, player.x + 4.0, player.y, player.z + 4.0);
     (void)mobs.spawn(mc125::world::mob_type::sheep, player.x - 4.0, player.y, player.z + 3.0);
     auto schedule_block_updates = [&](std::int32_t bx, std::int32_t by, std::int32_t bz) {
@@ -536,6 +541,7 @@ int run_singleplayer(const std::string& world_dir, const play_options& opts) {
                             static_cast<std::int16_t>(broken), 1U);
                     }
                     lw.world().set_block(hit->x, hit->y, hit->z, 0, 0);
+                    sound.play(mc125::audio::sound_event::block_break);
                     lw.world().relight_block(hit->x, hit->y, hit->z);
                     schedule_block_updates(hit->x, hit->y, hit->z);
                     mark_block_dirty(hit->x, hit->z);
@@ -584,6 +590,7 @@ int run_singleplayer(const std::string& world_dir, const play_options& opts) {
                                              static_cast<std::uint16_t>(static_cast<std::uint8_t>(place_id)), 0);
                         lw.world().relight_block(hit->place_x, hit->place_y, hit->place_z);
                         schedule_block_updates(hit->place_x, hit->place_y, hit->place_z);
+                        sound.play(mc125::audio::sound_event::block_place);
                         mark_block_dirty(hit->place_x, hit->place_z);
                     }
                 }
@@ -621,6 +628,8 @@ int run_singleplayer(const std::string& world_dir, const play_options& opts) {
         r.set_world_time(lw.time());
         r.render_frame(opts.width, opts.height, cam, frame_meshes);
         auto hud_st = make_hud_state(hotbar);
+        hud_st.health = vitals.health;
+        hud_st.food = vitals.food;
         hud_st.station_open = (station_mode != 0U);
         hud_st.station_grid_size = station_mode;
         if (station_mode == 4U) {
@@ -641,8 +650,26 @@ int run_singleplayer(const std::string& world_dir, const play_options& opts) {
             for (int t = 0; t < ticks; ++t) {
                 executed_ticks += tick_scheduler.tick(lw.world());
                 item_drops.tick(lw.world());
-                mobs.tick(lw.world());
-                (void)item_drops.collect_near(player.x, player.y + 0.5, player.z, 1.5, hotbar);
+                vitals.tick();
+                const auto mob_dmg = mobs.tick_with_target(lw.world(), player.x, player.y, player.z);
+                if (mob_dmg > 0 && vitals.apply_damage(mob_dmg)) {
+                    sound.play(mc125::audio::sound_event::hurt);
+                }
+                const auto fall_dmg = vitals.update_fall(player.y - prev_player_y, player.on_ground);
+                prev_player_y = player.y;
+                if (fall_dmg > 0) {
+                    sound.play(mc125::audio::sound_event::hurt);
+                }
+                if (vitals.is_dead()) {
+                    vitals.respawn();
+                    player.x = static_cast<double>(lw.spawn_x()) + 0.5;
+                    player.y = static_cast<double>(lw.spawn_y());
+                    player.z = static_cast<double>(lw.spawn_z()) + 0.5;
+                    prev_player_y = player.y;
+                }
+                if (item_drops.collect_near(player.x, player.y + 0.5, player.z, 1.5, hotbar) > 0U) {
+                    sound.play(mc125::audio::sound_event::pickup);
+                }
                 for (auto& kv : furnaces) {
                     const bool was_burning = kv.second.is_burning();
                     kv.second.tick();

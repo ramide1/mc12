@@ -126,4 +126,26 @@ TEST(ChunkMesherTest, UnlitFaceUsesLowShadeInsteadOfFullBright) {
     }
 }
 
+
+TEST(ChunkMesherTest, RendersSlabTorchAndLoweredFluidShapes) {
+    mc125::world::world_cache w;
+    w.apply_pre_chunk(mc125::protocol::pkt_pre_chunk{0, 0, true});
+    w.set_block(2, 4, 2, 44U, 0U);  // slab
+    w.set_block(6, 4, 6, 50U, 5U);  // torch
+    w.set_block(10, 4, 10, 9U, 0U); // still water
+
+    const auto mesh = mc125::render::build_chunk_mesh(w, 0, 0);
+    // 3 non-cubic blocks * 6 faces = 18 quads
+    EXPECT_EQ(mesh.indices.size(), 18U * 6U);
+
+    bool found_half_height = false;
+    bool found_water_top = false;
+    for (const auto& v : mesh.vertices) {
+        if (v.y > 4.49F && v.y < 4.51F) found_half_height = true;
+        if (v.y > 4.87F && v.y < 4.88F) found_water_top = true;
+    }
+    EXPECT_TRUE(found_half_height);
+    EXPECT_TRUE(found_water_top);
+}
+
 }  // namespace

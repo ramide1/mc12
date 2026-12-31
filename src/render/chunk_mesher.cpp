@@ -232,7 +232,52 @@ chunk_mesh build_chunk_mesh(
                     const std::uint16_t id = col->get_block_id(lx, wy, lz);
                     if (id == 0U) continue;
                     const auto& info = registries::get_block_info(id);
-                    if (info.shape != registries::block_render_shape::full_cube) {
+                    const bool is_slab = (id == 44U);
+                    const bool is_torch = (id == 50U || id == 75U || id == 76U);
+                    const bool is_fluid = (id == 8U || id == 9U || id == 10U || id == 11U);
+                    if (info.shape != registries::block_render_shape::full_cube &&
+                        !is_slab && !is_torch && !is_fluid) {
+                        continue;
+                    }
+                    if (is_slab || is_torch || is_fluid) {
+                        const std::int32_t wx = world_ox + lx;
+                        const std::int32_t wz = world_oz + lz;
+                        const float x0 = static_cast<float>(lx) + (is_torch ? 0.4375F : 0.0F);
+                        const float x1 = static_cast<float>(lx) + (is_torch ? 0.5625F : 1.0F);
+                        const float y0 = static_cast<float>(wy);
+                        const float y1 = static_cast<float>(wy) + (is_slab ? 0.5F : (is_torch ? 0.625F : 0.875F));
+                        const float z0 = static_cast<float>(lz) + (is_torch ? 0.4375F : 0.0F);
+                        const float z1 = static_cast<float>(lz) + (is_torch ? 0.5625F : 1.0F);
+                        const std::uint8_t tile = terrain_tile_index(id, block_face::pos_y);
+                        const float u0 = static_cast<float>(tile % 16U) / 16.0F;
+                        const float v0 = static_cast<float>(tile / 16U) / 16.0F;
+                        const float u1 = u0 + 1.0F / 16.0F;
+                        const float v1 = v0 + 1.0F / 16.0F;
+                        const std::uint8_t bl = world.get_block_light(wx, wy, wz);
+                        const std::uint8_t sl = world.get_sky_light(wx, wy, wz);
+                        for (const auto& f : all_faces) {
+                            if (is_fluid) {
+                                const auto nid = world.get_block_id(wx + f.dx, wy + f.dy, wz + f.dz);
+                                if (nid == 8U || nid == 9U || nid == 10U || nid == 11U) continue;
+                                if (registries::get_block_info(nid).opaque) continue;
+                            }
+                            const std::uint32_t base = static_cast<std::uint32_t>(mesh.vertices.size());
+                            for (int vi = 0; vi < 4; ++vi) {
+                                const auto& c = f.corners[static_cast<std::size_t>(vi)];
+                                const float px = (c[0] == 0) ? x0 : x1;
+                                const float py = (c[1] == 0) ? y0 : y1;
+                                const float pz = (c[2] == 0) ? z0 : z1;
+                                const float u = (vi == 1 || vi == 2) ? u1 : u0;
+                                const float v = (vi == 2 || vi == 3) ? v0 : v1;
+                                mesh.vertices.push_back(chunk_vertex{px, py, pz, u, v, bl, sl, f.shade});
+                            }
+                            mesh.indices.push_back(base + 0U);
+                            mesh.indices.push_back(base + 1U);
+                            mesh.indices.push_back(base + 2U);
+                            mesh.indices.push_back(base + 0U);
+                            mesh.indices.push_back(base + 2U);
+                            mesh.indices.push_back(base + 3U);
+                        }
                         continue;
                     }
 
