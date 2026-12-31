@@ -22,6 +22,9 @@ Clean-room C++17 implementation of **vanilla Minecraft 1.2.5** (MCP 6.2, network
 - **`mc125_world_state`**:
   - `chunk_section`, `chunk_column`, `world_cache` (`block_light`/`sky_light` accessors + 2-phase BFS `relight_block`).
   - `inventory`: 9-slot `hotbar` and `item_stack` (max 64 per stack) used by both singleplayer and multiplayer.
+  - `crafting`: 2×2 / 3×3 vanilla MC 1.2.5 shaped recipe matcher (planks, sticks, table, torches, furnace, chest, wood/stone tools).
+  - `entity_tracker`: multiplayer entity state (`player`, `mob`, `pickup`) with fixed-point positions, velocity, and 3D box rendering.
+  - `tick_clock`: fixed-timestep 20 TPS (50 ms/tick) accumulator for singleplayer simulation.
   - `local_world`: single-player superflat and deterministic procedural terrain generation (`java_random`), gzipped NBT `level.dat` (`version = 19133`, with `Player.Pos` and `Player.Inventory` persistence), and Anvil `.mca` save/load.
   - `raycast`: 3D voxel DDA (`raycast_blocks`) for breaking/placing blocks with normal and adjacent coordinates.
   - `physics`: `player_body` (`0.6 × 1.8`, eye `1.62`) with gravity, jump, and axis-separated AABB world collision.

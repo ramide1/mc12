@@ -96,6 +96,7 @@ target_link_libraries(mc125_protocol_29
 add_library(mc125_world_state STATIC
     src/world/chunk.cpp
     src/world/inventory.cpp
+    src/world/crafting.cpp
     src/world/local_world.cpp
     src/world/physics.cpp
     src/world/raycast.cpp
@@ -182,6 +183,7 @@ if(MC125_BUILD_TESTS)
         tests/world/test_raycast.cpp
         tests/world/test_tick_clock.cpp
         tests/world/test_entity_tracker.cpp
+        tests/world/test_crafting.cpp
         tests/render/test_chunk_mesher.cpp
         tests/render/test_renderer.cpp
         tests/input/test_input_state.cpp
