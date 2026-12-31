@@ -49,8 +49,9 @@ add_library(mc125_registries STATIC
 target_include_directories(mc125_registries PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
 target_link_libraries(mc125_registries PRIVATE mc125_compiler_flags)
 
-# Module: assets (single assets.zip reader)
+# Module: assets (single assets.zip reader + PNG decoder)
 add_library(mc125_assets STATIC
+    src/assets/png_decoder.cpp
     src/assets/zip_reader.cpp
 )
 target_include_directories(mc125_assets PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
@@ -163,6 +164,7 @@ if(MC125_BUILD_TESTS)
         tests/core/test_binary_io.cpp
         tests/rng/test_java_random.cpp
         tests/registries/test_blocks.cpp
+        tests/assets/test_png_decoder.cpp
         tests/assets/test_zip_reader.cpp
         tests/nbt/test_nbt.cpp
         tests/storage/test_anvil_region.cpp
