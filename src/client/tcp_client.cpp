@@ -12,6 +12,7 @@
 #else
 #include <arpa/inet.h>
 #include <netdb.h>
+#include <sys/select.h>
 #include <sys/socket.h>
 #include <unistd.h>
 #endif
@@ -116,6 +117,32 @@ bool tcp_client::connect_to(const std::string& host, std::uint16_t port) {
     }
     fd_ = connected_fd;
     return true;
+}
+
+
+bool tcp_client::has_readable_data(int timeout_ms) const noexcept {
+    if (fd_ == invalid_socket_) return false;
+    fd_set read_fds;
+    FD_ZERO(&read_fds);
+#ifdef _WIN32
+    FD_SET(static_cast<SOCKET>(fd_), &read_fds);
+#else
+    FD_SET(fd_, &read_fds);
+#endif
+    struct timeval tv{};
+    const int clamped_ms = (timeout_ms < 0) ? 0 : timeout_ms;
+    tv.tv_sec = clamped_ms / 1000;
+    tv.tv_usec = (clamped_ms % 1000) * 1000;
+#ifdef _WIN32
+    const int ready = ::select(0, &read_fds, nullptr, nullptr, &tv);
+#else
+    const int ready = ::select(fd_ + 1, &read_fds, nullptr, nullptr, &tv);
+#endif
+#ifdef _WIN32
+    return ready > 0 && FD_ISSET(static_cast<SOCKET>(fd_), &read_fds) != 0;
+#else
+    return ready > 0 && FD_ISSET(fd_, &read_fds) != 0;
+#endif
 }
 
 bool tcp_client::send_all(const std::vector<std::uint8_t>& bytes) const {

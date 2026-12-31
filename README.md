@@ -1,21 +1,46 @@
 # mc12
 
-Clean-room C++17 implementation of the **vanilla Minecraft 1.2.5** client (network protocol version 29, Anvil 19133).
+Clean-room C++17 implementation of **vanilla Minecraft 1.2.5** (MCP 6.2, network protocol version 29, Anvil region format 19133).
 
-- No dedicated server, no Forge/FML, no jar mods.
+- **Client + functional Singleplayer** (no dedicated server, no Forge/FML, no jar mods).
 - Binary-compatible with external vanilla Minecraft 1.2.5 servers.
-- Graphics/windowing/keyboard/mouse backend: **GLFW** (optional V2 flag `-DMC125_ENABLE_GLFW=ON`).
-- Gamepad/controller compatibility backend: **SDL3** (optional V2 flag `-DMC125_ENABLE_SDL3_GAMEPAD=ON`).
-- Assets are loaded from a single user-packaged `assets.zip` archive (not included in this repository).
+- **OpenGL 1.0–4.x renderer**: minimum OpenGL 1.0 fixed-function fallback, compatibility path for 2.x, and automatic 3.x/4.x Core pipeline (VAO/VBO/EBO + version-matched GLSL shaders loaded via `glfwGetProcAddress`).
+- **Graphics / windowing / keyboard / mouse**: **GLFW** (`-DMC125_ENABLE_GLFW=ON`).
+- **Gamepad / controller compatibility only**: **SDL3** (`-DMC125_ENABLE_SDL3_GAMEPAD=ON`).
+- Assets are loaded from a single user-packaged `assets/assets.zip` archive (gitignored, not included in this repository).
+- CI matrix (`.github/workflows/ci.yml`): **Linux x64, Linux arm64, Windows x64, Windows arm64**.
+
+## Implemented Modules
+
+- **`mc125_core_io`**: big-endian binary reader/writer, Modified UTF-8 (`0xC0 0x80` null), Java UTF-16BE with surrogate pairs.
+- **`mc125_java_rng`**: exact 48-bit `java.util.Random` LCG (`0x5DEECE66DULL`, `0xBULL`).
+- **`mc125_registries`**: vanilla MC 1.2.5 block registry (IDs 0–122: name, solid, opaque, light opacity/emission, render shape).
+- **`mc125_assets`**: clean-room ZIP reader (Stored `0` / Deflate `8` + CRC32), clean-room PNG decoder (8-bit non-interlaced, color types `0/2/3/4/6`, `PLTE` + `tRNS`, scanline filters `0..4`, `zlib`), and `texture_loader` (`load_png_from_zip`, `load_terrain_atlas`).
+- **`mc125_nbt`**: NBT tags `0–11` (including `TAG_Int_Array`) with gzip/zlib compression.
+- **`mc125_storage_anvil`**: `.mca` 32×32 chunk region reader/writer (2×4 KiB header sectors, timestamps, zlib/gzip).
+- **`mc125_protocol_29`**: binary codecs for `0x00`, `0x01`, `0x02`, `0x03`, `0x04`, `0x05`, `0x06`, `0x09`, `0x0A`, `0x0B`, `0x0C`, `0x0D`, `0x0E`, `0x10`, `0x12`, `0x32`, `0x33`, `0x34`, `0x35`, `0x82`, `0xFA`, `0xFE`, `0xFF`.
+- **`mc125_world_state`**: `chunk_section`, `chunk_column`, `world_cache` (`block_light`/`sky_light` accessors + 2-phase BFS `relight_block`), and `local_world` (single-player superflat generation, gzipped NBT `level.dat`, Anvil `.mca` save/load).
+- **`mc125_render`**: `chunk_mesher` (opaque face culling, 16×16 `terrain.png` UV atlas, `block_light`/`sky_light` sampling, smooth shading + vertex AO + quad diagonal flip) and multi-backend `renderer` (`gl_1x_fixed`, `gl_2x_compat`, `gl_3x_4x_core`, `terrain.png` texture upload from `assets.zip`).
+- **`mc125_platform`**: `input_state` (deadzone + clamping), `glfw_window` (GL version fallback `4.6 → 1.0`), `sdl3_gamepad` (gamepad-only).
+- **`mc125_client_net` / `mc125_client`**: cross-platform Winsock2/POSIX `tcp_client` with non-blocking `select()` readiness check, persistent `client_session` (auto-reply `0x00`, auto-echo `0x0D`, callbacks), and CLI modes (`ping`, `connect`, `play`, `singleplayer`).
 
 ## Build & Test
 
 ```bash
+# Headless build with ASan/UBSan
 cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DMC125_SANITIZE=ON
 cmake --build build
 ctest --test-dir build --output-on-failure
 python3 scripts/run_compat_tests.py
 python3 scripts/verify_clean_room.py
+```
+
+To enable graphical windowing and OpenGL rendering (and optional SDL3 gamepad support):
+
+```bash
+cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DMC125_ENABLE_GLFW=ON
+# optional: -DMC125_ENABLE_SDL3_GAMEPAD=ON
+cmake --build build
 ```
 
 ## Packaging Your Own Assets
@@ -28,6 +53,15 @@ python3 scripts/extract_user_assets.py --jar /path/to/1.2.5.jar
 ## CLI Usage
 
 ```bash
+# Server list ping (0xFE)
 ./build/mc125_client ping 127.0.0.1 25565
-./build/mc125_client connect 127.0.0.1 25565 Steve
+
+# Headless protocol 29 session
+./build/mc125_client connect 127.0.0.1 25565 Steve --max-packets 20
+
+# Visual multiplayer client (non-blocking network + camera input + OpenGL 1.0-4.x)
+./build/mc125_client play 127.0.0.1 25565 Steve --assets ./assets/assets.zip --width 1280 --height 720
+
+# Functional single-player world (creates/loads level.dat and region/*.mca)
+./build/mc125_client singleplayer ./worlds/MyWorld --seed 12345 --assets ./assets/assets.zip --width 1280 --height 720
 ```

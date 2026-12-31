@@ -1,0 +1,265 @@
+#include "mc125/world/local_world.h"
+
+#include "mc125/nbt/compression.h"
+#include "mc125/nbt/nbt.h"
+#include "mc125/storage/anvil_region.h"
+
+#include <algorithm>
+#include <filesystem>
+#include <fstream>
+#include <vector>
+
+namespace mc125::world {
+
+namespace {
+
+int floor_div_32(std::int32_t v) noexcept {
+    return (v >= 0) ? (v >> 5) : ((v - 31) / 32);
+}
+
+int mod_32(std::int32_t v) noexcept {
+    const int r = v % 32;
+    return (r < 0) ? (r + 32) : r;
+}
+
+std::string region_file_path(const std::string& world_dir, std::int32_t chunk_x,
+                             std::int32_t chunk_z) {
+    const int rx = floor_div_32(chunk_x);
+    const int rz = floor_div_32(chunk_z);
+    return (std::filesystem::path(world_dir) / "region" /
+            ("r." + std::to_string(rx) + "." + std::to_string(rz) + ".mca")).string();
+}
+
+std::optional<std::vector<std::uint8_t>> read_all_bytes(const std::string& path) {
+    std::ifstream in(path, std::ios::binary | std::ios::ate);
+    if (!in) return std::nullopt;
+    const auto sz = in.tellg();
+    if (sz < 0) return std::nullopt;
+    std::vector<std::uint8_t> buf(static_cast<std::size_t>(sz));
+    in.seekg(0, std::ios::beg);
+    if (!buf.empty() && !in.read(reinterpret_cast<char*>(buf.data()), sz)) {
+        return std::nullopt;
+    }
+    return buf;
+}
+
+bool write_all_bytes(const std::string& path, const std::vector<std::uint8_t>& bytes) {
+    std::ofstream out(path, std::ios::binary | std::ios::trunc);
+    if (!out) return false;
+    if (!bytes.empty()) {
+        out.write(reinterpret_cast<const char*>(bytes.data()),
+                  static_cast<std::streamsize>(bytes.size()));
+    }
+    return out.good();
+}
+
+const nbt::tag* find_in_compound(const nbt::compound_tag& comp, const std::string& key) {
+    const auto it = comp.find(key);
+    return (it == comp.end()) ? nullptr : &it->second;
+}
+
+template <std::size_t N>
+nbt::tag make_byte_array_tag(const std::array<std::uint8_t, N>& arr) {
+    std::vector<std::int8_t> out(N);
+    for (std::size_t i = 0; i < N; ++i) {
+        out[i] = static_cast<std::int8_t>(arr[i]);
+    }
+    return nbt::tag{std::move(out)};
+}
+
+template <std::size_t N>
+bool copy_byte_array_tag(const nbt::compound_tag& comp, const char* key,
+                         std::array<std::uint8_t, N>& dst) {
+    const auto* v = find_in_compound(comp, key);
+    if (!v) return false;
+    const auto* bytes = std::get_if<std::vector<std::int8_t>>(&v->value);
+    if (!bytes || bytes->size() != N) return false;
+    for (std::size_t i = 0; i < N; ++i) {
+        dst[i] = static_cast<std::uint8_t>((*bytes)[i]);
+    }
+    return true;
+}
+
+}  // namespace
+
+void local_world::generate_flat_chunk(std::int32_t chunk_x, std::int32_t chunk_z) {
+    world_.apply_pre_chunk(protocol::pkt_pre_chunk{chunk_x, chunk_z, true});
+    const std::int32_t ox = chunk_x * 16;
+    const std::int32_t oz = chunk_z * 16;
+
+    for (int lz = 0; lz < 16; ++lz) {
+        for (int lx = 0; lx < 16; ++lx) {
+            const std::int32_t wx = ox + lx;
+            const std::int32_t wz = oz + lz;
+            world_.apply_block_change(protocol::pkt_block_change{wx, 0, wz, 7, 0});  // bedrock
+            world_.apply_block_change(protocol::pkt_block_change{wx, 1, wz, 3, 0});  // dirt
+            world_.apply_block_change(protocol::pkt_block_change{wx, 2, wz, 3, 0});  // dirt
+            world_.apply_block_change(protocol::pkt_block_change{wx, 3, wz, 2, 0});  // grass
+            for (int y = 4; y < 16; ++y) {
+                world_.set_sky_light(wx, y, wz, 15U);
+            }
+        }
+    }
+}
+
+bool local_world::save_level_dat(const std::string& world_dir) const {
+    std::error_code ec;
+    std::filesystem::create_directories(std::filesystem::path(world_dir) / "region", ec);
+    if (ec) return false;
+
+    nbt::compound_tag data;
+    data["LevelName"] = nbt::tag{level_name_};
+    data["RandomSeed"] = nbt::tag{seed_};
+    data["Time"] = nbt::tag{world_time_};
+    data["SpawnX"] = nbt::tag{spawn_x_};
+    data["SpawnY"] = nbt::tag{spawn_y_};
+    data["SpawnZ"] = nbt::tag{spawn_z_};
+    data["version"] = nbt::tag{std::int32_t{19133}};  // Anvil format
+
+    nbt::compound_tag root_comp;
+    root_comp["Data"] = nbt::tag{std::move(data)};
+    const nbt::named_tag root{"", nbt::tag{std::move(root_comp)}};
+
+    const auto raw = nbt::encode_nbt(root);
+    if (!raw.has_value()) return false;
+    const auto gz = nbt::compress_bytes(*raw, nbt::compression_format::gzip);
+    if (!gz.has_value()) return false;
+
+    return write_all_bytes((std::filesystem::path(world_dir) / "level.dat").string(), *gz);
+}
+
+bool local_world::load_level_dat(const std::string& world_dir) {
+    const auto gz = read_all_bytes((std::filesystem::path(world_dir) / "level.dat").string());
+    if (!gz.has_value()) return false;
+
+    const auto raw = nbt::decompress_bytes(*gz, nbt::compression_format::gzip);
+    if (!raw.has_value()) return false;
+
+    const auto root = nbt::decode_nbt(*raw);
+    if (!root.has_value()) return false;
+
+    const auto* root_comp = std::get_if<nbt::compound_tag>(&root->root.value);
+    if (!root_comp) return false;
+    const auto* data_val = find_in_compound(*root_comp, "Data");
+    if (!data_val) return false;
+    const auto* data = std::get_if<nbt::compound_tag>(&data_val->value);
+    if (!data) return false;
+
+    if (const auto* v = find_in_compound(*data, "LevelName")) {
+        if (const auto* s = std::get_if<std::string>(&v->value)) level_name_ = *s;
+    }
+    if (const auto* v = find_in_compound(*data, "RandomSeed")) {
+        if (const auto* i = std::get_if<std::int64_t>(&v->value)) seed_ = *i;
+    }
+    if (const auto* v = find_in_compound(*data, "Time")) {
+        if (const auto* i = std::get_if<std::int64_t>(&v->value)) world_time_ = *i;
+    }
+    if (const auto* v = find_in_compound(*data, "SpawnX")) {
+        if (const auto* i = std::get_if<std::int32_t>(&v->value)) spawn_x_ = *i;
+    }
+    if (const auto* v = find_in_compound(*data, "SpawnY")) {
+        if (const auto* i = std::get_if<std::int32_t>(&v->value)) spawn_y_ = *i;
+    }
+    if (const auto* v = find_in_compound(*data, "SpawnZ")) {
+        if (const auto* i = std::get_if<std::int32_t>(&v->value)) spawn_z_ = *i;
+    }
+    return true;
+}
+
+bool local_world::save_chunk_anvil(const std::string& world_dir,
+                                   std::int32_t chunk_x,
+                                   std::int32_t chunk_z) const {
+    const auto* col = world_.find_chunk(chunk_x, chunk_z);
+    if (!col) return false;
+
+    std::error_code ec;
+    std::filesystem::create_directories(std::filesystem::path(world_dir) / "region", ec);
+    if (ec) return false;
+
+    const std::string mca_path = region_file_path(world_dir, chunk_x, chunk_z);
+    storage::anvil_region region;
+    if (auto existing = storage::anvil_region::load_file(mca_path)) {
+        region = std::move(*existing);
+    }
+
+    nbt::list_tag sections_list;
+    sections_list.element_type = nbt::tag_type::compound;
+    for (std::size_t s = 0; s < chunk_section_count; ++s) {
+        if (!col->sections[s].has_value()) continue;
+        const auto& sec = *col->sections[s];
+        nbt::compound_tag sec_comp;
+        sec_comp["Y"] = nbt::tag{static_cast<std::int8_t>(s)};
+        sec_comp["Blocks"] = make_byte_array_tag(sec.blocks);
+        sec_comp["Data"] = make_byte_array_tag(sec.metadata);
+        sec_comp["BlockLight"] = make_byte_array_tag(sec.block_light);
+        sec_comp["SkyLight"] = make_byte_array_tag(sec.sky_light);
+        if (sec.has_add) {
+            sec_comp["Add"] = make_byte_array_tag(sec.add);
+        }
+        sections_list.elements.push_back(nbt::tag{std::move(sec_comp)});
+    }
+
+    nbt::compound_tag level;
+    level["xPos"] = nbt::tag{chunk_x};
+    level["zPos"] = nbt::tag{chunk_z};
+    level["Biomes"] = make_byte_array_tag(col->biomes);
+    level["Sections"] = nbt::tag{std::move(sections_list)};
+
+    nbt::compound_tag root_comp;
+    root_comp["Level"] = nbt::tag{std::move(level)};
+    const nbt::named_tag chunk_nbt{"", nbt::tag{std::move(root_comp)}};
+
+    if (!region.set_chunk_nbt(mod_32(chunk_x), mod_32(chunk_z), chunk_nbt)) {
+        return false;
+    }
+    return region.save_file(mca_path);
+}
+
+bool local_world::load_chunk_anvil(const std::string& world_dir,
+                                   std::int32_t chunk_x,
+                                   std::int32_t chunk_z) {
+    const std::string mca_path = region_file_path(world_dir, chunk_x, chunk_z);
+    const auto region = storage::anvil_region::load_file(mca_path);
+    if (!region.has_value()) return false;
+
+    const auto chunk_nbt = region->get_chunk_nbt(mod_32(chunk_x), mod_32(chunk_z));
+    if (!chunk_nbt.has_value()) return false;
+
+    const auto* root_comp = std::get_if<nbt::compound_tag>(&chunk_nbt->root.value);
+    if (!root_comp) return false;
+    const auto* level_val = find_in_compound(*root_comp, "Level");
+    if (!level_val) return false;
+    const auto* level = std::get_if<nbt::compound_tag>(&level_val->value);
+    if (!level) return false;
+
+    world_.apply_pre_chunk(protocol::pkt_pre_chunk{chunk_x, chunk_z, true});
+    const auto* col_const = world_.find_chunk(chunk_x, chunk_z);
+    if (!col_const) return false;
+    auto* col = const_cast<chunk_column*>(col_const);
+
+    (void)copy_byte_array_tag(*level, "Biomes", col->biomes);
+
+    if (const auto* secs_val = find_in_compound(*level, "Sections")) {
+        if (const auto* secs = std::get_if<nbt::list_tag>(&secs_val->value)) {
+            for (const auto& elem : secs->elements) {
+                const auto* sc = std::get_if<nbt::compound_tag>(&elem.value);
+                if (!sc) continue;
+                const auto* y_val = find_in_compound(*sc, "Y");
+                if (!y_val) continue;
+                const auto* y_byte = std::get_if<std::int8_t>(&y_val->value);
+                if (!y_byte || *y_byte < 0 || static_cast<std::size_t>(*y_byte) >= chunk_section_count) {
+                    continue;
+                }
+                auto& sec = col->sections[static_cast<std::size_t>(*y_byte)].emplace();
+                (void)copy_byte_array_tag(*sc, "Blocks", sec.blocks);
+                (void)copy_byte_array_tag(*sc, "Data", sec.metadata);
+                (void)copy_byte_array_tag(*sc, "BlockLight", sec.block_light);
+                (void)copy_byte_array_tag(*sc, "SkyLight", sec.sky_light);
+                sec.has_add = copy_byte_array_tag(*sc, "Add", sec.add);
+            }
+        }
+    }
+    return true;
+}
+
+}  // namespace mc125::world

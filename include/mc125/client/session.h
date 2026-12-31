@@ -55,6 +55,7 @@ public:
                                          const std::string& username,
                                          std::string& error_out);
 
+    [[nodiscard]] bool has_pending_data(int timeout_ms = 0) const noexcept { return tcp_.has_readable_data(timeout_ms); }
     [[nodiscard]] poll_status poll_next_packet(std::string& error_out);
     [[nodiscard]] bool send_chat(const std::string& message);
     [[nodiscard]] bool send_position_look();

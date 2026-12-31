@@ -5,7 +5,11 @@
 #include "mc125/platform/glfw_window.h"
 #include "mc125/render/chunk_mesher.h"
 #include "mc125/render/renderer.h"
+#include "mc125/world/local_world.h"
 
+#include <algorithm>
+#include <chrono>
+#include <cmath>
 #include <cstdint>
 #include <cstdlib>
 #include <iostream>
@@ -16,6 +20,29 @@
 #include <vector>
 
 namespace {
+
+constexpr float pi_f = 3.14159265358979323846F;
+
+void apply_camera_input(const mc125::input::input_state& input, float dt,
+                        double& x, double& y, double& z, float& yaw, float& pitch) noexcept {
+    constexpr float look_speed_deg = 90.0F;
+    constexpr float move_speed = 6.0F;
+
+    yaw += input.look_yaw_delta * look_speed_deg * dt;
+    pitch = std::clamp(pitch + input.look_pitch_delta * look_speed_deg * dt, -89.0F, 89.0F);
+
+    const float yaw_rad = yaw * (pi_f / 180.0F);
+    const float fx = -std::sin(yaw_rad);
+    const float fz = std::cos(yaw_rad);
+    const float rx = std::cos(yaw_rad);
+    const float rz = std::sin(yaw_rad);
+
+    const float speed = move_speed * (input.sprint ? 1.5F : 1.0F) * dt;
+    x += static_cast<double>((fx * input.move_forward + rx * input.move_strafe) * speed);
+    z += static_cast<double>((fz * input.move_forward + rz * input.move_strafe) * speed);
+    if (input.jump) y += static_cast<double>(speed);
+    if (input.sneak) y -= static_cast<double>(speed);
+}
 
 int run_ping(const std::string& host, std::uint16_t port) {
     const auto res = mc125::client::tcp_client::server_list_ping(host, port);
@@ -85,24 +112,22 @@ struct play_options {
     int width{1280};
     int height{720};
     std::size_t max_frames{0};
+    std::int64_t seed{0};
 };
 
-int run_play(const std::string& host, std::uint16_t port, const std::string& username,
-             const play_options& opts) {
-    mc125::platform::glfw_window window;
+bool setup_visual_renderer(mc125::platform::glfw_window& window,
+                           mc125::render::renderer& r,
+                           const play_options& opts) {
     if (!window.create(opts.width, opts.height, "MC 1.2.5 Clean-Room")) {
         std::cerr << "Failed to create GLFW/OpenGL window. "
                   << "Rebuild with -DMC125_ENABLE_GLFW=ON to enable visual mode.\n";
-        return 1;
+        return false;
     }
-
-    mc125::render::renderer r;
     if (!r.init(window.gl_major(), window.gl_minor())) {
         std::cerr << "Failed to initialize renderer for OpenGL "
                   << window.gl_major() << "." << window.gl_minor() << '\n';
-        return 1;
+        return false;
     }
-
     std::cout << "OpenGL " << window.gl_major() << "." << window.gl_minor()
               << " -> backend: " << mc125::render::backend_name(r.active_backend()) << '\n';
 
@@ -116,6 +141,16 @@ int run_play(const std::string& host, std::uint16_t port, const std::string& use
         } else {
             std::cerr << "Warning: terrain.png missing or invalid in " << opts.assets_path << '\n';
         }
+    }
+    return true;
+}
+
+int run_play(const std::string& host, std::uint16_t port, const std::string& username,
+             const play_options& opts) {
+    mc125::platform::glfw_window window;
+    mc125::render::renderer r;
+    if (!setup_visual_renderer(window, r, opts)) {
+        return 1;
     }
 
     using chunk_key = std::pair<std::int32_t, std::int32_t>;
@@ -143,10 +178,41 @@ int run_play(const std::string& host, std::uint16_t port, const std::string& use
 
     mc125::input::input_state input{};
     std::vector<mc125::render::chunk_mesh> frame_meshes;
+    double cam_x = session.player().x;
+    double cam_y = session.player().y > 0.0 ? session.player().y : static_cast<double>(session.player().spawn_y);
+    double cam_z = session.player().z;
+    float cam_yaw = session.player().yaw;
+    float cam_pitch = session.player().pitch;
+    auto last_time = std::chrono::steady_clock::now();
     std::size_t frames = 0;
 
     while (!window.should_close() && (opts.max_frames == 0U || frames < opts.max_frames)) {
+        const auto now = std::chrono::steady_clock::now();
+        const float dt = std::clamp(
+            std::chrono::duration<float>(now - last_time).count(), 0.0F, 0.1F);
+        last_time = now;
+
+        // Non-blocking drain of incoming protocol 29 packets
+        for (std::size_t drained = 0; drained < 64U && session.has_pending_data(0); ++drained) {
+            const auto st = session.poll_next_packet(err);
+            if (st == mc125::client::poll_status::disconnected ||
+                st == mc125::client::poll_status::error) {
+                break;
+            }
+            if (st == mc125::client::poll_status::unhandled_packet) {
+                break;
+            }
+        }
+
+        input = mc125::input::input_state{};
         window.poll_events(input);
+        const bool moved = (input.move_forward != 0.0F || input.move_strafe != 0.0F ||
+                            input.jump || input.sneak ||
+                            input.look_yaw_delta != 0.0F || input.look_pitch_delta != 0.0F);
+        apply_camera_input(input, dt, cam_x, cam_y, cam_z, cam_yaw, cam_pitch);
+        if (moved && session.is_connected()) {
+            (void)session.send_position_look();
+        }
 
         if (!dirty_chunks.empty()) {
             for (const auto& key : dirty_chunks) {
@@ -166,13 +232,12 @@ int run_play(const std::string& host, std::uint16_t port, const std::string& use
             frame_meshes.push_back(kv.second);
         }
 
-        const auto& p = session.player();
         mc125::render::camera cam;
-        cam.x = static_cast<float>(p.x);
-        cam.y = static_cast<float>(p.y > 0.0 ? p.y : static_cast<double>(p.spawn_y));
-        cam.z = static_cast<float>(p.z);
-        cam.yaw_deg = p.yaw;
-        cam.pitch_deg = p.pitch;
+        cam.x = static_cast<float>(cam_x);
+        cam.y = static_cast<float>(cam_y);
+        cam.z = static_cast<float>(cam_z);
+        cam.yaw_deg = cam_yaw;
+        cam.pitch_deg = cam_pitch;
 
         r.render_frame(opts.width, opts.height, cam, frame_meshes);
         window.swap_buffers();
@@ -183,18 +248,112 @@ int run_play(const std::string& host, std::uint16_t port, const std::string& use
     return 0;
 }
 
+int run_singleplayer(const std::string& world_dir, const play_options& opts) {
+    mc125::platform::glfw_window window;
+    mc125::render::renderer r;
+    if (!setup_visual_renderer(window, r, opts)) {
+        return 1;
+    }
+
+    mc125::world::local_world lw;
+    if (!lw.load_level_dat(world_dir)) {
+        lw.set_name("Singleplayer World");
+        lw.set_seed(opts.seed);
+        lw.set_spawn(8, 6, 8);
+        (void)lw.save_level_dat(world_dir);
+    }
+
+    std::vector<mc125::render::chunk_mesh> frame_meshes;
+    for (std::int32_t cz = -1; cz <= 1; ++cz) {
+        for (std::int32_t cx = -1; cx <= 1; ++cx) {
+            if (!lw.load_chunk_anvil(world_dir, cx, cz)) {
+                lw.generate_flat_chunk(cx, cz);
+                (void)lw.save_chunk_anvil(world_dir, cx, cz);
+            }
+        }
+    }
+    for (std::int32_t cz = -1; cz <= 1; ++cz) {
+        for (std::int32_t cx = -1; cx <= 1; ++cx) {
+            frame_meshes.push_back(mc125::render::build_chunk_mesh(lw.world(), cx, cz));
+        }
+    }
+
+    double cam_x = static_cast<double>(lw.spawn_x());
+    double cam_y = static_cast<double>(lw.spawn_y());
+    double cam_z = static_cast<double>(lw.spawn_z());
+    float cam_yaw = 0.0F;
+    float cam_pitch = -10.0F;
+    auto last_time = std::chrono::steady_clock::now();
+    std::size_t frames = 0;
+
+    while (!window.should_close() && (opts.max_frames == 0U || frames < opts.max_frames)) {
+        const auto now = std::chrono::steady_clock::now();
+        const float dt = std::clamp(
+            std::chrono::duration<float>(now - last_time).count(), 0.0F, 0.1F);
+        last_time = now;
+
+        mc125::input::input_state input{};
+        window.poll_events(input);
+        apply_camera_input(input, dt, cam_x, cam_y, cam_z, cam_yaw, cam_pitch);
+
+        mc125::render::camera cam;
+        cam.x = static_cast<float>(cam_x);
+        cam.y = static_cast<float>(cam_y);
+        cam.z = static_cast<float>(cam_z);
+        cam.yaw_deg = cam_yaw;
+        cam.pitch_deg = cam_pitch;
+
+        r.render_frame(opts.width, opts.height, cam, frame_meshes);
+        window.swap_buffers();
+        lw.advance_time(1);
+        ++frames;
+    }
+
+    (void)lw.save_level_dat(world_dir);
+    return 0;
+}
+
+play_options parse_play_options(int argc, char** argv, int start_idx) {
+    play_options opts;
+    for (int i = start_idx; i + 1 < argc; i += 2) {
+        const std::string flag = argv[i];
+        const std::string val = argv[i + 1];
+        if (flag == "--assets") {
+            opts.assets_path = val;
+        } else if (flag == "--width") {
+            opts.width = std::atoi(val.c_str());
+        } else if (flag == "--height") {
+            opts.height = std::atoi(val.c_str());
+        } else if (flag == "--max-frames") {
+            opts.max_frames = static_cast<std::size_t>(std::strtoull(val.c_str(), nullptr, 10));
+        } else if (flag == "--seed") {
+            opts.seed = std::strtoll(val.c_str(), nullptr, 10);
+        }
+    }
+    return opts;
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
-    if (argc < 4) {
+    if (argc < 3) {
         std::cerr << "Usage:\n"
                   << "  mc125_client ping <host> <port>\n"
                   << "  mc125_client connect <host> <port> <username> [--max-packets N]\n"
-                  << "  mc125_client play <host> <port> <username> [--assets <path>] [--width W] [--height H] [--max-frames N]\n";
+                  << "  mc125_client play <host> <port> <username> [--assets <path>] [--width W] [--height H] [--max-frames N]\n"
+                  << "  mc125_client singleplayer <world_dir> [--seed S] [--assets <path>] [--width W] [--height H] [--max-frames N]\n";
         return 2;
     }
 
     const std::string cmd = argv[1];
+    if (cmd == "singleplayer") {
+        return run_singleplayer(argv[2], parse_play_options(argc, argv, 3));
+    }
+    if (argc < 4) {
+        std::cerr << "Missing host or port\n";
+        return 2;
+    }
+
     const std::string host = argv[2];
     const auto port = static_cast<std::uint16_t>(std::atoi(argv[3]));
 
@@ -209,23 +368,9 @@ int main(int argc, char** argv) {
         return run_connect(host, port, argv[4], max_packets);
     }
     if (cmd == "play" && argc >= 5) {
-        play_options opts;
-        for (int i = 5; i + 1 < argc; i += 2) {
-            const std::string flag = argv[i];
-            const std::string val = argv[i + 1];
-            if (flag == "--assets") {
-                opts.assets_path = val;
-            } else if (flag == "--width") {
-                opts.width = std::atoi(val.c_str());
-            } else if (flag == "--height") {
-                opts.height = std::atoi(val.c_str());
-            } else if (flag == "--max-frames") {
-                opts.max_frames = static_cast<std::size_t>(std::strtoull(val.c_str(), nullptr, 10));
-            }
-        }
-        return run_play(host, port, argv[4], opts);
+        return run_play(host, port, argv[4], parse_play_options(argc, argv, 5));
     }
 
-    std::cerr << "Invalid command or missing username\n";
+    std::cerr << "Invalid command or missing arguments\n";
     return 2;
 }

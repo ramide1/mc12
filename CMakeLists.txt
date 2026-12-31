@@ -95,10 +95,11 @@ target_link_libraries(mc125_protocol_29
 # Module: world-state
 add_library(mc125_world_state STATIC
     src/world/chunk.cpp
+    src/world/local_world.cpp
 )
 target_include_directories(mc125_world_state PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
 target_link_libraries(mc125_world_state
-    PUBLIC mc125_protocol_29 mc125_registries
+    PUBLIC mc125_protocol_29 mc125_registries mc125_storage_anvil
     PRIVATE mc125_compiler_flags
 )
 
@@ -172,6 +173,7 @@ if(MC125_BUILD_TESTS)
         tests/storage/test_anvil_region.cpp
         tests/protocol/test_protocol_29.cpp
         tests/world/test_chunk.cpp
+        tests/world/test_local_world.cpp
         tests/render/test_chunk_mesher.cpp
         tests/render/test_renderer.cpp
         tests/input/test_input_state.cpp

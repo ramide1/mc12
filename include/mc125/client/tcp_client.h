@@ -28,6 +28,7 @@ public:
     void close_socket() noexcept;
     [[nodiscard]] bool is_connected() const noexcept { return fd_ != invalid_socket_; }
 
+    [[nodiscard]] bool has_readable_data(int timeout_ms = 0) const noexcept;
     [[nodiscard]] bool send_all(const std::vector<std::uint8_t>& bytes) const;
     [[nodiscard]] bool recv_exact(std::uint8_t* dst, std::size_t count) const;
     [[nodiscard]] std::optional<std::uint8_t> recv_u8() const;
