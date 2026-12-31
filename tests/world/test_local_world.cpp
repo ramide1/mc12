@@ -77,4 +77,42 @@ TEST(LocalWorldTest, GeneratesDeterministicProceduralTerrainChunk) {
     EXPECT_TRUE(found_surface);
 }
 
+
+TEST(LocalWorldTest, PersistsFurnaceTileEntityInAnvil) {
+    const auto tmp_dir = std::filesystem::temp_directory_path() / "mc125_test_furnace_te";
+    std::error_code ec;
+    std::filesystem::remove_all(tmp_dir, ec);
+
+    {
+        mc125::world::local_world lw;
+        lw.generate_flat_chunk(0, 0);
+        lw.world().set_block(4, 4, 4, 62U, 0U);
+        mc125::world::furnace_state fs;
+        fs.input = {15, 3, 0};   // iron ore
+        fs.fuel = {263, 2, 0};   // coal
+        fs.output = {265, 1, 0}; // iron ingot
+        fs.burn_time_remaining = 800;
+        fs.cook_time = 75;
+        lw.furnaces()[std::make_tuple(4, 4, 4)] = fs;
+        ASSERT_TRUE(lw.save_chunk_anvil(tmp_dir.string(), 0, 0));
+    }
+
+    {
+        mc125::world::local_world loaded;
+        ASSERT_TRUE(loaded.load_chunk_anvil(tmp_dir.string(), 0, 0));
+        const auto it = loaded.furnaces().find(std::make_tuple(4, 4, 4));
+        ASSERT_NE(it, loaded.furnaces().end());
+        EXPECT_EQ(it->second.burn_time_remaining, 800);
+        EXPECT_EQ(it->second.cook_time, 75);
+        EXPECT_EQ(it->second.input.item_id, 15);
+        EXPECT_EQ(it->second.input.count, 3U);
+        EXPECT_EQ(it->second.fuel.item_id, 263);
+        EXPECT_EQ(it->second.fuel.count, 2U);
+        EXPECT_EQ(it->second.output.item_id, 265);
+        EXPECT_EQ(it->second.output.count, 1U);
+    }
+
+    std::filesystem::remove_all(tmp_dir, ec);
+}
+
 }  // namespace

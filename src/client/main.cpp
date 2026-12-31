@@ -405,7 +405,7 @@ int run_singleplayer(const std::string& world_dir, const play_options& opts) {
     bool prev_craft_action = false;
     std::uint8_t station_mode = 0;  // 0=none, 2=2x2 crafting, 3=3x3 table, 4=furnace
     std::tuple<std::int32_t, std::int32_t, std::int32_t> active_furnace_pos{0, 0, 0};
-    std::map<std::tuple<std::int32_t, std::int32_t, std::int32_t>, mc125::world::furnace_state> furnaces;
+    auto& furnaces = lw.furnaces();
     auto schedule_block_updates = [&](std::int32_t bx, std::int32_t by, std::int32_t bz) {
         constexpr std::int32_t k_dirs[7][3] = {
             {0, 0, 0}, {1, 0, 0}, {-1, 0, 0}, {0, 1, 0}, {0, -1, 0}, {0, 0, 1}, {0, 0, -1}

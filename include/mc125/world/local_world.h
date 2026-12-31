@@ -1,10 +1,13 @@
 #pragma once
 
 #include "mc125/world/chunk.h"
+#include "mc125/world/furnace.h"
 #include "mc125/world/inventory.h"
 
 #include <cstdint>
+#include <map>
 #include <string>
+#include <tuple>
 
 namespace mc125::world {
 
@@ -59,6 +62,9 @@ public:
     [[nodiscard]] double player_z() const noexcept { return player_z_; }
     [[nodiscard]] hotbar& player_hotbar() noexcept { return hotbar_; }
     [[nodiscard]] const hotbar& player_hotbar() const noexcept { return hotbar_; }
+    using furnace_key = std::tuple<std::int32_t, std::int32_t, std::int32_t>;
+    [[nodiscard]] std::map<furnace_key, furnace_state>& furnaces() noexcept { return furnaces_; }
+    [[nodiscard]] const std::map<furnace_key, furnace_state>& furnaces() const noexcept { return furnaces_; }
 
     [[nodiscard]] world_cache& world() noexcept { return world_; }
     [[nodiscard]] const world_cache& world() const noexcept { return world_; }
@@ -75,6 +81,7 @@ private:
     double player_z_{0.0};
     bool has_player_pos_{false};
     hotbar hotbar_;
+    std::map<furnace_key, furnace_state> furnaces_;
     world_cache world_;
 };
 

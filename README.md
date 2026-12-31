@@ -26,7 +26,7 @@ Clean-room C++17 implementation of **vanilla Minecraft 1.2.5** (MCP 6.2, network
   - `entity_tracker`: multiplayer entity state (`player`, `mob`, `pickup`) with fixed-point positions, velocity, and 3D box rendering.
   - `tick_clock`: fixed-timestep 20 TPS (50 ms/tick) accumulator for singleplayer simulation.
   - `block_ticks`: FIFO `block_tick_scheduler` for water/lava flow, decay, obsidian/cobblestone reactions, and basic redstone wire/torch propagation wired into the singleplayer loop.
-  - `local_world`: single-player superflat and deterministic procedural terrain generation (`java_random`), gzipped NBT `level.dat` (`version = 19133`, with `Player.Pos` and `Player.Inventory` persistence), and Anvil `.mca` save/load.
+  - `local_world`: single-player superflat and deterministic procedural terrain generation (`java_random`), gzipped NBT `level.dat` (`version = 19133`, with `Player.Pos` and `Player.Inventory` persistence), and Anvil `.mca` save/load (including `Furnace` `TileEntities` persistence).
   - `raycast`: 3D voxel DDA (`raycast_blocks`) for breaking/placing blocks with normal and adjacent coordinates.
   - `physics`: `player_body` (`0.6 × 1.8`, eye `1.62`) with gravity, jump, and axis-separated AABB world collision.
 - **`mc125_render`**: `chunk_mesher` (opaque face culling, 16×16 `terrain.png` UV atlas, `block_light`/`sky_light` sampling, smooth shading + vertex AO + quad diagonal flip) and multi-backend `renderer` (`gl_1x_fixed`, `gl_2x_compat`, `gl_3x_4x_core`, `terrain.png` texture upload from `assets.zip`, 2D crosshair + 9-slot hotbar HUD overlay with textured icons and stack counts).

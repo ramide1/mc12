@@ -420,6 +420,41 @@ bool local_world::save_chunk_anvil(const std::string& world_dir,
     level["Biomes"] = make_byte_array_tag(col->biomes);
     level["Sections"] = nbt::tag{std::move(sections_list)};
 
+    nbt::list_tag tile_entities;
+    tile_entities.element_type = nbt::tag_type::compound;
+    auto make_slot_tag = [](std::int8_t slot, const item_stack& st) {
+        nbt::compound_tag it;
+        it["Slot"] = nbt::tag{slot};
+        it["id"] = nbt::tag{st.item_id};
+        it["Count"] = nbt::tag{static_cast<std::int8_t>(st.count)};
+        it["Damage"] = nbt::tag{st.damage};
+        return nbt::tag{std::move(it)};
+    };
+    for (const auto& kv : furnaces_) {
+        const auto [fx, fy, fz] = kv.first;
+        const auto fcx = fx >= 0 ? fx / 16 : (fx - 15) / 16;
+        const auto fcz = fz >= 0 ? fz / 16 : (fz - 15) / 16;
+        if (fcx != chunk_x || fcz != chunk_z) continue;
+        const auto& fs = kv.second;
+        nbt::compound_tag te;
+        te["id"] = nbt::tag{std::string{"Furnace"}};
+        te["x"] = nbt::tag{fx};
+        te["y"] = nbt::tag{fy};
+        te["z"] = nbt::tag{fz};
+        te["BurnTime"] = nbt::tag{static_cast<std::int16_t>(fs.burn_time_remaining)};
+        te["CookTime"] = nbt::tag{static_cast<std::int16_t>(fs.cook_time)};
+        nbt::list_tag items;
+        items.element_type = nbt::tag_type::compound;
+        if (!fs.input.empty()) items.elements.push_back(make_slot_tag(0, fs.input));
+        if (!fs.fuel.empty()) items.elements.push_back(make_slot_tag(1, fs.fuel));
+        if (!fs.output.empty()) items.elements.push_back(make_slot_tag(2, fs.output));
+        te["Items"] = nbt::tag{std::move(items)};
+        tile_entities.elements.push_back(nbt::tag{std::move(te)});
+    }
+    if (!tile_entities.elements.empty()) {
+        level["TileEntities"] = nbt::tag{std::move(tile_entities)};
+    }
+
     nbt::compound_tag root_comp;
     root_comp["Level"] = nbt::tag{std::move(level)};
     const nbt::named_tag chunk_nbt{"", nbt::tag{std::move(root_comp)}};
@@ -471,6 +506,57 @@ bool local_world::load_chunk_anvil(const std::string& world_dir,
                 (void)copy_byte_array_tag(*sc, "BlockLight", sec.block_light);
                 (void)copy_byte_array_tag(*sc, "SkyLight", sec.sky_light);
                 sec.has_add = copy_byte_array_tag(*sc, "Add", sec.add);
+            }
+        }
+    }
+    if (const auto* te_val = find_in_compound(*level, "TileEntities")) {
+        if (const auto* tes = std::get_if<nbt::list_tag>(&te_val->value)) {
+            for (const auto& elem : tes->elements) {
+                const auto* te = std::get_if<nbt::compound_tag>(&elem.value);
+                if (!te) continue;
+                const auto* id_val = find_in_compound(*te, "id");
+                const auto* id_str = id_val ? std::get_if<std::string>(&id_val->value) : nullptr;
+                if (!id_str || *id_str != "Furnace") continue;
+                const auto* xv = find_in_compound(*te, "x");
+                const auto* yv = find_in_compound(*te, "y");
+                const auto* zv = find_in_compound(*te, "z");
+                const auto* xp = xv ? std::get_if<std::int32_t>(&xv->value) : nullptr;
+                const auto* yp = yv ? std::get_if<std::int32_t>(&yv->value) : nullptr;
+                const auto* zp = zv ? std::get_if<std::int32_t>(&zv->value) : nullptr;
+                if (!xp || !yp || !zp) continue;
+                furnace_state fs;
+                if (const auto* bv = find_in_compound(*te, "BurnTime")) {
+                    if (const auto* bp = std::get_if<std::int16_t>(&bv->value)) {
+                        fs.burn_time_remaining = static_cast<int>(*bp);
+                    }
+                }
+                if (const auto* cv = find_in_compound(*te, "CookTime")) {
+                    if (const auto* cp = std::get_if<std::int16_t>(&cv->value)) {
+                        fs.cook_time = static_cast<int>(*cp);
+                    }
+                }
+                if (const auto* items_val = find_in_compound(*te, "Items")) {
+                    if (const auto* items = std::get_if<nbt::list_tag>(&items_val->value)) {
+                        for (const auto& ielem : items->elements) {
+                            const auto* it = std::get_if<nbt::compound_tag>(&ielem.value);
+                            if (!it) continue;
+                            const auto* sv = find_in_compound(*it, "Slot");
+                            const auto* iiv = find_in_compound(*it, "id");
+                            const auto* cnv = find_in_compound(*it, "Count");
+                            const auto* dmv = find_in_compound(*it, "Damage");
+                            const auto* sp = sv ? std::get_if<std::int8_t>(&sv->value) : nullptr;
+                            const auto* iip = iiv ? std::get_if<std::int16_t>(&iiv->value) : nullptr;
+                            const auto* cnp = cnv ? std::get_if<std::int8_t>(&cnv->value) : nullptr;
+                            const auto* dmp = dmv ? std::get_if<std::int16_t>(&dmv->value) : nullptr;
+                            if (!sp || !iip || !cnp || *cnp <= 0) continue;
+                            const item_stack st{*iip, static_cast<std::uint8_t>(*cnp), dmp ? *dmp : std::int16_t{0}};
+                            if (*sp == 0) fs.input = st;
+                            else if (*sp == 1) fs.fuel = st;
+                            else if (*sp == 2) fs.output = st;
+                        }
+                    }
+                }
+                furnaces_[std::make_tuple(*xp, *yp, *zp)] = fs;
             }
         }
     }
