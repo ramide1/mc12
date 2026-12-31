@@ -86,3 +86,19 @@ TEST(BlockTicks, RedstoneWirePropagatesAndTorchInverts) {
     (void)sched.tick(w);
     EXPECT_EQ(w.get_block_id(8, 5, 8), block_redstone_torch_off);
 }
+
+TEST(BlockTicks, RedstoneRepeaterRefreshesSignalTo15) {
+    local_world lw;
+    lw.generate_flat_chunk(0, 0);
+    auto& w = lw.world();
+
+    // Weak wire (power 2) behind east-facing repeater (facing=1 -> input at x-1).
+    w.set_block(3, 4, 4, block_redstone_wire, 2);
+    w.set_block(4, 4, 4, block_redstone_repeater_off, 1);
+    w.set_block(5, 4, 4, block_redstone_wire, 0);
+
+    EXPECT_TRUE(step_redstone_repeater(w, 4, 4, 4));
+    EXPECT_EQ(w.get_block_id(4, 4, 4), block_redstone_repeater_on);
+    (void)propagate_redstone_network(w, 5, 4, 4);
+    EXPECT_EQ(w.get_metadata(5, 4, 4), 15U);
+}

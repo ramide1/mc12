@@ -133,6 +133,18 @@ std::size_t block_tick_scheduler::tick(world_cache& world) {
         } else if (entry.block_id == block_redstone_wire) {
             (void)propagate_redstone_network(world, entry.x, entry.y, entry.z);
             ++executed;
+        } else if (entry.block_id == block_redstone_repeater_off ||
+                   entry.block_id == block_redstone_repeater_on) {
+            if (step_redstone_repeater(world, entry.x, entry.y, entry.z)) {
+                for (const auto& off : k_horizontal_offsets) {
+                    const auto nx = entry.x + off.dx;
+                    const auto nz = entry.z + off.dz;
+                    if (world.get_block_id(nx, entry.y, nz) == block_redstone_wire) {
+                        (void)propagate_redstone_network(world, nx, entry.y, nz);
+                    }
+                }
+            }
+            ++executed;
         }
     }
     return executed;
@@ -262,7 +274,7 @@ std::uint8_t compute_wire_power(const world_cache& world,
         if (ny < 0 || ny >= 256) continue;
         const auto nid = world.get_block_id(nx, ny, nz);
         const auto nmeta = world.get_metadata(nx, ny, nz);
-        if (nid == block_redstone_torch_on || is_powered_lever(nid, nmeta)) {
+        if (nid == block_redstone_torch_on || nid == block_redstone_repeater_on || is_powered_lever(nid, nmeta)) {
             return 15U;
         }
         if (nid == block_redstone_wire && nmeta > 1U) {
@@ -341,6 +353,36 @@ bool step_redstone_torch(world_cache& world, std::int32_t x, std::int32_t y, std
     const std::uint16_t desired_id = powered ? block_redstone_torch_off : block_redstone_torch_on;
     if (desired_id != id) {
         world.set_block(x, y, z, desired_id, meta);
+        return true;
+    }
+    return false;
+}
+
+
+bool step_redstone_repeater(world_cache& world, std::int32_t x, std::int32_t y, std::int32_t z) {
+    if (y < 0 || y >= 256) return false;
+    const auto id = world.get_block_id(x, y, z);
+    if (id != block_redstone_repeater_off && id != block_redstone_repeater_on) return false;
+
+    const auto meta = world.get_metadata(x, y, z);
+    const std::uint8_t facing = meta & 0x03U;  // 0=N(-Z), 1=E(+X), 2=S(+Z), 3=W(-X)
+    std::int32_t ix = x;
+    std::int32_t iz = z;
+    switch (facing) {
+        case 0: iz = z + 1; break;  // input from south
+        case 1: ix = x - 1; break;  // input from west
+        case 2: iz = z - 1; break;  // input from north
+        default: ix = x + 1; break; // input from east
+    }
+    const auto in_id = world.get_block_id(ix, y, iz);
+    const auto in_meta = world.get_metadata(ix, y, iz);
+    const bool powered = (in_id == block_redstone_torch_on) ||
+                         (in_id == block_redstone_repeater_on) ||
+                         is_powered_lever(in_id, in_meta) ||
+                         (in_id == block_redstone_wire && in_meta > 0U);
+    const std::uint16_t desired = powered ? block_redstone_repeater_on : block_redstone_repeater_off;
+    if (desired != id) {
+        world.set_block(x, y, z, desired, meta);
         return true;
     }
     return false;

@@ -101,6 +101,7 @@ add_library(mc125_world_state STATIC
     src/world/block_ticks.cpp
     src/world/item_drops.cpp
     src/world/mobs.cpp
+    src/world/projectiles.cpp
     src/world/player_vitals.cpp
     src/audio/sound_engine.cpp
     src/world/local_world.cpp
@@ -194,6 +195,7 @@ if(MC125_BUILD_TESTS)
         tests/world/test_block_ticks.cpp
         tests/world/test_item_drops.cpp
         tests/world/test_mobs.cpp
+        tests/world/test_projectiles.cpp
         tests/world/test_player_vitals.cpp
         tests/audio/test_sound_engine.cpp
         tests/render/test_chunk_mesher.cpp

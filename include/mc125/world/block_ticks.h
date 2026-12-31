@@ -20,6 +20,8 @@ constexpr std::uint16_t block_redstone_wire = 55;
 constexpr std::uint16_t block_lever = 69;
 constexpr std::uint16_t block_redstone_torch_off = 75;
 constexpr std::uint16_t block_redstone_torch_on = 76;
+constexpr std::uint16_t block_redstone_repeater_off = 93;
+constexpr std::uint16_t block_redstone_repeater_on = 94;
 
 constexpr std::int64_t water_tick_delay = 5;
 constexpr std::int64_t lava_tick_delay = 30;
@@ -77,5 +79,7 @@ std::size_t propagate_redstone_network(world_cache& world,
 // Executes one redstone torch update at (x, y, z).
 // Returns true if the torch toggled between lit (76) and unlit (75).
 bool step_redstone_torch(world_cache& world, std::int32_t x, std::int32_t y, std::int32_t z);
+// Executes one redstone repeater update (93/94) based on input behind facing.
+bool step_redstone_repeater(world_cache& world, std::int32_t x, std::int32_t y, std::int32_t z);
 
 }  // namespace mc125::world
