@@ -301,6 +301,17 @@ poll_status client_session::poll_next_packet(std::string& error_out) {
                 }
                 cnt = *raw_cnt;
                 dmg = *raw_dmg;
+                if (protocol::is_nbt_slot_item_125(*item_id)) {
+                    const auto nbt_len = tcp_.recv_i16_be();
+                    if (!nbt_len) {
+                        error_out = "Truncated set_slot nbt len";
+                        return poll_status::error;
+                    }
+                    if (*nbt_len > 0 && !recv_fixed_body(tcp_, static_cast<std::size_t>(*nbt_len), body)) {
+                        error_out = "Truncated set_slot nbt blob";
+                        return poll_status::error;
+                    }
+                }
             }
             if (static_cast<std::int8_t>(*wid) == 0 && *slot >= 36 && *slot <= 44) {
                 hotbar_.set_slot(static_cast<std::size_t>(*slot - 36),
@@ -333,6 +344,17 @@ poll_status client_session::poll_next_packet(std::string& error_out) {
                     }
                     cnt = *raw_cnt;
                     dmg = *raw_dmg;
+                    if (protocol::is_nbt_slot_item_125(*item_id)) {
+                        const auto nbt_len = tcp_.recv_i16_be();
+                        if (!nbt_len) {
+                            error_out = "Truncated set_window_items nbt len";
+                            return poll_status::error;
+                        }
+                        if (*nbt_len > 0 && !recv_fixed_body(tcp_, static_cast<std::size_t>(*nbt_len), body)) {
+                            error_out = "Truncated set_window_items nbt blob";
+                            return poll_status::error;
+                        }
+                    }
                 }
                 if (is_player_inv && i >= 36 && i <= 44) {
                     hotbar_.set_slot(static_cast<std::size_t>(i - 36),

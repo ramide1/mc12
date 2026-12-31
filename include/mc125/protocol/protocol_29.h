@@ -188,13 +188,17 @@ struct pkt_set_slot {
     std::int16_t item_id{-1};
     std::int8_t count{0};
     std::int16_t damage{0};
+    std::vector<std::uint8_t> nbt_data;
 };
 
 struct slot_item {
     std::int16_t item_id{-1};
     std::int8_t count{0};
     std::int16_t damage{0};
+    std::vector<std::uint8_t> nbt_data;
 };
+
+[[nodiscard]] bool is_nbt_slot_item_125(std::int16_t item_id) noexcept;
 
 struct pkt_set_window_items {
     std::int8_t window_id{0};

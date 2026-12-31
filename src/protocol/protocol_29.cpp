@@ -317,19 +317,39 @@ std::optional<pkt_block_change> decode_block_change(const std::vector<std::uint8
     return pkt_block_change{*x, *y, *z, *type, *meta};
 }
 
+bool is_nbt_slot_item_125(std::int16_t item_id) noexcept {
+    return (item_id >= 256 && item_id <= 259) ||
+           item_id == 261 ||
+           (item_id >= 267 && item_id <= 279) ||
+           (item_id >= 283 && item_id <= 286) ||
+           (item_id >= 290 && item_id <= 294) ||
+           (item_id >= 298 && item_id <= 317) ||
+           item_id == 346 ||
+           item_id == 359;
+}
+
 std::optional<pkt_set_slot> decode_set_slot(const std::vector<std::uint8_t>& body) {
     binary_reader r(body);
     const auto wid = r.read_i8();
     const auto slot = r.read_i16_be();
     const auto item_id = r.read_i16_be();
     if (!wid || !slot || !item_id) return std::nullopt;
-    pkt_set_slot out{*wid, *slot, *item_id, 0, 0};
+    pkt_set_slot out{*wid, *slot, *item_id, 0, 0, {}};
     if (*item_id >= 0) {
         const auto cnt = r.read_i8();
         const auto dmg = r.read_i16_be();
         if (!cnt || !dmg) return std::nullopt;
         out.count = *cnt;
         out.damage = *dmg;
+        if (is_nbt_slot_item_125(*item_id)) {
+            const auto nbt_len = r.read_i16_be();
+            if (!nbt_len) return std::nullopt;
+            if (*nbt_len >= 0) {
+                const auto raw = r.read_bytes(static_cast<std::size_t>(*nbt_len));
+                if (!raw) return std::nullopt;
+                out.nbt_data = *raw;
+            }
+        }
     }
     return out;
 }
@@ -345,15 +365,24 @@ std::optional<pkt_set_window_items> decode_set_window_items(
     for (std::int16_t i = 0; i < *count; ++i) {
         const auto item_id = r.read_i16_be();
         if (!item_id) return std::nullopt;
-        slot_item slot{*item_id, 0, 0};
+        slot_item slot{*item_id, 0, 0, {}};
         if (*item_id >= 0) {
             const auto cnt = r.read_i8();
             const auto dmg = r.read_i16_be();
             if (!cnt || !dmg) return std::nullopt;
             slot.count = *cnt;
             slot.damage = *dmg;
+            if (is_nbt_slot_item_125(*item_id)) {
+                const auto nbt_len = r.read_i16_be();
+                if (!nbt_len) return std::nullopt;
+                if (*nbt_len >= 0) {
+                    const auto raw = r.read_bytes(static_cast<std::size_t>(*nbt_len));
+                    if (!raw) return std::nullopt;
+                    slot.nbt_data = *raw;
+                }
+            }
         }
-        out.items.push_back(slot);
+        out.items.push_back(std::move(slot));
     }
     return out;
 }

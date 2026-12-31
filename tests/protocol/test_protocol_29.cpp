@@ -130,4 +130,29 @@ TEST(Protocol29Test, DecodesSetWindowItems0x68) {
     EXPECT_EQ(w->items[1].damage, 1);
 }
 
+TEST(Protocol29Test, DecodesSetSlotWithOptionalNbtBlob) {
+    // window_id=0, slot=36, item_id=276 (diamond sword), count=1, damage=5, nbt_len=3, bytes={0x1F,0x8B,0x08}
+    const std::vector<std::uint8_t> with_nbt{
+        0x00, 0x00, 0x24,
+        0x01, 0x14, 0x01, 0x00, 0x05,
+        0x00, 0x03, 0x1F, 0x8B, 0x08
+    };
+    const auto s = mc125::protocol::decode_set_slot(with_nbt);
+    ASSERT_TRUE(s.has_value());
+    EXPECT_EQ(s->item_id, 276);
+    EXPECT_EQ(s->count, 1);
+    EXPECT_EQ(s->damage, 5);
+    ASSERT_EQ(s->nbt_data.size(), 3U);
+    EXPECT_EQ(s->nbt_data[0], 0x1FU);
+    // nbt_len=-1 means no NBT tag attached
+    const std::vector<std::uint8_t> no_nbt{
+        0x00, 0x00, 0x24,
+        0x01, 0x14, 0x01, 0x00, 0x00,
+        0xFF, 0xFF
+    };
+    const auto s2 = mc125::protocol::decode_set_slot(no_nbt);
+    ASSERT_TRUE(s2.has_value());
+    EXPECT_TRUE(s2->nbt_data.empty());
+}
+
 }  // namespace
