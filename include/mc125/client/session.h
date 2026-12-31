@@ -62,6 +62,7 @@ public:
     [[nodiscard]] bool send_position_look();
     [[nodiscard]] bool send_digging(const protocol::pkt_player_digging& pkt);
     [[nodiscard]] bool send_block_placement(const protocol::pkt_player_block_placement& pkt);
+    [[nodiscard]] bool send_held_item_change(const protocol::pkt_held_item_change& pkt);
     void disconnect() noexcept { tcp_.close_socket(); }
 
     void set_callbacks(session_callbacks cb) { callbacks_ = std::move(cb); }

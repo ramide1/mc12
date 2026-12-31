@@ -396,4 +396,9 @@ bool client_session::send_block_placement(const protocol::pkt_player_block_place
     return frame.has_value() && tcp_.send_all(*frame);
 }
 
+bool client_session::send_held_item_change(const protocol::pkt_held_item_change& pkt) {
+    const auto frame = protocol::encode_held_item_change(pkt);
+    return frame.has_value() && tcp_.send_all(*frame);
+}
+
 }  // namespace mc125::client

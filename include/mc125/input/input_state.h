@@ -18,6 +18,8 @@ struct input_state {
     bool sprint{false};
     bool primary_action{false};    // attack / break
     bool secondary_action{false};  // use / place
+    std::int8_t hotbar_slot{-1};   // 0..8 when selected this frame, -1 = unchanged
+    int hotbar_scroll{0};          // wheel delta for hotbar slot cycling
 
     static float apply_deadzone(float axis, float deadzone = 0.15F) noexcept {
         if (std::fabs(axis) < deadzone) {

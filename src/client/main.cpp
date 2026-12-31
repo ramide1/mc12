@@ -229,6 +229,22 @@ int run_play(const std::string& host, std::uint16_t port, const std::string& use
             (void)session.send_position_look();
         }
 
+        if (input.hotbar_slot >= 0 && input.hotbar_slot < static_cast<std::int8_t>(mc125::world::hotbar::slot_count)) {
+            const auto prev = session.hotbar().selected_index();
+            session.hotbar_mut().select(static_cast<std::size_t>(input.hotbar_slot));
+            if (session.hotbar().selected_index() != prev && session.is_connected()) {
+                (void)session.send_held_item_change(mc125::protocol::pkt_held_item_change{
+                    static_cast<std::int16_t>(session.hotbar().selected_index())});
+            }
+        } else if (input.hotbar_scroll != 0) {
+            const auto prev = session.hotbar().selected_index();
+            session.hotbar_mut().scroll(input.hotbar_scroll);
+            if (session.hotbar().selected_index() != prev && session.is_connected()) {
+                (void)session.send_held_item_change(mc125::protocol::pkt_held_item_change{
+                    static_cast<std::int16_t>(session.hotbar().selected_index())});
+            }
+        }
+
         if ((input.primary_action || input.secondary_action) && session.is_connected()) {
             const double yaw_r = static_cast<double>(cam_yaw) * (static_cast<double>(pi_f) / 180.0);
             const double pitch_r = static_cast<double>(cam_pitch) * (static_cast<double>(pi_f) / 180.0);
@@ -243,8 +259,12 @@ int run_play(const std::string& host, std::uint16_t port, const std::string& use
                     (void)session.send_digging(mc125::protocol::pkt_player_digging{
                         2, hit->x, static_cast<std::uint8_t>(hit->y), hit->z, face});
                 } else {
+                    const auto& held = session.hotbar().selected();
+                    const std::int16_t id = held.empty() ? static_cast<std::int16_t>(-1) : held.item_id;
+                    const std::int8_t cnt = held.empty() ? static_cast<std::int8_t>(0) : static_cast<std::int8_t>(held.count);
+                    const std::int16_t dmg = held.empty() ? static_cast<std::int16_t>(0) : held.damage;
                     (void)session.send_block_placement(mc125::protocol::pkt_player_block_placement{
-                        hit->x, static_cast<std::uint8_t>(hit->y), hit->z, face, 4, 1, 0});
+                        hit->x, static_cast<std::uint8_t>(hit->y), hit->z, face, id, cnt, dmg});
                 }
             }
         }
