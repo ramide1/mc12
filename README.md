@@ -29,6 +29,7 @@ Clean-room C++17 implementation of **vanilla Minecraft 1.2.5** (MCP 6.2, network
   - `block_ticks`: FIFO `block_tick_scheduler` for water/lava flow, decay, obsidian/cobblestone reactions, and basic redstone wire/torch/repeater (`93`/`94`) propagation wired into the singleplayer loop.
   - `item_drops`: singleplayer dropped item physics (gravity, floor collision, pickup delay, 6000-tick despawn), hotbar pickup, and 3D entity box rendering.
   - `mobs`: passive (`pig`, `sheep`, `cow`, `chicken`) and hostile (`zombie`, `skeleton`, `creeper`, `spider`) mob manager with deterministic wander/chase AI, melee cooldowns, gravity, health/damage, and 3D rendering.
+  - `tools`: vanilla MC 1.2.5 tool durability tiers, mining speed multipliers, and breakage.
   - `particles`: `particle_manager` for block debris, smoke, flame, and splash particles.
   - `projectiles`: arrow physics (gravity, drag, block stick, mob hit/damage).
   - `player_vitals`: health/food/air survival state, vanilla fall damage, drowning, exhaustion/eating/regen, hurt cooldown, and respawn wired into singleplayer.

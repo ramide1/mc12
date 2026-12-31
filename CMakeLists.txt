@@ -103,6 +103,7 @@ add_library(mc125_world_state STATIC
     src/world/mobs.cpp
     src/world/projectiles.cpp
     src/world/particles.cpp
+    src/world/tools.cpp
     src/world/player_vitals.cpp
     src/audio/sound_engine.cpp
     src/ui/screens.cpp
@@ -201,6 +202,7 @@ if(MC125_BUILD_TESTS)
         tests/world/test_mobs.cpp
         tests/world/test_projectiles.cpp
         tests/world/test_particles.cpp
+        tests/world/test_tools.cpp
         tests/world/test_player_vitals.cpp
         tests/audio/test_sound_engine.cpp
         tests/ui/test_screens.cpp

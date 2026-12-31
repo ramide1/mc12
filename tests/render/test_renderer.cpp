@@ -194,4 +194,17 @@ TEST(RendererTest, BuildsCloudsAndNightStarsMeshes) {
     EXPECT_FALSE(night_stars.indices.empty());
 }
 
+
+TEST(RendererTest, BuildsParticleAndProjectileMeshes) {
+    mc125::world::particle_manager pm;
+    pm.spawn_block_burst(1.0, 2.0, 3.0, 4U);
+    const chunk_mesh p_mesh = build_particle_mesh(pm);
+    EXPECT_EQ(p_mesh.indices.size(), 4U * 6U);
+
+    mc125::world::projectile_manager arrows;
+    (void)arrows.spawn_arrow(0.0, 4.0, 0.0, 1.0, 0.0, 0.0);
+    const chunk_mesh a_mesh = build_projectile_mesh(arrows);
+    EXPECT_EQ(a_mesh.indices.size(), 6U);
+}
+
 }  // namespace

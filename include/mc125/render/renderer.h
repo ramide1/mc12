@@ -4,6 +4,8 @@
 #include "mc125/assets/zip_reader.h"
 #include "mc125/render/chunk_mesher.h"
 #include "mc125/world/entity_tracker.h"
+#include "mc125/world/particles.h"
+#include "mc125/world/projectiles.h"
 
 #include <array>
 #include <cstdint>
@@ -70,6 +72,8 @@ struct hud_state {
 [[nodiscard]] chunk_mesh build_hud_icon_mesh(int width, int height, const hud_state& hud);
 // Builds simple 3D bounding-box meshes for tracked multiplayer entities.
 [[nodiscard]] chunk_mesh build_entity_mesh(const world::entity_tracker& tracker);
+[[nodiscard]] chunk_mesh build_particle_mesh(const world::particle_manager& particles);
+[[nodiscard]] chunk_mesh build_projectile_mesh(const world::projectile_manager& projectiles);
 
 [[nodiscard]] gl_backend select_gl_backend(int major, int minor) noexcept;
 [[nodiscard]] std::string_view backend_name(gl_backend backend) noexcept;

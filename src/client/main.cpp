@@ -643,6 +643,9 @@ int run_singleplayer(const std::string& world_dir, const play_options& opts) {
         cam.yaw_deg = cam_yaw;
         cam.pitch_deg = cam_pitch;
 
+        if (!particles.empty()) {
+            frame_meshes.push_back(mc125::render::build_particle_mesh(particles));
+        }
         if (!item_drops.empty() || !mobs.empty()) {
             item_drops.sync_to_tracker(drop_tracker);
             mobs.sync_to_tracker(drop_tracker);

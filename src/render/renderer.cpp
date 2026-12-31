@@ -962,6 +962,54 @@ chunk_mesh build_hud_icon_mesh(int width, int height, const hud_state& hud) {
     return out;
 }
 
+
+chunk_mesh build_particle_mesh(const world::particle_manager& particles) {
+    chunk_mesh out;
+    constexpr float hs = 0.08F;
+    for (const auto& p : particles.all()) {
+        const float x = static_cast<float>(p.x);
+        const float y = static_cast<float>(p.y);
+        const float z = static_cast<float>(p.z);
+        const auto base = static_cast<std::uint32_t>(out.vertices.size());
+        const std::uint8_t shade = (p.kind == world::particle_kind::flame) ? 255U
+                                   : (p.kind == world::particle_kind::smoke) ? 140U
+                                                                             : 200U;
+        out.vertices.push_back(chunk_vertex{x - hs, y - hs, z, 0.0F, 0.0F, 0, 15, shade});
+        out.vertices.push_back(chunk_vertex{x + hs, y - hs, z, 1.0F, 0.0F, 0, 15, shade});
+        out.vertices.push_back(chunk_vertex{x + hs, y + hs, z, 1.0F, 1.0F, 0, 15, shade});
+        out.vertices.push_back(chunk_vertex{x - hs, y + hs, z, 0.0F, 1.0F, 0, 15, shade});
+        out.indices.push_back(base + 0U);
+        out.indices.push_back(base + 1U);
+        out.indices.push_back(base + 2U);
+        out.indices.push_back(base + 0U);
+        out.indices.push_back(base + 2U);
+        out.indices.push_back(base + 3U);
+    }
+    return out;
+}
+
+chunk_mesh build_projectile_mesh(const world::projectile_manager& projectiles) {
+    chunk_mesh out;
+    constexpr float hs = 0.06F;
+    for (const auto& p : projectiles.all()) {
+        const float x = static_cast<float>(p.x);
+        const float y = static_cast<float>(p.y);
+        const float z = static_cast<float>(p.z);
+        const auto base = static_cast<std::uint32_t>(out.vertices.size());
+        out.vertices.push_back(chunk_vertex{x - hs, y - hs, z - hs, 0.0F, 0.0F, 0, 15, 220});
+        out.vertices.push_back(chunk_vertex{x + hs, y - hs, z - hs, 1.0F, 0.0F, 0, 15, 220});
+        out.vertices.push_back(chunk_vertex{x + hs, y + hs, z + hs, 1.0F, 1.0F, 0, 15, 220});
+        out.vertices.push_back(chunk_vertex{x - hs, y + hs, z + hs, 0.0F, 1.0F, 0, 15, 220});
+        out.indices.push_back(base + 0U);
+        out.indices.push_back(base + 1U);
+        out.indices.push_back(base + 2U);
+        out.indices.push_back(base + 0U);
+        out.indices.push_back(base + 2U);
+        out.indices.push_back(base + 3U);
+    }
+    return out;
+}
+
 chunk_mesh build_entity_mesh(const world::entity_tracker& tracker) {
     chunk_mesh out;
     auto push_box = [&](float cx, float y0, float cz, float hw, float h, std::uint8_t shade) {
