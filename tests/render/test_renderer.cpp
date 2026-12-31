@@ -71,4 +71,27 @@ TEST(RendererTest, RenderFrameCountsIndexedVerticesHeadlessly) {
     EXPECT_EQ(r.last_draw_vertices(), 6U);
 }
 
+TEST(RendererTest, BuildsHudOverlayWithCrosshairAndHotbar) {
+    hud_state hud;
+    hud.selected_slot = 2;
+    hud.slot_occupied[0] = true;
+    hud.slot_occupied[2] = true;
+
+    const chunk_mesh m = build_hud_mesh(1280, 720, hud);
+    // Quads: 2 crosshair + 1 bar bg + 9 slot bg + 1 selected border + 2 occupied icons = 15 quads
+    EXPECT_EQ(m.vertices.size(), 15U * 4U);
+    EXPECT_EQ(m.indices.size(), 15U * 6U);
+    for (const auto& v : m.vertices) {
+        EXPECT_GE(v.x, -1.0F);
+        EXPECT_LE(v.x, 1.0F);
+        EXPECT_GE(v.y, -1.0F);
+        EXPECT_LE(v.y, 1.0F);
+    }
+
+    renderer r;
+    ASSERT_TRUE(r.init(3, 3));
+    r.render_hud(1280, 720, hud);
+    EXPECT_EQ(r.last_hud_vertices(), 15U * 6U);
+}
+
 }  // namespace

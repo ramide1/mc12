@@ -638,4 +638,118 @@ void renderer::render_frame(int width, int height, const camera& cam,
 #endif
 }
 
+chunk_mesh build_hud_mesh(int width, int height, const hud_state& hud) {
+    chunk_mesh out;
+    if (width <= 0 || height <= 0) {
+        return out;
+    }
+
+    const float fw = static_cast<float>(width);
+    const float fh = static_cast<float>(height);
+    auto to_ndc_x = [fw](float px) noexcept { return (px / fw) * 2.0F - 1.0F; };
+    auto to_ndc_y = [fh](float py) noexcept { return (py / fh) * 2.0F - 1.0F; };
+
+    auto push_quad = [&](float x0, float y0, float x1, float y1, std::uint8_t shade) {
+        const std::uint32_t base = static_cast<std::uint32_t>(out.vertices.size());
+        const float nx0 = to_ndc_x(x0);
+        const float ny0 = to_ndc_y(y0);
+        const float nx1 = to_ndc_x(x1);
+        const float ny1 = to_ndc_y(y1);
+        out.vertices.push_back(chunk_vertex{nx0, ny0, 0.0F, 0.0F, 0.0F, shade});
+        out.vertices.push_back(chunk_vertex{nx1, ny0, 0.0F, 0.0F, 0.0F, shade});
+        out.vertices.push_back(chunk_vertex{nx1, ny1, 0.0F, 0.0F, 0.0F, shade});
+        out.vertices.push_back(chunk_vertex{nx0, ny1, 0.0F, 0.0F, 0.0F, shade});
+        out.indices.push_back(base);
+        out.indices.push_back(base + 1U);
+        out.indices.push_back(base + 2U);
+        out.indices.push_back(base);
+        out.indices.push_back(base + 2U);
+        out.indices.push_back(base + 3U);
+    };
+
+    // Center crosshair
+    const float cx = fw * 0.5F;
+    const float cy = fh * 0.5F;
+    push_quad(cx - 9.0F, cy - 1.0F, cx + 9.0F, cy + 1.0F, 245);
+    push_quad(cx - 1.0F, cy - 9.0F, cx + 1.0F, cy + 9.0F, 245);
+
+    // Bottom 9-slot hotbar
+    constexpr float slot_size = 36.0F;
+    constexpr float pad = 4.0F;
+    constexpr float total_w = 9.0F * slot_size + 10.0F * pad;
+    const float bar_x0 = (fw - total_w) * 0.5F;
+    const float bar_y0 = 16.0F;
+    const float bar_y1 = bar_y0 + slot_size + 2.0F * pad;
+    push_quad(bar_x0, bar_y0, bar_x0 + total_w, bar_y1, 40);
+
+    const std::size_t sel = hud.selected_slot % 9U;
+    for (std::size_t i = 0; i < 9U; ++i) {
+        const float sx0 = bar_x0 + pad + static_cast<float>(i) * (slot_size + pad);
+        const float sy0 = bar_y0 + pad;
+        if (i == sel) {
+            push_quad(sx0 - 2.0F, sy0 - 2.0F, sx0 + slot_size + 2.0F, sy0 + slot_size + 2.0F, 255);
+        }
+        push_quad(sx0, sy0, sx0 + slot_size, sy0 + slot_size, 96);
+        if (hud.slot_occupied[i]) {
+            push_quad(sx0 + 8.0F, sy0 + 8.0F, sx0 + slot_size - 8.0F, sy0 + slot_size - 8.0F, 220);
+        }
+    }
+    return out;
+}
+
+void renderer::render_hud(int width, int height, const hud_state& hud) noexcept {
+    last_hud_vertices_ = 0U;
+    if (backend_ == gl_backend::none || width <= 0 || height <= 0) {
+        return;
+    }
+    const chunk_mesh mesh = build_hud_mesh(width, height, hud);
+    last_hud_vertices_ = mesh.indices.size();
+#ifdef MC125_HAVE_GLFW
+    if (mesh.vertices.empty() || mesh.indices.empty()) {
+        return;
+    }
+    glDisable(GL_DEPTH_TEST);
+    if (backend_ == gl_backend::gl_3x_4x_core && core_pipeline_ready_) {
+        auto& gl = get_core_procs();
+        const mat4 identity = make_identity();
+        gl.use_program(static_cast<GLuint>(core_program_id_));
+        if (u_mvp_loc_ >= 0) {
+            gl.uniform_mat4(u_mvp_loc_, 1, GL_FALSE, identity.data());
+        }
+        if (u_has_tex_loc_ >= 0) {
+            gl.uniform_1i(u_has_tex_loc_, 0);
+        }
+        gl.bind_vertex_array(static_cast<GLuint>(core_vao_id_));
+        gl.bind_buffer(GL_ARRAY_BUFFER, static_cast<GLuint>(core_vbo_id_));
+        gl.buffer_data(GL_ARRAY_BUFFER,
+                       static_cast<std::ptrdiff_t>(mesh.vertices.size() * sizeof(chunk_vertex)),
+                       mesh.vertices.data(), GL_DYNAMIC_DRAW);
+        gl.bind_buffer(GL_ELEMENT_ARRAY_BUFFER, static_cast<GLuint>(core_ebo_id_));
+        gl.buffer_data(GL_ELEMENT_ARRAY_BUFFER,
+                       static_cast<std::ptrdiff_t>(mesh.indices.size() * sizeof(std::uint32_t)),
+                       mesh.indices.data(), GL_DYNAMIC_DRAW);
+        glDrawElements(GL_TRIANGLES, static_cast<GLsizei>(mesh.indices.size()), GL_UNSIGNED_INT, nullptr);
+        gl.bind_vertex_array(0U);
+        gl.use_program(0U);
+    } else if (backend_ == gl_backend::gl_1x_fixed || backend_ == gl_backend::gl_2x_compat) {
+        const mat4 identity = make_identity();
+        glMatrixMode(GL_PROJECTION);
+        glLoadMatrixf(identity.data());
+        glMatrixMode(GL_MODELVIEW);
+        glLoadMatrixf(identity.data());
+        glDisable(GL_TEXTURE_2D);
+        glBegin(GL_TRIANGLES);
+        for (const std::uint32_t idx : mesh.indices) {
+            const auto& v = mesh.vertices[idx];
+            glColor3ub(v.shade, v.shade, v.shade);
+            glVertex3f(v.x, v.y, v.z);
+        }
+        glEnd();
+    }
+    glEnable(GL_DEPTH_TEST);
+#else
+    (void)mesh;
+#endif
+}
+
 }  // namespace mc125::render

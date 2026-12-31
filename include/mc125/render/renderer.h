@@ -37,6 +37,14 @@ struct core_shader_source {
     std::string fragment;
 };
 
+struct hud_state {
+    std::size_t selected_slot{0};
+    std::array<bool, 9> slot_occupied{};
+};
+
+// Builds a 2D NDC crosshair + 9-slot hotbar overlay mesh (reuses chunk_mesh layout).
+[[nodiscard]] chunk_mesh build_hud_mesh(int width, int height, const hud_state& hud);
+
 [[nodiscard]] gl_backend select_gl_backend(int major, int minor) noexcept;
 [[nodiscard]] std::string_view backend_name(gl_backend backend) noexcept;
 
@@ -65,9 +73,11 @@ public:
 
     void render_frame(int width, int height, const camera& cam,
                       const std::vector<chunk_mesh>& meshes) noexcept;
+    void render_hud(int width, int height, const hud_state& hud) noexcept;
 
     [[nodiscard]] gl_backend active_backend() const noexcept { return backend_; }
     [[nodiscard]] std::size_t last_draw_vertices() const noexcept { return last_draw_vertices_; }
+    [[nodiscard]] std::size_t last_hud_vertices() const noexcept { return last_hud_vertices_; }
     [[nodiscard]] bool has_terrain_texture() const noexcept { return has_terrain_texture_; }
     [[nodiscard]] std::uint32_t terrain_width() const noexcept { return terrain_width_; }
     [[nodiscard]] std::uint32_t terrain_height() const noexcept { return terrain_height_; }
@@ -80,6 +90,7 @@ private:
     int gl_major_{0};
     int gl_minor_{0};
     std::size_t last_draw_vertices_{0};
+    std::size_t last_hud_vertices_{0};
     bool has_terrain_texture_{false};
     std::uint32_t terrain_width_{0};
     std::uint32_t terrain_height_{0};

@@ -48,6 +48,15 @@ void apply_camera_input(const mc125::input::input_state& input, float dt,
 }
 
 
+mc125::render::hud_state make_hud_state(const mc125::world::hotbar& hb) noexcept {
+    mc125::render::hud_state hud;
+    hud.selected_slot = hb.selected_index();
+    for (std::size_t i = 0; i < mc125::world::hotbar::slot_count; ++i) {
+        hud.slot_occupied[i] = !hb.at(i).empty();
+    }
+    return hud;
+}
+
 std::int8_t face_from_normal(std::int32_t nx, std::int32_t ny, std::int32_t nz) noexcept {
     if (ny < 0) return 0;  // -Y
     if (ny > 0) return 1;  // +Y
@@ -302,6 +311,7 @@ int run_play(const std::string& host, std::uint16_t port, const std::string& use
         cam.pitch_deg = cam_pitch;
 
         r.render_frame(opts.width, opts.height, cam, frame_meshes);
+        r.render_hud(opts.width, opts.height, make_hud_state(session.hotbar()));
         window.swap_buffers();
         ++frames;
     }
@@ -491,6 +501,7 @@ int run_singleplayer(const std::string& world_dir, const play_options& opts) {
         cam.pitch_deg = cam_pitch;
 
         r.render_frame(opts.width, opts.height, cam, frame_meshes);
+        r.render_hud(opts.width, opts.height, make_hud_state(hotbar));
         window.swap_buffers();
         lw.advance_time(1);
         ++frames;
