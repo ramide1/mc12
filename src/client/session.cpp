@@ -297,6 +297,59 @@ poll_status client_session::poll_next_packet(std::string& error_out) {
             player_.food_saturation = pkt->food_saturation;
             return poll_status::ok;
         }
+        case protocol::packet_id::entity_velocity: {
+            if (!recv_fixed_body(tcp_, 10U, body)) {
+                error_out = "Truncated entity_velocity";
+                return poll_status::error;
+            }
+            return poll_status::ok;
+        }
+        case protocol::packet_id::entity_relative_move: {
+            if (!recv_fixed_body(tcp_, 7U, body)) {
+                error_out = "Truncated entity_relative_move";
+                return poll_status::error;
+            }
+            return poll_status::ok;
+        }
+        case protocol::packet_id::entity_look: {
+            if (!recv_fixed_body(tcp_, 6U, body)) {
+                error_out = "Truncated entity_look";
+                return poll_status::error;
+            }
+            return poll_status::ok;
+        }
+        case protocol::packet_id::entity_look_move: {
+            if (!recv_fixed_body(tcp_, 9U, body)) {
+                error_out = "Truncated entity_look_move";
+                return poll_status::error;
+            }
+            return poll_status::ok;
+        }
+        case protocol::packet_id::entity_teleport: {
+            if (!recv_fixed_body(tcp_, 18U, body)) {
+                error_out = "Truncated entity_teleport";
+                return poll_status::error;
+            }
+            return poll_status::ok;
+        }
+        case protocol::packet_id::open_window: {
+            const auto wid = tcp_.recv_u8();
+            const auto inv_type = tcp_.recv_u8();
+            const auto title = tcp_.recv_java_utf16be(32);
+            const auto slots = tcp_.recv_u8();
+            if (!wid || !inv_type || !title || !slots) {
+                error_out = "Truncated open_window";
+                return poll_status::error;
+            }
+            return poll_status::ok;
+        }
+        case protocol::packet_id::update_progress_bar: {
+            if (!recv_fixed_body(tcp_, 5U, body)) {
+                error_out = "Truncated update_progress_bar";
+                return poll_status::error;
+            }
+            return poll_status::ok;
+        }
         case protocol::packet_id::destroy_entity: {
             if (!tcp_.recv_i32_be()) {
                 error_out = "Truncated destroy_entity";

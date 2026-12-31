@@ -37,11 +37,22 @@ struct core_shader_source {
     std::string fragment;
 };
 
+struct sky_color {
+    float r{0.47F};
+    float g{0.65F};
+    float b{1.0F};
+};
+
+// Computes MC 1.2.5 day/night sky RGB from world time ticks (24000 ticks = 1 day).
+[[nodiscard]] sky_color compute_sky_color(std::int64_t world_time) noexcept;
+
 struct hud_state {
     std::size_t selected_slot{0};
     std::array<bool, 9> slot_occupied{};
     std::array<std::int16_t, 9> slot_item_id{-1, -1, -1, -1, -1, -1, -1, -1, -1};
     std::array<std::uint8_t, 9> slot_count{};
+    std::int16_t health{20};
+    std::int16_t food{20};
 };
 
 // Builds a 2D NDC crosshair + 9-slot hotbar overlay mesh (reuses chunk_mesh layout).
@@ -75,6 +86,8 @@ public:
     void release_textures() noexcept;
     void release_resources() noexcept;
 
+    void set_world_time(std::int64_t world_time) noexcept { world_time_ = world_time; }
+    [[nodiscard]] std::int64_t world_time() const noexcept { return world_time_; }
     void render_frame(int width, int height, const camera& cam,
                       const std::vector<chunk_mesh>& meshes) noexcept;
     void render_hud(int width, int height, const hud_state& hud) noexcept;
@@ -95,6 +108,7 @@ private:
     int gl_minor_{0};
     std::size_t last_draw_vertices_{0};
     std::size_t last_hud_vertices_{0};
+    std::int64_t world_time_{6000};
     bool has_terrain_texture_{false};
     std::uint32_t terrain_width_{0};
     std::uint32_t terrain_height_{0};

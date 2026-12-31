@@ -189,4 +189,42 @@ TEST(Protocol29Test, DecodesHealthAbilitiesAndStatePackets) {
     EXPECT_TRUE(ab->instant_destroy);
 }
 
+TEST(Protocol29Test, DecodesEntityMovementAndWindowPackets) {
+    const auto vel = mc125::protocol::decode_entity_velocity(
+        {0x00, 0x00, 0x00, 0x07, 0x00, 0x10, 0xFF, 0xF0, 0x00, 0x20});
+    ASSERT_TRUE(vel.has_value());
+    EXPECT_EQ(vel->entity_id, 7);
+    EXPECT_EQ(vel->vx, 16);
+    EXPECT_EQ(vel->vy, -16);
+    EXPECT_EQ(vel->vz, 32);
+
+    const auto rel = mc125::protocol::decode_entity_relative_move(
+        {0x00, 0x00, 0x00, 0x09, 0x01, 0xFE, 0x03});
+    ASSERT_TRUE(rel.has_value());
+    EXPECT_EQ(rel->entity_id, 9);
+    EXPECT_EQ(rel->dy, -2);
+
+    const auto look = mc125::protocol::decode_entity_look(
+        {0x00, 0x00, 0x00, 0x09, 0x40, 0x10});
+    ASSERT_TRUE(look.has_value());
+    EXPECT_EQ(look->yaw, 64);
+
+    const auto lm = mc125::protocol::decode_entity_look_move(
+        {0x00, 0x00, 0x00, 0x09, 0x01, 0x02, 0x03, 0x40, 0x10});
+    ASSERT_TRUE(lm.has_value());
+    EXPECT_EQ(lm->dz, 3);
+
+    const auto tp = mc125::protocol::decode_entity_teleport(
+        {0x00, 0x00, 0x00, 0x09, 0x00, 0x00, 0x00, 0x20, 0x00, 0x00, 0x08, 0x00,
+         0xFF, 0xFF, 0xFF, 0xE0, 0x20, 0x00});
+    ASSERT_TRUE(tp.has_value());
+    EXPECT_EQ(tp->x, 32);
+    EXPECT_EQ(tp->z, -32);
+
+    const auto bar = mc125::protocol::decode_update_progress_bar(
+        {0x01, 0x00, 0x00, 0x00, 0xC8});
+    ASSERT_TRUE(bar.has_value());
+    EXPECT_EQ(bar->value, 200);
+}
+
 }  // namespace

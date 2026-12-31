@@ -27,15 +27,22 @@ enum class packet_id : std::uint8_t {
     player_block_placement = 0x0F,
     held_item_change = 0x10,
     animation = 0x12,
+    entity_velocity = 0x1C,
     destroy_entity = 0x1D,
+    entity_relative_move = 0x1F,
+    entity_look = 0x20,
+    entity_look_move = 0x21,
+    entity_teleport = 0x22,
     pre_chunk = 0x32,
     map_chunk = 0x33,
     multi_block_change = 0x34,
     block_change = 0x35,
     new_invalid_state = 0x46,
+    open_window = 0x64,
     close_window = 0x65,
     set_slot = 0x67,
     set_window_items = 0x68,
+    update_progress_bar = 0x69,
     update_sign = 0x82,
     player_abilities = 0xCA,
     plugin_message = 0xFA,
@@ -93,8 +100,46 @@ struct pkt_update_health {
     float food_saturation{5.0F};
 };
 
+struct pkt_entity_velocity {
+    std::int32_t entity_id{0};
+    std::int16_t vx{0};
+    std::int16_t vy{0};
+    std::int16_t vz{0};
+};
+
 struct pkt_destroy_entity {
     std::int32_t entity_id{0};
+};
+
+struct pkt_entity_relative_move {
+    std::int32_t entity_id{0};
+    std::int8_t dx{0};
+    std::int8_t dy{0};
+    std::int8_t dz{0};
+};
+
+struct pkt_entity_look {
+    std::int32_t entity_id{0};
+    std::int8_t yaw{0};
+    std::int8_t pitch{0};
+};
+
+struct pkt_entity_look_move {
+    std::int32_t entity_id{0};
+    std::int8_t dx{0};
+    std::int8_t dy{0};
+    std::int8_t dz{0};
+    std::int8_t yaw{0};
+    std::int8_t pitch{0};
+};
+
+struct pkt_entity_teleport {
+    std::int32_t entity_id{0};
+    std::int32_t x{0};
+    std::int32_t y{0};
+    std::int32_t z{0};
+    std::int8_t yaw{0};
+    std::int8_t pitch{0};
 };
 
 struct pkt_new_invalid_state {
@@ -102,8 +147,21 @@ struct pkt_new_invalid_state {
     std::int8_t game_mode{0};
 };
 
+struct pkt_open_window {
+    std::int8_t window_id{0};
+    std::int8_t inventory_type{0};
+    std::string title;
+    std::int8_t slots{0};
+};
+
 struct pkt_close_window {
     std::int8_t window_id{0};
+};
+
+struct pkt_update_progress_bar {
+    std::int8_t window_id{0};
+    std::int16_t progress_bar{0};
+    std::int16_t value{0};
 };
 
 struct pkt_player_abilities {
@@ -270,9 +328,16 @@ struct pkt_disconnect {
 [[nodiscard]] std::optional<pkt_entity_equipment> decode_entity_equipment(const std::vector<std::uint8_t>& body);
 [[nodiscard]] std::optional<pkt_spawn_position> decode_spawn_position(const std::vector<std::uint8_t>& body);
 [[nodiscard]] std::optional<pkt_update_health> decode_update_health(const std::vector<std::uint8_t>& body);
+[[nodiscard]] std::optional<pkt_entity_velocity> decode_entity_velocity(const std::vector<std::uint8_t>& body);
 [[nodiscard]] std::optional<pkt_destroy_entity> decode_destroy_entity(const std::vector<std::uint8_t>& body);
+[[nodiscard]] std::optional<pkt_entity_relative_move> decode_entity_relative_move(const std::vector<std::uint8_t>& body);
+[[nodiscard]] std::optional<pkt_entity_look> decode_entity_look(const std::vector<std::uint8_t>& body);
+[[nodiscard]] std::optional<pkt_entity_look_move> decode_entity_look_move(const std::vector<std::uint8_t>& body);
+[[nodiscard]] std::optional<pkt_entity_teleport> decode_entity_teleport(const std::vector<std::uint8_t>& body);
 [[nodiscard]] std::optional<pkt_new_invalid_state> decode_new_invalid_state(const std::vector<std::uint8_t>& body);
+[[nodiscard]] std::optional<pkt_open_window> decode_open_window(const std::vector<std::uint8_t>& body);
 [[nodiscard]] std::optional<pkt_close_window> decode_close_window(const std::vector<std::uint8_t>& body);
+[[nodiscard]] std::optional<pkt_update_progress_bar> decode_update_progress_bar(const std::vector<std::uint8_t>& body);
 [[nodiscard]] std::optional<pkt_player_abilities> decode_player_abilities(const std::vector<std::uint8_t>& body);
 
 [[nodiscard]] std::optional<std::vector<std::uint8_t>> encode_respawn(const pkt_respawn& p);

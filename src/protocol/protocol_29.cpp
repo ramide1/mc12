@@ -128,11 +128,64 @@ std::optional<pkt_update_health> decode_update_health(const std::vector<std::uin
     return pkt_update_health{*hp, *food, *sat};
 }
 
+std::optional<pkt_entity_velocity> decode_entity_velocity(const std::vector<std::uint8_t>& body) {
+    binary_reader r(body);
+    const auto eid = r.read_i32_be();
+    const auto vx = r.read_i16_be();
+    const auto vy = r.read_i16_be();
+    const auto vz = r.read_i16_be();
+    if (!eid || !vx || !vy || !vz) return std::nullopt;
+    return pkt_entity_velocity{*eid, *vx, *vy, *vz};
+}
+
 std::optional<pkt_destroy_entity> decode_destroy_entity(const std::vector<std::uint8_t>& body) {
     binary_reader r(body);
     const auto eid = r.read_i32_be();
     if (!eid) return std::nullopt;
     return pkt_destroy_entity{*eid};
+}
+
+std::optional<pkt_entity_relative_move> decode_entity_relative_move(const std::vector<std::uint8_t>& body) {
+    binary_reader r(body);
+    const auto eid = r.read_i32_be();
+    const auto dx = r.read_i8();
+    const auto dy = r.read_i8();
+    const auto dz = r.read_i8();
+    if (!eid || !dx || !dy || !dz) return std::nullopt;
+    return pkt_entity_relative_move{*eid, *dx, *dy, *dz};
+}
+
+std::optional<pkt_entity_look> decode_entity_look(const std::vector<std::uint8_t>& body) {
+    binary_reader r(body);
+    const auto eid = r.read_i32_be();
+    const auto yaw = r.read_i8();
+    const auto pitch = r.read_i8();
+    if (!eid || !yaw || !pitch) return std::nullopt;
+    return pkt_entity_look{*eid, *yaw, *pitch};
+}
+
+std::optional<pkt_entity_look_move> decode_entity_look_move(const std::vector<std::uint8_t>& body) {
+    binary_reader r(body);
+    const auto eid = r.read_i32_be();
+    const auto dx = r.read_i8();
+    const auto dy = r.read_i8();
+    const auto dz = r.read_i8();
+    const auto yaw = r.read_i8();
+    const auto pitch = r.read_i8();
+    if (!eid || !dx || !dy || !dz || !yaw || !pitch) return std::nullopt;
+    return pkt_entity_look_move{*eid, *dx, *dy, *dz, *yaw, *pitch};
+}
+
+std::optional<pkt_entity_teleport> decode_entity_teleport(const std::vector<std::uint8_t>& body) {
+    binary_reader r(body);
+    const auto eid = r.read_i32_be();
+    const auto x = r.read_i32_be();
+    const auto y = r.read_i32_be();
+    const auto z = r.read_i32_be();
+    const auto yaw = r.read_i8();
+    const auto pitch = r.read_i8();
+    if (!eid || !x || !y || !z || !yaw || !pitch) return std::nullopt;
+    return pkt_entity_teleport{*eid, *x, *y, *z, *yaw, *pitch};
 }
 
 std::optional<pkt_new_invalid_state> decode_new_invalid_state(const std::vector<std::uint8_t>& body) {
@@ -143,11 +196,30 @@ std::optional<pkt_new_invalid_state> decode_new_invalid_state(const std::vector<
     return pkt_new_invalid_state{*reason, *mode};
 }
 
+std::optional<pkt_open_window> decode_open_window(const std::vector<std::uint8_t>& body) {
+    binary_reader r(body);
+    const auto wid = r.read_i8();
+    const auto inv_type = r.read_i8();
+    const auto title = r.read_java_utf16be(32);
+    const auto slots = r.read_i8();
+    if (!wid || !inv_type || !title || !slots) return std::nullopt;
+    return pkt_open_window{*wid, *inv_type, *title, *slots};
+}
+
 std::optional<pkt_close_window> decode_close_window(const std::vector<std::uint8_t>& body) {
     binary_reader r(body);
     const auto wid = r.read_i8();
     if (!wid) return std::nullopt;
     return pkt_close_window{*wid};
+}
+
+std::optional<pkt_update_progress_bar> decode_update_progress_bar(const std::vector<std::uint8_t>& body) {
+    binary_reader r(body);
+    const auto wid = r.read_i8();
+    const auto bar = r.read_i16_be();
+    const auto val = r.read_i16_be();
+    if (!wid || !bar || !val) return std::nullopt;
+    return pkt_update_progress_bar{*wid, *bar, *val};
 }
 
 std::optional<pkt_player_abilities> decode_player_abilities(const std::vector<std::uint8_t>& body) {

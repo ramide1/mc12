@@ -80,9 +80,9 @@ TEST(RendererTest, BuildsHudOverlayWithCrosshairAndHotbar) {
     hud.slot_item_id[2] = 89;
 
     const chunk_mesh m = build_hud_mesh(1280, 720, hud);
-    // Quads: 2 crosshair + 1 bar bg + 9 slot bg + 1 selected border + 2 occupied icons = 15 quads
-    EXPECT_EQ(m.vertices.size(), 15U * 4U);
-    EXPECT_EQ(m.indices.size(), 15U * 6U);
+    // Quads: 2 crosshair + 1 bar bg + 20 health/food segments + 9 slot bg + 1 selected border + 2 occupied icons = 35 quads
+    EXPECT_EQ(m.vertices.size(), 35U * 4U);
+    EXPECT_EQ(m.indices.size(), 35U * 6U);
     for (const auto& v : m.vertices) {
         EXPECT_GE(v.x, -1.0F);
         EXPECT_LE(v.x, 1.0F);
@@ -93,7 +93,7 @@ TEST(RendererTest, BuildsHudOverlayWithCrosshairAndHotbar) {
     renderer r;
     ASSERT_TRUE(r.init(3, 3));
     r.render_hud(1280, 720, hud);
-    EXPECT_EQ(r.last_hud_vertices(), 15U * 6U);
+    EXPECT_EQ(r.last_hud_vertices(), 35U * 6U);
     // Verify shade was properly stored in shade field (not block_light)
     EXPECT_EQ(m.vertices[0].shade, 245U);
     const chunk_mesh icons = build_hud_icon_mesh(1280, 720, hud);
@@ -104,6 +104,14 @@ TEST(RendererTest, BuildsHudOverlayWithCrosshairAndHotbar) {
     hud_cnt.slot_count[0] = 64;
     const chunk_mesh m_cnt = build_hud_mesh(1280, 720, hud_cnt);
     EXPECT_GT(m_cnt.indices.size(), m.indices.size());
+}
+
+TEST(RendererTest, SkyColorFollowsDayNightCycle) {
+    const sky_color noon = compute_sky_color(6000);
+    const sky_color midnight = compute_sky_color(18000);
+    EXPECT_GT(noon.b, midnight.b);
+    EXPECT_GT(noon.r, midnight.r);
+    EXPECT_GE(midnight.b, 0.0F);
 }
 
 }  // namespace

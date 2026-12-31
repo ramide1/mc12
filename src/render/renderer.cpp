@@ -2,6 +2,7 @@
 
 #include "mc125/assets/texture_loader.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstddef>
 #include <limits>
@@ -553,7 +554,8 @@ void renderer::render_frame(int width, int height, const camera& cam,
 
 #ifdef MC125_HAVE_GLFW
     glViewport(0, 0, width, height);
-    glClearColor(0.47F, 0.65F, 1.0F, 1.0F);  // classic MC 1.2.5 sky blue
+    const sky_color sky = compute_sky_color(world_time_);
+    glClearColor(sky.r, sky.g, sky.b, 1.0F);
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
     glEnable(GL_DEPTH_TEST);
 
@@ -638,6 +640,15 @@ void renderer::render_frame(int width, int height, const camera& cam,
 #endif
 }
 
+sky_color compute_sky_color(std::int64_t world_time) noexcept {
+    const std::int64_t mod = ((world_time % 24000) + 24000) % 24000;
+    const float angle = (static_cast<float>(mod) / 24000.0F) * 2.0F * pi_f;
+    // Peak brightness around noon (6000 ticks), darkest around midnight (18000 ticks).
+    const float daylight = std::clamp(std::sin(angle) * 0.5F + 0.5F, 0.0F, 1.0F);
+    const float factor = 0.08F + 0.92F * daylight;
+    return sky_color{0.47F * factor, 0.65F * factor, 1.0F * factor};
+}
+
 chunk_mesh build_hud_mesh(int width, int height, const hud_state& hud) {
     chunk_mesh out;
     if (width <= 0 || height <= 0) {
@@ -681,6 +692,20 @@ chunk_mesh build_hud_mesh(int width, int height, const hud_state& hud) {
     const float bar_y0 = 16.0F;
     const float bar_y1 = bar_y0 + slot_size + 2.0F * pad;
     push_quad(bar_x0, bar_y0, bar_x0 + total_w, bar_y1, 40);
+
+    // Health (left) and food (right) bars above hotbar (10 segments each, 20 max).
+    const float stat_y0 = bar_y1 + 6.0F;
+    const float stat_y1 = stat_y0 + 8.0F;
+    constexpr float seg_w = 12.0F;
+    constexpr float seg_gap = 2.0F;
+    const int full_hp = std::clamp(static_cast<int>(hud.health) / 2, 0, 10);
+    const int full_food = std::clamp(static_cast<int>(hud.food) / 2, 0, 10);
+    for (int i = 0; i < 10; ++i) {
+        const float hx0 = bar_x0 + static_cast<float>(i) * (seg_w + seg_gap);
+        push_quad(hx0, stat_y0, hx0 + seg_w, stat_y1, (i < full_hp) ? 235 : 64);
+        const float fx1 = (bar_x0 + total_w) - static_cast<float>(i) * (seg_w + seg_gap);
+        push_quad(fx1 - seg_w, stat_y0, fx1, stat_y1, (i < full_food) ? 200 : 64);
+    }
 
     const std::size_t sel = hud.selected_slot % 9U;
     for (std::size_t i = 0; i < 9U; ++i) {

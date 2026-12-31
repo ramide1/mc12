@@ -49,9 +49,13 @@ void apply_camera_input(const mc125::input::input_state& input, float dt,
 }
 
 
-mc125::render::hud_state make_hud_state(const mc125::world::hotbar& hb) noexcept {
+mc125::render::hud_state make_hud_state(const mc125::world::hotbar& hb,
+                                        std::int16_t health = 20,
+                                        std::int16_t food = 20) noexcept {
     mc125::render::hud_state hud;
     hud.selected_slot = hb.selected_index();
+    hud.health = health;
+    hud.food = food;
     for (std::size_t i = 0; i < mc125::world::hotbar::slot_count; ++i) {
         hud.slot_occupied[i] = !hb.at(i).empty();
         hud.slot_item_id[i] = hb.at(i).empty() ? static_cast<std::int16_t>(-1) : hb.at(i).item_id;
@@ -313,8 +317,10 @@ int run_play(const std::string& host, std::uint16_t port, const std::string& use
         cam.yaw_deg = cam_yaw;
         cam.pitch_deg = cam_pitch;
 
+        r.set_world_time(session.player().world_time);
         r.render_frame(opts.width, opts.height, cam, frame_meshes);
-        r.render_hud(opts.width, opts.height, make_hud_state(session.hotbar()));
+        r.render_hud(opts.width, opts.height,
+                     make_hud_state(session.hotbar(), session.player().health, session.player().food));
         window.swap_buffers();
         ++frames;
     }
@@ -504,6 +510,7 @@ int run_singleplayer(const std::string& world_dir, const play_options& opts) {
         cam.yaw_deg = cam_yaw;
         cam.pitch_deg = cam_pitch;
 
+        r.set_world_time(lw.time());
         r.render_frame(opts.width, opts.height, cam, frame_meshes);
         r.render_hud(opts.width, opts.height, make_hud_state(hotbar));
         window.swap_buffers();
