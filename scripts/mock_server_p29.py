@@ -60,11 +60,24 @@ def handle_client(conn: socket.socket) -> None:
         + struct.pack(">iibBB", 0, 0, 1, 128, 20)
     )
 
+    # Time update (0x04)
+    conn.sendall(b"\x04" + struct.pack(">q", 6000))
+
+    # Spawn position (0x06)
+    conn.sendall(b"\x06" + struct.pack(">iii", 8, 64, -12))
+
+    # Keep-alive (0x00)
     conn.sendall(b"\x00" + struct.pack(">i", 777))
     ka_reply_id = recv_exact(conn, 1)[0]
     assert ka_reply_id == 0x00
     (ka_reply_val,) = struct.unpack(">i", recv_exact(conn, 4))
     assert ka_reply_val == 777
+
+    # Player position & look (0x0D) — client must echo it back
+    conn.sendall(b"\x0D" + struct.pack(">ddddffb", 8.5, 65.62, 64.0, -11.5, 90.0, 0.0, 1))
+    echo_id = recv_exact(conn, 1)[0]
+    assert echo_id == 0x0D, f"Expected 0x0D echo, got 0x{echo_id:02X}"
+    _echo_body = recv_exact(conn, 41)
 
     conn.sendall(b"\x03" + pack_utf16be("Welcome to mock MC 1.2.5"))
     conn.sendall(b"\x32" + struct.pack(">iib", 0, 0, 1))
@@ -78,8 +91,15 @@ def handle_client(conn: socket.socket) -> None:
         + comp
     )
 
-    # Block change (0x35): set (0, 0, 0) to cobblestone (4) meta 2
+    # Multi block change (0x34): set (0, 0, 0) to glass (20) meta 1
+    packed = (0 << 28) | (0 << 24) | (0 << 16) | (20 << 4) | 1
+    conn.sendall(b"\x34" + struct.pack(">iihiI", 0, 0, 1, 4, packed))
+
+    # Single block change (0x35): override (0, 0, 0) to cobblestone (4) meta 2
     conn.sendall(b"\x35" + struct.pack(">iBiBB", 0, 0, 0, 4, 2))
+
+    # Plugin message (0xFA)
+    conn.sendall(b"\xFA" + pack_utf16be("MC|Brand") + struct.pack(">h", 3) + b"abc")
 
     conn.sendall(b"\xFF" + pack_utf16be("Done"))
 

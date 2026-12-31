@@ -1,0 +1,330 @@
+#include "mc125/client/session.h"
+
+#include "mc125/core/binary_io.h"
+#include "mc125/nbt/compression.h"
+#include "mc125/protocol/protocol_29.h"
+
+#include <iostream>
+#include <vector>
+
+namespace mc125::client {
+
+namespace {
+
+bool recv_fixed_body(const tcp_client& tcp, std::size_t size, std::vector<std::uint8_t>& out) {
+    out.resize(size);
+    return size == 0U || tcp.recv_exact(out.data(), size);
+}
+
+}  // namespace
+
+bool client_session::connect_and_login(const std::string& host,
+                                       std::uint16_t port,
+                                       const std::string& username,
+                                       std::string& error_out) {
+    if (!tcp_.connect_to(host, port)) {
+        error_out = "Failed to connect to " + host + ":" + std::to_string(port);
+        return false;
+    }
+
+    const std::string hs_str = username + ";" + host + ":" + std::to_string(port);
+    const auto hs_pkt = protocol::encode_handshake_c2s(protocol::pkt_handshake_c2s{hs_str});
+    if (!hs_pkt || !tcp_.send_all(*hs_pkt)) {
+        error_out = "Failed to send handshake";
+        return false;
+    }
+
+    const auto hs_id = tcp_.recv_u8();
+    if (!hs_id || *hs_id != static_cast<std::uint8_t>(protocol::packet_id::handshake)) {
+        error_out = "Unexpected handshake response id";
+        return false;
+    }
+    const auto hash = tcp_.recv_java_utf16be(64);
+    if (!hash) {
+        error_out = "Failed to read handshake hash";
+        return false;
+    }
+    if (*hash != "-") {
+        error_out = "Server requires online-mode authentication (hash=" + *hash + ")";
+        return false;
+    }
+
+    const auto login_req = protocol::encode_login_request(protocol::pkt_login_request{
+        protocol::protocol_version_125, username, "", 0, 0, 0, 0, 0});
+    if (!login_req || !tcp_.send_all(*login_req)) {
+        error_out = "Failed to send login request";
+        return false;
+    }
+
+    const auto login_id = tcp_.recv_u8();
+    if (!login_id) {
+        error_out = "Connection closed waiting for login response";
+        return false;
+    }
+    if (*login_id == static_cast<std::uint8_t>(protocol::packet_id::disconnect)) {
+        const auto reason = tcp_.recv_java_utf16be(256).value_or("(unknown)");
+        error_out = "Disconnected during login: " + reason;
+        tcp_.close_socket();
+        return false;
+    }
+    if (*login_id != static_cast<std::uint8_t>(protocol::packet_id::login)) {
+        error_out = "Unexpected login response id";
+        return false;
+    }
+
+    const auto entity_id = tcp_.recv_i32_be();
+    const auto unused_user = tcp_.recv_java_utf16be(16);
+    const auto level_type = tcp_.recv_java_utf16be(16);
+    const auto game_mode = tcp_.recv_i32_be();
+    const auto dimension = tcp_.recv_i32_be();
+    const auto difficulty = tcp_.recv_u8();
+    const auto world_height = tcp_.recv_u8();
+    const auto max_players = tcp_.recv_u8();
+    if (!entity_id || !unused_user || !level_type || !game_mode || !dimension ||
+        !difficulty || !world_height || !max_players) {
+        error_out = "Malformed login response";
+        return false;
+    }
+
+    player_.entity_id = *entity_id;
+    player_.level_type = *level_type;
+    player_.game_mode = *game_mode;
+    player_.dimension = *dimension;
+    player_.difficulty = *difficulty;
+    player_.world_height = *world_height;
+    player_.max_players = *max_players;
+    return true;
+}
+
+poll_status client_session::poll_next_packet(std::string& error_out) {
+    const auto id = tcp_.recv_u8();
+    if (!id) {
+        tcp_.close_socket();
+        return poll_status::disconnected;
+    }
+
+    std::vector<std::uint8_t> body;
+    switch (static_cast<protocol::packet_id>(*id)) {
+        case protocol::packet_id::keep_alive: {
+            const auto ka = tcp_.recv_i32_be();
+            if (!ka) {
+                error_out = "Truncated keep-alive";
+                return poll_status::error;
+            }
+            const auto reply = protocol::encode_keep_alive(protocol::pkt_keep_alive{*ka});
+            if (!reply || !tcp_.send_all(*reply)) {
+                error_out = "Failed to send keep-alive reply";
+                return poll_status::error;
+            }
+            return poll_status::ok;
+        }
+        case protocol::packet_id::chat: {
+            const auto msg = tcp_.recv_java_utf16be(119);
+            if (!msg) {
+                error_out = "Truncated chat packet";
+                return poll_status::error;
+            }
+            if (callbacks_.on_chat) {
+                callbacks_.on_chat(*msg);
+            }
+            return poll_status::ok;
+        }
+        case protocol::packet_id::time_update: {
+            const auto t = tcp_.recv_i64_be();
+            if (!t) {
+                error_out = "Truncated time update";
+                return poll_status::error;
+            }
+            player_.world_time = *t;
+            return poll_status::ok;
+        }
+        case protocol::packet_id::spawn_position: {
+            const auto x = tcp_.recv_i32_be();
+            const auto y = tcp_.recv_i32_be();
+            const auto z = tcp_.recv_i32_be();
+            if (!x || !y || !z) {
+                error_out = "Truncated spawn position";
+                return poll_status::error;
+            }
+            player_.spawn_x = *x;
+            player_.spawn_y = *y;
+            player_.spawn_z = *z;
+            return poll_status::ok;
+        }
+        case protocol::packet_id::respawn: {
+            const auto dim = tcp_.recv_i32_be();
+            const auto diff = tcp_.recv_u8();
+            const auto mode = tcp_.recv_u8();
+            const auto height = tcp_.recv_i16_be();
+            const auto level_type = tcp_.recv_java_utf16be(16);
+            if (!dim || !diff || !mode || !height || !level_type) {
+                error_out = "Truncated respawn packet";
+                return poll_status::error;
+            }
+            player_.dimension = *dim;
+            player_.difficulty = *diff;
+            player_.game_mode = *mode;
+            player_.world_height = static_cast<std::uint8_t>(*height);
+            player_.level_type = *level_type;
+            return poll_status::ok;
+        }
+        case protocol::packet_id::player_position_look: {
+            if (!recv_fixed_body(tcp_, 41U, body)) {
+                error_out = "Truncated player_position_look";
+                return poll_status::error;
+            }
+            const auto pkt = protocol::decode_player_position_look(body);
+            if (!pkt) {
+                error_out = "Invalid player_position_look";
+                return poll_status::error;
+            }
+            player_.x = pkt->x;
+            player_.stance = pkt->stance;
+            player_.y = pkt->y;
+            player_.z = pkt->z;
+            player_.yaw = pkt->yaw;
+            player_.pitch = pkt->pitch;
+            player_.on_ground = pkt->on_ground;
+            // Echo back to server as vanilla MC 1.2.5 expects
+            if (!send_position_look()) {
+                error_out = "Failed to echo player_position_look";
+                return poll_status::error;
+            }
+            return poll_status::ok;
+        }
+        case protocol::packet_id::pre_chunk: {
+            const auto x = tcp_.recv_i32_be();
+            const auto z = tcp_.recv_i32_be();
+            const auto mode = tcp_.recv_u8();
+            if (!x || !z || !mode) {
+                error_out = "Truncated pre_chunk";
+                return poll_status::error;
+            }
+            world_.apply_pre_chunk(protocol::pkt_pre_chunk{*x, *z, *mode != 0U});
+            return poll_status::ok;
+        }
+        case protocol::packet_id::map_chunk: {
+            const auto x = tcp_.recv_i32_be();
+            const auto z = tcp_.recv_i32_be();
+            const auto ground_up = tcp_.recv_u8();
+            const auto primary = tcp_.recv_i16_be();
+            const auto add = tcp_.recv_i16_be();
+            const auto comp_size = tcp_.recv_i32_be();
+            const auto unused = tcp_.recv_i32_be();
+            if (!x || !z || !ground_up || !primary || !add || !comp_size || !unused || *comp_size < 0) {
+                error_out = "Malformed map_chunk header";
+                return poll_status::error;
+            }
+            std::vector<std::uint8_t> comp;
+            if (!recv_fixed_body(tcp_, static_cast<std::size_t>(*comp_size), comp)) {
+                error_out = "Truncated map_chunk payload";
+                return poll_status::error;
+            }
+            const auto raw = nbt::decompress_bytes(comp, nbt::compression_format::zlib);
+            if (!raw) {
+                error_out = "Failed to inflate map_chunk payload";
+                return poll_status::error;
+            }
+            protocol::pkt_map_chunk pkt{
+                *x, *z, *ground_up != 0U,
+                static_cast<std::uint16_t>(*primary),
+                static_cast<std::uint16_t>(*add),
+                comp};
+            if (!world_.apply_map_chunk(pkt, *raw)) {
+                error_out = "Failed to unpack map_chunk payload";
+                return poll_status::error;
+            }
+            if (callbacks_.on_chunk_loaded) {
+                callbacks_.on_chunk_loaded(*x, *z);
+            }
+            return poll_status::ok;
+        }
+        case protocol::packet_id::multi_block_change: {
+            const auto cx = tcp_.recv_i32_be();
+            const auto cz = tcp_.recv_i32_be();
+            const auto count = tcp_.recv_i16_be();
+            const auto data_size = tcp_.recv_i32_be();
+            if (!cx || !cz || !count || !data_size || *count < 0 || *data_size < 0) {
+                error_out = "Malformed multi_block_change header";
+                return poll_status::error;
+            }
+            std::vector<std::uint8_t> payload;
+            if (!recv_fixed_body(tcp_, static_cast<std::size_t>(*data_size), payload)) {
+                error_out = "Truncated multi_block_change payload";
+                return poll_status::error;
+            }
+            core::binary_writer w(14U + payload.size());
+            w.write_i32_be(*cx);
+            w.write_i32_be(*cz);
+            w.write_i16_be(*count);
+            w.write_i32_be(*data_size);
+            w.write_bytes(payload);
+            const auto pkt = protocol::decode_multi_block_change(w.data());
+            if (!pkt) {
+                error_out = "Invalid multi_block_change records";
+                return poll_status::error;
+            }
+            world_.apply_multi_block_change(*pkt);
+            return poll_status::ok;
+        }
+        case protocol::packet_id::block_change: {
+            const auto x = tcp_.recv_i32_be();
+            const auto y = tcp_.recv_u8();
+            const auto z = tcp_.recv_i32_be();
+            const auto type = tcp_.recv_u8();
+            const auto meta = tcp_.recv_u8();
+            if (!x || !y || !z || !type || !meta) {
+                error_out = "Truncated block_change";
+                return poll_status::error;
+            }
+            world_.apply_block_change(protocol::pkt_block_change{
+                *x, static_cast<std::int8_t>(*y), *z,
+                static_cast<std::int8_t>(*type), static_cast<std::int8_t>(*meta)});
+            return poll_status::ok;
+        }
+        case protocol::packet_id::update_sign: {
+            const auto x = tcp_.recv_i32_be();
+            const auto y = tcp_.recv_i16_be();
+            const auto z = tcp_.recv_i32_be();
+            if (!x || !y || !z) return poll_status::error;
+            for (int i = 0; i < 4; ++i) {
+                if (!tcp_.recv_java_utf16be(15)) return poll_status::error;
+            }
+            return poll_status::ok;
+        }
+        case protocol::packet_id::plugin_message: {
+            const auto channel = tcp_.recv_java_utf16be(16);
+            const auto len = tcp_.recv_i16_be();
+            if (!channel || !len || *len < 0) return poll_status::error;
+            if (!recv_fixed_body(tcp_, static_cast<std::size_t>(*len), body)) {
+                return poll_status::error;
+            }
+            return poll_status::ok;
+        }
+        case protocol::packet_id::disconnect: {
+            const auto reason = tcp_.recv_java_utf16be(256).value_or("");
+            if (callbacks_.on_disconnect) {
+                callbacks_.on_disconnect(reason);
+            }
+            tcp_.close_socket();
+            return poll_status::disconnected;
+        }
+        default:
+            error_out = "Unhandled packet id: " + std::to_string(static_cast<int>(*id));
+            return poll_status::unhandled_packet;
+    }
+}
+
+bool client_session::send_chat(const std::string& message) {
+    const auto pkt = protocol::encode_chat(protocol::pkt_chat{message});
+    return pkt && tcp_.send_all(*pkt);
+}
+
+bool client_session::send_position_look() {
+    const auto pkt = protocol::encode_player_position_look(protocol::pkt_player_position_look{
+        player_.x, player_.stance, player_.y, player_.z,
+        player_.yaw, player_.pitch, player_.on_ground});
+    return pkt && tcp_.send_all(*pkt);
+}
+
+}  // namespace mc125::client

@@ -8,6 +8,7 @@
 namespace mc125::platform {
 
 // GLFW is used for windowing, OpenGL graphics context, and keyboard/mouse input.
+// Minimum OpenGL version is 1.0 (fixed-function fallback); prefers 4.x or 3.x when available.
 class glfw_window {
 public:
     glfw_window() = default;
@@ -22,9 +23,15 @@ public:
     void poll_events(input::input_state& state) noexcept;
     void swap_buffers() noexcept;
 
+    [[nodiscard]] int gl_major() const noexcept { return gl_major_; }
+    [[nodiscard]] int gl_minor() const noexcept { return gl_minor_; }
+    [[nodiscard]] bool is_modern_gl() const noexcept { return gl_major_ >= 3; }
+
 private:
     void* window_{nullptr};
     bool initialized_{false};
+    int gl_major_{0};
+    int gl_minor_{0};
 };
 
 }  // namespace mc125::platform

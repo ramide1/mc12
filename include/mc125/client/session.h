@@ -1,0 +1,77 @@
+#pragma once
+
+#include "mc125/client/tcp_client.h"
+#include "mc125/world/chunk.h"
+
+#include <cstdint>
+#include <functional>
+#include <string>
+
+namespace mc125::client {
+
+struct player_state {
+    std::int32_t entity_id{0};
+    std::int32_t dimension{0};
+    std::int32_t game_mode{0};
+    std::uint8_t difficulty{0};
+    std::uint8_t world_height{128};
+    std::uint8_t max_players{0};
+    std::string level_type;
+
+    std::int64_t world_time{0};
+    std::int32_t spawn_x{0};
+    std::int32_t spawn_y{64};
+    std::int32_t spawn_z{0};
+
+    double x{0.0};
+    double y{0.0};
+    double stance{0.0};
+    double z{0.0};
+    float yaw{0.0F};
+    float pitch{0.0F};
+    bool on_ground{false};
+};
+
+struct session_callbacks {
+    std::function<void(const std::string&)> on_chat;
+    std::function<void(std::int32_t, std::int32_t)> on_chunk_loaded;
+    std::function<void(const std::string&)> on_disconnect;
+};
+
+enum class poll_status {
+    ok,
+    disconnected,
+    unhandled_packet,
+    error
+};
+
+// Persistent headless vanilla MC 1.2.5 (protocol 29) client session.
+class client_session {
+public:
+    client_session() = default;
+
+    [[nodiscard]] bool connect_and_login(const std::string& host,
+                                         std::uint16_t port,
+                                         const std::string& username,
+                                         std::string& error_out);
+
+    [[nodiscard]] poll_status poll_next_packet(std::string& error_out);
+    [[nodiscard]] bool send_chat(const std::string& message);
+    [[nodiscard]] bool send_position_look();
+    void disconnect() noexcept { tcp_.close_socket(); }
+
+    void set_callbacks(session_callbacks cb) { callbacks_ = std::move(cb); }
+
+    [[nodiscard]] const player_state& player() const noexcept { return player_; }
+    [[nodiscard]] const world::world_cache& world() const noexcept { return world_; }
+    [[nodiscard]] world::world_cache& world_mut() noexcept { return world_; }
+    [[nodiscard]] bool is_connected() const noexcept { return tcp_.is_connected(); }
+
+private:
+    tcp_client tcp_;
+    world::world_cache world_;
+    player_state player_;
+    session_callbacks callbacks_;
+};
+
+}  // namespace mc125::client

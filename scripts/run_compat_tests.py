@@ -59,13 +59,13 @@ def main() -> int:
             timeout=5,
         )
         print("[CONNECT]\n" + conn.stdout.strip())
-        assert "Handshake hash: -" in conn.stdout
         assert "Logged in: entity_id=101" in conn.stdout
-        assert "KeepAlive id=777" in conn.stdout
         assert "Chat: Welcome to mock MC 1.2.5" in conn.stdout
         assert "block(0,0,0)=1" in conn.stdout
-        assert "BlockChange (0, 0, 0) id=4 meta=2" in conn.stdout
         assert "Server disconnect: Done" in conn.stdout
+        assert "time=6000" in conn.stdout
+        assert "spawn=(8,64,-12)" in conn.stdout
+        assert "block(0,0,0)=4 meta=2" in conn.stdout
 
         rc = srv.wait(timeout=5)
         if rc != 0:

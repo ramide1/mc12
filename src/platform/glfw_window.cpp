@@ -16,10 +16,35 @@ bool glfw_window::create(int width, int height, const std::string& title) noexce
         return false;
     }
     initialized_ = true;
-    glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, 3);
-    glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 3);
-    glfwWindowHint(GLFW_OPENGL_PROFILE, GLFW_OPENGL_CORE_PROFILE);
-    auto* win = glfwCreateWindow(width, height, title.c_str(), nullptr, nullptr);
+
+    struct gl_attempt {
+        int major;
+        int minor;
+        int profile;
+    };
+    // Try OpenGL 4.x -> 3.x Core first; fall back down to OpenGL 1.0 compatibility
+    constexpr gl_attempt attempts[] = {
+        {4, 6, GLFW_OPENGL_CORE_PROFILE},
+        {4, 1, GLFW_OPENGL_CORE_PROFILE},
+        {3, 3, GLFW_OPENGL_CORE_PROFILE},
+        {3, 0, GLFW_OPENGL_ANY_PROFILE},
+        {1, 0, GLFW_OPENGL_ANY_PROFILE},
+    };
+
+    GLFWwindow* win = nullptr;
+    for (const auto& a : attempts) {
+        glfwDefaultWindowHints();
+        glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, a.major);
+        glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, a.minor);
+        glfwWindowHint(GLFW_OPENGL_PROFILE, a.profile);
+        win = glfwCreateWindow(width, height, title.c_str(), nullptr, nullptr);
+        if (win) {
+            gl_major_ = a.major;
+            gl_minor_ = a.minor;
+            break;
+        }
+    }
+
     if (!win) {
         destroy();
         return false;
@@ -47,6 +72,8 @@ void glfw_window::destroy() noexcept {
         initialized_ = false;
     }
 #endif
+    gl_major_ = 0;
+    gl_minor_ = 0;
 }
 
 bool glfw_window::should_close() const noexcept {

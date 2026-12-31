@@ -132,6 +132,7 @@ endif()
 
 # Module: client-net + CLI
 add_library(mc125_client_net STATIC
+    src/client/session.cpp
     src/client/tcp_client.cpp
 )
 target_include_directories(mc125_client_net PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
