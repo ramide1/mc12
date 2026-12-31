@@ -282,6 +282,60 @@ poll_status client_session::poll_next_packet(std::string& error_out) {
                 static_cast<std::int8_t>(*type), static_cast<std::int8_t>(*meta)});
             return poll_status::ok;
         }
+        case protocol::packet_id::update_health: {
+            if (!recv_fixed_body(tcp_, 8U, body)) {
+                error_out = "Truncated update_health";
+                return poll_status::error;
+            }
+            const auto pkt = protocol::decode_update_health(body);
+            if (!pkt) {
+                error_out = "Invalid update_health";
+                return poll_status::error;
+            }
+            player_.health = pkt->health;
+            player_.food = pkt->food;
+            player_.food_saturation = pkt->food_saturation;
+            return poll_status::ok;
+        }
+        case protocol::packet_id::destroy_entity: {
+            if (!tcp_.recv_i32_be()) {
+                error_out = "Truncated destroy_entity";
+                return poll_status::error;
+            }
+            return poll_status::ok;
+        }
+        case protocol::packet_id::new_invalid_state: {
+            if (!recv_fixed_body(tcp_, 2U, body)) {
+                error_out = "Truncated new_invalid_state";
+                return poll_status::error;
+            }
+            const auto pkt = protocol::decode_new_invalid_state(body);
+            if (!pkt) return poll_status::error;
+            if (pkt->reason == 3) {
+                player_.game_mode = pkt->game_mode;
+            }
+            return poll_status::ok;
+        }
+        case protocol::packet_id::close_window: {
+            if (!tcp_.recv_u8()) {
+                error_out = "Truncated close_window";
+                return poll_status::error;
+            }
+            return poll_status::ok;
+        }
+        case protocol::packet_id::player_abilities: {
+            if (!recv_fixed_body(tcp_, 4U, body)) {
+                error_out = "Truncated player_abilities";
+                return poll_status::error;
+            }
+            const auto pkt = protocol::decode_player_abilities(body);
+            if (!pkt) return poll_status::error;
+            player_.invulnerable = pkt->invulnerable;
+            player_.flying = pkt->flying;
+            player_.allow_flying = pkt->allow_flying;
+            player_.instant_destroy = pkt->instant_destroy;
+            return poll_status::ok;
+        }
         case protocol::packet_id::set_slot: {
             const auto wid = tcp_.recv_u8();
             const auto slot = tcp_.recv_i16_be();

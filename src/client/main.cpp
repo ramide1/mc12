@@ -9,6 +9,7 @@
 #include "mc125/world/local_world.h"
 #include "mc125/world/physics.h"
 #include "mc125/world/raycast.h"
+#include "mc125/world/tick_clock.h"
 
 #include <algorithm>
 #include <chrono>
@@ -385,6 +386,7 @@ int run_singleplayer(const std::string& world_dir, const play_options& opts) {
     float cam_pitch = -10.0F;
     bool prev_primary = false;
     bool prev_secondary = false;
+    mc125::world::tick_clock world_clock;
     auto last_time = std::chrono::steady_clock::now();
     std::size_t frames = 0;
 
@@ -505,7 +507,10 @@ int run_singleplayer(const std::string& world_dir, const play_options& opts) {
         r.render_frame(opts.width, opts.height, cam, frame_meshes);
         r.render_hud(opts.width, opts.height, make_hud_state(hotbar));
         window.swap_buffers();
-        lw.advance_time(1);
+        const int ticks = world_clock.advance(static_cast<double>(dt));
+        if (ticks > 0) {
+            lw.advance_time(static_cast<std::int64_t>(ticks));
+        }
         ++frames;
     }
 

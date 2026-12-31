@@ -17,6 +17,7 @@ enum class packet_id : std::uint8_t {
     time_update = 0x04,
     entity_equipment = 0x05,
     spawn_position = 0x06,
+    update_health = 0x08,
     respawn = 0x09,
     player_grounded = 0x0A,
     player_position = 0x0B,
@@ -26,13 +27,17 @@ enum class packet_id : std::uint8_t {
     player_block_placement = 0x0F,
     held_item_change = 0x10,
     animation = 0x12,
+    destroy_entity = 0x1D,
     pre_chunk = 0x32,
     map_chunk = 0x33,
     multi_block_change = 0x34,
     block_change = 0x35,
+    new_invalid_state = 0x46,
+    close_window = 0x65,
     set_slot = 0x67,
     set_window_items = 0x68,
     update_sign = 0x82,
+    player_abilities = 0xCA,
     plugin_message = 0xFA,
     server_list_ping = 0xFE,
     disconnect = 0xFF
@@ -80,6 +85,32 @@ struct pkt_spawn_position {
     std::int32_t x{0};
     std::int32_t y{0};
     std::int32_t z{0};
+};
+
+struct pkt_update_health {
+    std::int16_t health{20};
+    std::int16_t food{20};
+    float food_saturation{5.0F};
+};
+
+struct pkt_destroy_entity {
+    std::int32_t entity_id{0};
+};
+
+struct pkt_new_invalid_state {
+    std::int8_t reason{0};
+    std::int8_t game_mode{0};
+};
+
+struct pkt_close_window {
+    std::int8_t window_id{0};
+};
+
+struct pkt_player_abilities {
+    bool invulnerable{false};
+    bool flying{false};
+    bool allow_flying{false};
+    bool instant_destroy{false};
 };
 
 struct pkt_respawn {
@@ -238,6 +269,11 @@ struct pkt_disconnect {
 [[nodiscard]] std::optional<pkt_time_update> decode_time_update(const std::vector<std::uint8_t>& body);
 [[nodiscard]] std::optional<pkt_entity_equipment> decode_entity_equipment(const std::vector<std::uint8_t>& body);
 [[nodiscard]] std::optional<pkt_spawn_position> decode_spawn_position(const std::vector<std::uint8_t>& body);
+[[nodiscard]] std::optional<pkt_update_health> decode_update_health(const std::vector<std::uint8_t>& body);
+[[nodiscard]] std::optional<pkt_destroy_entity> decode_destroy_entity(const std::vector<std::uint8_t>& body);
+[[nodiscard]] std::optional<pkt_new_invalid_state> decode_new_invalid_state(const std::vector<std::uint8_t>& body);
+[[nodiscard]] std::optional<pkt_close_window> decode_close_window(const std::vector<std::uint8_t>& body);
+[[nodiscard]] std::optional<pkt_player_abilities> decode_player_abilities(const std::vector<std::uint8_t>& body);
 
 [[nodiscard]] std::optional<std::vector<std::uint8_t>> encode_respawn(const pkt_respawn& p);
 [[nodiscard]] std::optional<pkt_respawn> decode_respawn(const std::vector<std::uint8_t>& body);

@@ -119,6 +119,47 @@ std::optional<pkt_spawn_position> decode_spawn_position(const std::vector<std::u
     return pkt_spawn_position{*x, *y, *z};
 }
 
+std::optional<pkt_update_health> decode_update_health(const std::vector<std::uint8_t>& body) {
+    binary_reader r(body);
+    const auto hp = r.read_i16_be();
+    const auto food = r.read_i16_be();
+    const auto sat = r.read_f32_be();
+    if (!hp || !food || !sat) return std::nullopt;
+    return pkt_update_health{*hp, *food, *sat};
+}
+
+std::optional<pkt_destroy_entity> decode_destroy_entity(const std::vector<std::uint8_t>& body) {
+    binary_reader r(body);
+    const auto eid = r.read_i32_be();
+    if (!eid) return std::nullopt;
+    return pkt_destroy_entity{*eid};
+}
+
+std::optional<pkt_new_invalid_state> decode_new_invalid_state(const std::vector<std::uint8_t>& body) {
+    binary_reader r(body);
+    const auto reason = r.read_i8();
+    const auto mode = r.read_i8();
+    if (!reason || !mode) return std::nullopt;
+    return pkt_new_invalid_state{*reason, *mode};
+}
+
+std::optional<pkt_close_window> decode_close_window(const std::vector<std::uint8_t>& body) {
+    binary_reader r(body);
+    const auto wid = r.read_i8();
+    if (!wid) return std::nullopt;
+    return pkt_close_window{*wid};
+}
+
+std::optional<pkt_player_abilities> decode_player_abilities(const std::vector<std::uint8_t>& body) {
+    binary_reader r(body);
+    const auto invuln = r.read_u8();
+    const auto flying = r.read_u8();
+    const auto allow_fly = r.read_u8();
+    const auto instant = r.read_u8();
+    if (!invuln || !flying || !allow_fly || !instant) return std::nullopt;
+    return pkt_player_abilities{*invuln != 0U, *flying != 0U, *allow_fly != 0U, *instant != 0U};
+}
+
 std::optional<std::vector<std::uint8_t>> encode_respawn(const pkt_respawn& p) {
     binary_writer w;
     w.write_u8(static_cast<std::uint8_t>(packet_id::respawn));

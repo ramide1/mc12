@@ -180,6 +180,7 @@ if(MC125_BUILD_TESTS)
         tests/world/test_local_world.cpp
         tests/world/test_physics.cpp
         tests/world/test_raycast.cpp
+        tests/world/test_tick_clock.cpp
         tests/render/test_chunk_mesher.cpp
         tests/render/test_renderer.cpp
         tests/input/test_input_state.cpp

@@ -155,4 +155,38 @@ TEST(Protocol29Test, DecodesSetSlotWithOptionalNbtBlob) {
     EXPECT_TRUE(s2->nbt_data.empty());
 }
 
+TEST(Protocol29Test, DecodesHealthAbilitiesAndStatePackets) {
+    // 0x08: health=20, food=18, saturation=5.0f (0x40A00000)
+    const std::vector<std::uint8_t> hp_body{0x00, 0x14, 0x00, 0x12, 0x40, 0xA0, 0x00, 0x00};
+    const auto hp = mc125::protocol::decode_update_health(hp_body);
+    ASSERT_TRUE(hp.has_value());
+    EXPECT_EQ(hp->health, 20);
+    EXPECT_EQ(hp->food, 18);
+    EXPECT_FLOAT_EQ(hp->food_saturation, 5.0F);
+
+    // 0x1D: entity_id=42
+    const auto de = mc125::protocol::decode_destroy_entity({0x00, 0x00, 0x00, 0x2A});
+    ASSERT_TRUE(de.has_value());
+    EXPECT_EQ(de->entity_id, 42);
+
+    // 0x46: reason=3 (change game mode), game_mode=1 (creative)
+    const auto st = mc125::protocol::decode_new_invalid_state({0x03, 0x01});
+    ASSERT_TRUE(st.has_value());
+    EXPECT_EQ(st->reason, 3);
+    EXPECT_EQ(st->game_mode, 1);
+
+    // 0x65: window_id=0
+    const auto cw = mc125::protocol::decode_close_window({0x00});
+    ASSERT_TRUE(cw.has_value());
+    EXPECT_EQ(cw->window_id, 0);
+
+    // 0xCA: invulnerable=1, flying=0, allow_flying=1, instant_destroy=1
+    const auto ab = mc125::protocol::decode_player_abilities({0x01, 0x00, 0x01, 0x01});
+    ASSERT_TRUE(ab.has_value());
+    EXPECT_TRUE(ab->invulnerable);
+    EXPECT_FALSE(ab->flying);
+    EXPECT_TRUE(ab->allow_flying);
+    EXPECT_TRUE(ab->instant_destroy);
+}
+
 }  // namespace

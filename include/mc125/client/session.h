@@ -31,6 +31,14 @@ struct player_state {
     float yaw{0.0F};
     float pitch{0.0F};
     bool on_ground{false};
+
+    std::int16_t health{20};
+    std::int16_t food{20};
+    float food_saturation{5.0F};
+    bool invulnerable{false};
+    bool flying{false};
+    bool allow_flying{false};
+    bool instant_destroy{false};
 };
 
 struct session_callbacks {
