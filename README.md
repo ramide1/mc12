@@ -22,7 +22,7 @@ Clean-room C++17 implementation of **vanilla Minecraft 1.2.5** (MCP 6.2, network
 - **`mc125_world_state`**:
   - `chunk_section`, `chunk_column`, `world_cache` (`block_light`/`sky_light` accessors + 2-phase BFS `relight_block`).
   - `inventory`: 9-slot `hotbar` and `item_stack` (max 64 per stack) used by both singleplayer and multiplayer.
-  - `crafting` & `furnace`: 36 vanilla MC 1.2.5 shaped recipes (basics, wood/stone/iron/diamond tools, iron armor, bow/arrows/rails) plus smelting recipes and 200-tick furnace simulation.
+  - `crafting` & `furnace`: 36 vanilla MC 1.2.5 shaped recipes (basics, wood/stone/iron/diamond tools, iron armor, bow/arrows/rails) plus smelting recipes, 200-tick furnace simulation, and interactive singleplayer overlays (`E`/`F`, crafting table `58`, furnace `61`/`62`).
   - `entity_tracker`: multiplayer entity state (`player`, `mob`, `pickup`) with fixed-point positions, velocity, and 3D box rendering.
   - `tick_clock`: fixed-timestep 20 TPS (50 ms/tick) accumulator for singleplayer simulation.
   - `block_ticks`: FIFO `block_tick_scheduler` for water/lava flow, decay, obsidian/cobblestone reactions, and basic redstone wire/torch propagation wired into the singleplayer loop.

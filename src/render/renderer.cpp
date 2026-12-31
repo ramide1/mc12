@@ -752,6 +752,52 @@ chunk_mesh build_hud_mesh(int width, int height, const hud_state& hud) {
             }
         }
     }
+
+    if (hud.station_open) {
+        const float scx = fw * 0.5F;
+        const float scy = fh * 0.5F + 20.0F;
+        constexpr float cell = 34.0F;
+        constexpr float spad = 12.0F;
+        if (hud.station_grid_size == 2U || hud.station_grid_size == 3U) {
+            const float n = static_cast<float>(hud.station_grid_size);
+            const float grid_w = n * cell;
+            const float panel_w = grid_w + cell + spad * 4.0F;
+            const float panel_h = grid_w + spad * 2.0F;
+            const float px0 = scx - panel_w * 0.5F;
+            const float py0 = scy - panel_h * 0.5F;
+            push_quad(px0, py0, px0 + panel_w, py0 + panel_h, 52);
+            for (std::uint8_t r = 0; r < hud.station_grid_size; ++r) {
+                for (std::uint8_t c = 0; c < hud.station_grid_size; ++c) {
+                    const float gx0 = px0 + spad + static_cast<float>(c) * cell;
+                    const float gy0 = py0 + spad + static_cast<float>(r) * cell;
+                    push_quad(gx0 + 2.0F, gy0 + 2.0F, gx0 + cell - 2.0F, gy0 + cell - 2.0F, 96);
+                }
+            }
+            const float ox0 = px0 + spad * 3.0F + grid_w;
+            const float oy0 = scy - cell * 0.5F;
+            push_quad(ox0 + 2.0F, oy0 + 2.0F, ox0 + cell - 2.0F, oy0 + cell - 2.0F, 170);
+        } else if (hud.station_grid_size == 4U) {
+            constexpr float panel_w = 180.0F;
+            constexpr float panel_h = 132.0F;
+            const float px0 = scx - panel_w * 0.5F;
+            const float py0 = scy - panel_h * 0.5F;
+            push_quad(px0, py0, px0 + panel_w, py0 + panel_h, 52);
+            // Input slot (top-left), fuel slot (bottom-left), output slot (right).
+            push_quad(px0 + 20.0F, py0 + 78.0F, px0 + 52.0F, py0 + 110.0F, 110);
+            push_quad(px0 + 20.0F, py0 + 20.0F, px0 + 52.0F, py0 + 52.0F,
+                      hud.furnace_burning ? 235 : 96);
+            push_quad(px0 + 128.0F, py0 + 49.0F, px0 + 160.0F, py0 + 81.0F, 170);
+            // Cook progress bar.
+            const float bar_w = 48.0F;
+            const float bx0 = px0 + 66.0F;
+            const float by0 = py0 + 60.0F;
+            push_quad(bx0, by0, bx0 + bar_w, by0 + 10.0F, 80);
+            const float fill = std::clamp(hud.furnace_progress, 0.0F, 1.0F);
+            if (fill > 0.0F) {
+                push_quad(bx0, by0, bx0 + bar_w * fill, by0 + 10.0F, 245);
+            }
+        }
+    }
     return out;
 }
 

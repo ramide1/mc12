@@ -133,4 +133,26 @@ TEST(RendererTest, BuildsEntityBoundingBoxMesh) {
     EXPECT_EQ(m.indices.size(), 12U * 6U);
 }
 
+
+TEST(RendererTest, BuildsCraftingAndFurnaceStationOverlays) {
+    hud_state base;
+    const chunk_mesh m_base = build_hud_mesh(1280, 720, base);
+
+    hud_state craft3 = base;
+    craft3.station_open = true;
+    craft3.station_grid_size = 3;
+    const chunk_mesh m_craft3 = build_hud_mesh(1280, 720, craft3);
+    // panel + 9 grid slots + 1 output slot = 11 extra quads
+    EXPECT_EQ(m_craft3.indices.size(), m_base.indices.size() + 11U * 6U);
+
+    hud_state furnace_hud = base;
+    furnace_hud.station_open = true;
+    furnace_hud.station_grid_size = 4;
+    furnace_hud.furnace_burning = true;
+    furnace_hud.furnace_progress = 0.5F;
+    const chunk_mesh m_furn = build_hud_mesh(1280, 720, furnace_hud);
+    // panel + input + fuel + output + bar bg + bar fill = 6 extra quads
+    EXPECT_EQ(m_furn.indices.size(), m_base.indices.size() + 6U * 6U);
+}
+
 }  // namespace

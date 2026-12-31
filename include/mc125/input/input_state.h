@@ -18,6 +18,8 @@ struct input_state {
     bool sprint{false};
     bool primary_action{false};    // attack / break
     bool secondary_action{false};  // use / place
+    bool toggle_crafting{false};   // E: toggle 2x2 crafting / close station
+    bool craft_action{false};      // F: craft recipe from active station
     std::int8_t hotbar_slot{-1};   // 0..8 when selected this frame, -1 = unchanged
     int hotbar_scroll{0};          // wheel delta for hotbar slot cycling
 

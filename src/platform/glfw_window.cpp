@@ -144,6 +144,8 @@ void glfw_window::poll_events(input::input_state& state) noexcept {
     state.sprint = glfwGetKey(win, GLFW_KEY_LEFT_CONTROL) == GLFW_PRESS;
     state.primary_action = glfwGetMouseButton(win, GLFW_MOUSE_BUTTON_LEFT) == GLFW_PRESS;
     state.secondary_action = glfwGetMouseButton(win, GLFW_MOUSE_BUTTON_RIGHT) == GLFW_PRESS;
+    state.toggle_crafting = glfwGetKey(win, GLFW_KEY_E) == GLFW_PRESS;
+    state.craft_action = glfwGetKey(win, GLFW_KEY_F) == GLFW_PRESS;
     state.hotbar_slot = -1;
     for (int i = 0; i < 9; ++i) {
         if (glfwGetKey(win, GLFW_KEY_1 + i) == GLFW_PRESS) {

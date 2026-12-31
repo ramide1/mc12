@@ -54,6 +54,10 @@ struct hud_state {
     std::array<std::uint8_t, 9> slot_count{};
     std::int16_t health{20};
     std::int16_t food{20};
+    bool station_open{false};
+    std::uint8_t station_grid_size{0};  // 2=2x2 crafting, 3=3x3 table, 4=furnace
+    bool furnace_burning{false};
+    float furnace_progress{0.0F};       // [0, 1]
 };
 
 // Builds a 2D NDC crosshair + 9-slot hotbar overlay mesh (reuses chunk_mesh layout).

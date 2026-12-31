@@ -6,6 +6,8 @@
 #include "mc125/render/chunk_mesher.h"
 #include "mc125/render/renderer.h"
 #include "mc125/world/block_ticks.h"
+#include "mc125/world/crafting.h"
+#include "mc125/world/furnace.h"
 #include "mc125/world/inventory.h"
 #include "mc125/world/local_world.h"
 #include "mc125/world/physics.h"
@@ -21,6 +23,7 @@
 #include <map>
 #include <set>
 #include <string>
+#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -398,6 +401,11 @@ int run_singleplayer(const std::string& world_dir, const play_options& opts) {
     bool prev_secondary = false;
     mc125::world::tick_clock world_clock;
     mc125::world::block_tick_scheduler tick_scheduler;
+    bool prev_toggle_crafting = false;
+    bool prev_craft_action = false;
+    std::uint8_t station_mode = 0;  // 0=none, 2=2x2 crafting, 3=3x3 table, 4=furnace
+    std::tuple<std::int32_t, std::int32_t, std::int32_t> active_furnace_pos{0, 0, 0};
+    std::map<std::tuple<std::int32_t, std::int32_t, std::int32_t>, mc125::world::furnace_state> furnaces;
     auto schedule_block_updates = [&](std::int32_t bx, std::int32_t by, std::int32_t bz) {
         constexpr std::int32_t k_dirs[7][3] = {
             {0, 0, 0}, {1, 0, 0}, {-1, 0, 0}, {0, 1, 0}, {0, -1, 0}, {0, 0, 1}, {0, 0, -1}
@@ -480,8 +488,26 @@ int run_singleplayer(const std::string& world_dir, const play_options& opts) {
 
         const bool break_edge = input.primary_action && !prev_primary;
         const bool place_edge = input.secondary_action && !prev_secondary;
+        const bool toggle_craft_edge = input.toggle_crafting && !prev_toggle_crafting;
+        const bool craft_edge = input.craft_action && !prev_craft_action;
         prev_primary = input.primary_action;
         prev_secondary = input.secondary_action;
+        prev_toggle_crafting = input.toggle_crafting;
+        prev_craft_action = input.craft_action;
+
+        if (toggle_craft_edge) {
+            station_mode = (station_mode == 0U) ? 2U : 0U;
+        }
+        if (craft_edge && (station_mode == 2U || station_mode == 3U) && !hotbar.selected().empty()) {
+            const int gsize = static_cast<int>(station_mode);
+            mc125::world::crafting_grid grid(gsize, gsize);
+            grid.set(0, 0, hotbar.selected().item_id);
+            if (const auto result = mc125::world::match_crafting_recipe(grid)) {
+                if (hotbar.consume_selected()) {
+                    (void)hotbar.add_item(result->item_id, result->count);
+                }
+            }
+        }
 
         if (break_edge || place_edge) {
             const double yaw_rad = static_cast<double>(cam_yaw) * (static_cast<double>(pi_f) / 180.0);
@@ -502,6 +528,29 @@ int run_singleplayer(const std::string& world_dir, const play_options& opts) {
                     lw.world().relight_block(hit->x, hit->y, hit->z);
                     schedule_block_updates(hit->x, hit->y, hit->z);
                     mark_block_dirty(hit->x, hit->z);
+                } else if (lw.world().get_block_id(hit->x, hit->y, hit->z) == 58U) {
+                    station_mode = (station_mode == 3U) ? 0U : 3U;
+                } else if (lw.world().get_block_id(hit->x, hit->y, hit->z) == 61U ||
+                           lw.world().get_block_id(hit->x, hit->y, hit->z) == 62U) {
+                    const auto fkey = std::make_tuple(hit->x, hit->y, hit->z);
+                    auto& fstate = furnaces[fkey];
+                    active_furnace_pos = fkey;
+                    station_mode = 4U;
+                    if (!fstate.output.empty()) {
+                        (void)hotbar.add_item(fstate.output.item_id, fstate.output.count);
+                        fstate.output = {};
+                    } else if (!hotbar.selected().empty()) {
+                        const auto sel_id = hotbar.selected().item_id;
+                        if (mc125::world::match_smelting_recipe(sel_id) && fstate.input.empty()) {
+                            if (hotbar.consume_selected()) {
+                                fstate.input = {sel_id, 1, 0};
+                            }
+                        } else if (mc125::world::furnace_fuel_burn_ticks(sel_id) > 0 && fstate.fuel.empty()) {
+                            if (hotbar.consume_selected()) {
+                                fstate.fuel = {sel_id, 1, 0};
+                            }
+                        }
+                    }
                 } else if (hit->place_y >= 0 && hit->place_y < 256 && !hotbar.selected().empty()) {
                     const auto place_id = static_cast<std::int8_t>(hotbar.selected().item_id);
                     if (hotbar.consume_selected()) {
@@ -540,7 +589,19 @@ int run_singleplayer(const std::string& world_dir, const play_options& opts) {
 
         r.set_world_time(lw.time());
         r.render_frame(opts.width, opts.height, cam, frame_meshes);
-        r.render_hud(opts.width, opts.height, make_hud_state(hotbar));
+        auto hud_st = make_hud_state(hotbar);
+        hud_st.station_open = (station_mode != 0U);
+        hud_st.station_grid_size = station_mode;
+        if (station_mode == 4U) {
+            const auto it_f = furnaces.find(active_furnace_pos);
+            if (it_f != furnaces.end()) {
+                hud_st.furnace_burning = it_f->second.is_burning();
+                hud_st.furnace_progress =
+                    static_cast<float>(it_f->second.cook_time) /
+                    static_cast<float>(mc125::world::furnace_state::cook_duration_ticks);
+            }
+        }
+        r.render_hud(opts.width, opts.height, hud_st);
         window.swap_buffers();
         const int ticks = world_clock.advance(static_cast<double>(dt));
         if (ticks > 0) {
@@ -548,6 +609,18 @@ int run_singleplayer(const std::string& world_dir, const play_options& opts) {
             std::size_t executed_ticks = 0U;
             for (int t = 0; t < ticks; ++t) {
                 executed_ticks += tick_scheduler.tick(lw.world());
+                for (auto& kv : furnaces) {
+                    const bool was_burning = kv.second.is_burning();
+                    kv.second.tick();
+                    const bool now_burning = kv.second.is_burning();
+                    if (was_burning != now_burning) {
+                        const auto [fx, fy, fz] = kv.first;
+                        const std::uint16_t fid = now_burning ? 62U : 61U;
+                        lw.world().set_block(fx, fy, fz, fid, 0);
+                        lw.world().relight_block(fx, fy, fz);
+                        mark_block_dirty(fx, fz);
+                    }
+                }
             }
             if (executed_ticks > 0U) {
                 for (std::int32_t dx = -1; dx <= 1; ++dx) {
