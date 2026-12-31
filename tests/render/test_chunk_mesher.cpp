@@ -170,4 +170,58 @@ TEST(ChunkMesherTest, BiomeTintMatchesVanillaRanges) {
     EXPECT_LT(swamp.g, forest.g);
 }
 
+
+TEST(ChunkMesherTest, AppliesBiomeTintToGrassTopAndLeaves) {
+    mc125::world::world_cache w;
+    w.apply_pre_chunk(mc125::protocol::pkt_pre_chunk{0, 0, true});
+    auto* col = w.find_chunk(0, 0);
+    ASSERT_NE(col, nullptr);
+    w.set_block(4, 4, 4, 2U, 0U);   // grass
+    w.set_block(8, 4, 8, 18U, 0U);  // leaves
+
+    const auto mesh = mc125::render::build_chunk_mesh(w, 0, 0);
+    bool found_tinted_grass_top = false;
+    bool found_tinted_leaves = false;
+    for (std::size_t i = 0; i + 3U < mesh.vertices.size(); i += 4U) {
+        const auto& v0 = mesh.vertices[i];
+        const auto& v1 = mesh.vertices[i + 1U];
+        const auto& v2 = mesh.vertices[i + 2U];
+        const auto& v3 = mesh.vertices[i + 3U];
+        const bool all_grass_top = (v0.y == 5.0F && v1.y == 5.0F && v2.y == 5.0F && v3.y == 5.0F &&
+                                    v0.x >= 4.0F && v0.x <= 5.0F && v0.z >= 4.0F && v0.z <= 5.0F);
+        if (all_grass_top) {
+            EXPECT_GT(v0.g, v0.r);
+            EXPECT_LT(v0.b, 255U);
+            found_tinted_grass_top = true;
+        }
+        if (v0.x >= 8.0F && v0.x <= 9.0F && v0.z >= 8.0F && v0.z <= 9.0F && v0.g > v0.r && v0.b < 255U) {
+            found_tinted_leaves = true;
+        }
+    }
+    EXPECT_TRUE(found_tinted_grass_top);
+    EXPECT_TRUE(found_tinted_leaves);
+}
+
+TEST(ChunkMesherTest, BuildsTranslucentPassForWaterGlassAndIce) {
+    mc125::world::world_cache w;
+    w.apply_pre_chunk(mc125::protocol::pkt_pre_chunk{0, 0, true});
+    w.set_block(2, 4, 2, 9U, 0U);   // still water
+    w.set_block(6, 4, 6, 20U, 0U);  // glass
+    w.set_block(10, 4, 10, 79U, 0U); // ice
+
+    const auto tmesh = mc125::render::build_chunk_translucent_mesh(w, 0, 0);
+    EXPECT_EQ(tmesh.quad_count(), 18U);
+    bool found_water_alpha = false;
+    bool found_glass_alpha = false;
+    bool found_ice_alpha = false;
+    for (const auto& v : tmesh.vertices) {
+        if (v.a == 178U) found_water_alpha = true;
+        if (v.a == 220U) found_glass_alpha = true;
+        if (v.a == 190U) found_ice_alpha = true;
+    }
+    EXPECT_TRUE(found_water_alpha);
+    EXPECT_TRUE(found_glass_alpha);
+    EXPECT_TRUE(found_ice_alpha);
+}
+
 }  // namespace

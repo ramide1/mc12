@@ -33,6 +33,10 @@ struct chunk_vertex {
     std::uint8_t block_light{0};  // 0..15 (interpolated when smooth_lighting=true)
     std::uint8_t sky_light{15};   // 0..15 (interpolated when smooth_lighting=true)
     std::uint8_t shade{255};      // combined directional face shade * light * AO (0..255)
+    std::uint8_t r{255};          // vertex color tint (biome tint for grass/leaves, water/ice)
+    std::uint8_t g{255};
+    std::uint8_t b{255};
+    std::uint8_t a{255};          // alpha (255 opaque, <255 translucent pass)
 };
 
 struct mesh_options {
@@ -64,5 +68,15 @@ struct chunk_mesh {
     const world::world_cache& world,
     std::int32_t chunk_x,
     std::int32_t chunk_z);
+
+// Returns true for blocks rendered in the alpha-blended translucent pass (water, glass, ice).
+[[nodiscard]] bool is_translucent_block(std::uint16_t block_id) noexcept;
+
+// Generates an alpha-blended mesh for translucent blocks (water 8/9, glass 20, ice 79).
+[[nodiscard]] chunk_mesh build_chunk_translucent_mesh(
+    const world::world_cache& world,
+    std::int32_t chunk_x,
+    std::int32_t chunk_z,
+    const mesh_options& options = {});
 
 }  // namespace mc125::render

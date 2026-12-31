@@ -120,7 +120,11 @@ void append_quad(chunk_mesh& mesh,
                  float bx, float by, float bz,
                  const face_desc& f,
                  std::uint8_t tile_idx,
-                 bool smooth_lighting) {
+                 bool smooth_lighting,
+                 std::uint8_t tr = 255U,
+                 std::uint8_t tg = 255U,
+                 std::uint8_t tb = 255U,
+                 std::uint8_t ta = 255U) {
     constexpr float tile_step = 1.0F / 16.0F;
     const auto col = static_cast<float>(tile_idx % 16U);
     const auto row = static_cast<float>(tile_idx / 16U);
@@ -148,7 +152,8 @@ void append_quad(chunk_mesh& mesh,
             uvs[i][1],
             lights[i].block_light,
             lights[i].sky_light,
-            lights[i].shade});
+            lights[i].shade,
+            tr, tg, tb, ta});
     }
 
     // Flip quad diagonal when needed to avoid AO shading anisotropy artifacts.
@@ -319,6 +324,13 @@ chunk_mesh build_chunk_mesh(
                         if (ninfo.opaque) {
                             continue;
                         }
+                        std::uint8_t tr = 255U, tg = 255U, tb = 255U;
+                        if ((id == 2U && f.face == block_face::pos_y) || id == 18U) {
+                            const auto bt = biome_tint_for_id(col->biomes[static_cast<std::size_t>(lz * 16 + lx)]);
+                            tr = static_cast<std::uint8_t>(std::clamp(std::lround(bt.r * 255.0F), 0L, 255L));
+                            tg = static_cast<std::uint8_t>(std::clamp(std::lround(bt.g * 255.0F), 0L, 255L));
+                            tb = static_cast<std::uint8_t>(std::clamp(std::lround(bt.b * 255.0F), 0L, 255L));
+                        }
                         append_quad(
                             mesh,
                             world,
@@ -328,7 +340,8 @@ chunk_mesh build_chunk_mesh(
                             static_cast<float>(lz),
                             f,
                             terrain_tile_index(id, f.face),
-                            options.smooth_lighting);
+                            options.smooth_lighting,
+                            tr, tg, tb, 255U);
                     }
                 }
             }
@@ -361,6 +374,75 @@ biome_tint biome_tint_for_id(std::uint8_t biome_id) noexcept {
         default:
             return {0.55F, 0.73F, 0.36F};
     }
+}
+
+
+bool is_translucent_block(std::uint16_t block_id) noexcept {
+    return block_id == 8U || block_id == 9U || block_id == 20U || block_id == 79U;
+}
+
+chunk_mesh build_chunk_translucent_mesh(
+    const world::world_cache& world,
+    std::int32_t chunk_x,
+    std::int32_t chunk_z,
+    const mesh_options& options) {
+    chunk_mesh mesh;
+    const auto* col = world.find_chunk(chunk_x, chunk_z);
+    if (col == nullptr) {
+        return mesh;
+    }
+
+    const std::int32_t world_ox = chunk_x * 16;
+    const std::int32_t world_oz = chunk_z * 16;
+
+    for (std::size_t s = 0; s < world::chunk_section_count; ++s) {
+        if (!col->sections[s].has_value()) {
+            continue;
+        }
+        const int base_y = static_cast<int>(s) * 16;
+        for (int ly = 0; ly < 16; ++ly) {
+            const int wy = base_y + ly;
+            for (int lz = 0; lz < 16; ++lz) {
+                for (int lx = 0; lx < 16; ++lx) {
+                    const std::uint16_t id = col->get_block_id(lx, wy, lz);
+                    if (!is_translucent_block(id)) {
+                        continue;
+                    }
+                    const bool is_water = (id == 8U || id == 9U);
+                    const bool is_ice = (id == 79U);
+                    const std::uint8_t tr = is_water ? 64U : (is_ice ? 160U : 255U);
+                    const std::uint8_t tg = is_water ? 118U : (is_ice ? 200U : 255U);
+                    const std::uint8_t tb = is_water ? 230U : 255U;
+                    const std::uint8_t ta = is_water ? 178U : (is_ice ? 190U : 220U);
+
+                    const std::int32_t wx = world_ox + lx;
+                    const std::int32_t wz = world_oz + lz;
+                    for (const auto& f : all_faces) {
+                        const std::uint16_t nid =
+                            world.get_block_id(wx + f.dx, wy + f.dy, wz + f.dz);
+                        if (nid == id || registries::get_block_info(nid).opaque) {
+                            continue;
+                        }
+                        if (is_water && (nid == 8U || nid == 9U)) {
+                            continue;
+                        }
+                        append_quad(
+                            mesh,
+                            world,
+                            wx, wy, wz,
+                            static_cast<float>(lx),
+                            static_cast<float>(wy),
+                            static_cast<float>(lz),
+                            f,
+                            terrain_tile_index(id, f.face),
+                            options.smooth_lighting,
+                            tr, tg, tb, ta);
+                    }
+                }
+            }
+        }
+    }
+    return mesh;
 }
 
 }  // namespace mc125::render

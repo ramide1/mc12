@@ -21,11 +21,17 @@ constexpr std::uint16_t block_lever = 69;
 constexpr std::uint16_t block_redstone_torch_off = 75;
 constexpr std::uint16_t block_redstone_torch_on = 76;
 constexpr std::uint16_t block_redstone_repeater_off = 93;
+constexpr std::uint16_t block_bed = 26;
+constexpr std::uint16_t block_stone_pressure_plate = 70;
+constexpr std::uint16_t block_wood_pressure_plate = 72;
+constexpr std::uint16_t block_stone_button = 77;
 constexpr std::uint16_t block_redstone_repeater_on = 94;
 
 constexpr std::int64_t water_tick_delay = 5;
 constexpr std::int64_t lava_tick_delay = 30;
 constexpr std::int64_t redstone_torch_tick_delay = 2;
+constexpr std::int64_t button_tick_delay = 20;
+constexpr std::int64_t pressure_plate_tick_delay = 20;
 
 struct scheduled_tick {
     std::int32_t x{0};
@@ -81,5 +87,16 @@ std::size_t propagate_redstone_network(world_cache& world,
 bool step_redstone_torch(world_cache& world, std::int32_t x, std::int32_t y, std::int32_t z);
 // Executes one redstone repeater update (93/94) based on input behind facing.
 bool step_redstone_repeater(world_cache& world, std::int32_t x, std::int32_t y, std::int32_t z);
+
+// Activates a stone button (77), setting bit 0x08 and scheduling reset after 20 ticks.
+bool activate_button(world_cache& world, std::int32_t x, std::int32_t y, std::int32_t z,
+                     block_tick_scheduler* scheduler = nullptr);
+// Resets an active stone button (77) back to unpressed.
+bool step_button_tick(world_cache& world, std::int32_t x, std::int32_t y, std::int32_t z);
+// Updates a pressure plate (70/72) based on whether an entity stands on it.
+bool step_pressure_plate_tick(world_cache& world, std::int32_t x, std::int32_t y, std::int32_t z,
+                              bool entity_on_plate, block_tick_scheduler* scheduler = nullptr);
+// Skips night (12541..23458) to morning (0) when no hostile mobs are nearby.
+bool try_sleep_in_bed(std::int64_t& world_time, bool hostile_nearby) noexcept;
 
 }  // namespace mc125::world

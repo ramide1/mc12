@@ -556,6 +556,18 @@ int run_singleplayer(const std::string& world_dir, const play_options& opts) {
                     lw.world().set_block(hit->x, hit->y, hit->z, did, static_cast<std::uint8_t>(dmeta ^ 0x04U));
                     sound.play_at(mc125::audio::sound_event::door_toggle, static_cast<float>(hit->x) + 0.5F, static_cast<float>(hit->y) + 0.5F, static_cast<float>(hit->z) + 0.5F);
                     mark_block_dirty(hit->x, hit->z);
+                } else if (lw.world().get_block_id(hit->x, hit->y, hit->z) == mc125::world::block_stone_button) {
+                    if (mc125::world::activate_button(lw.world(), hit->x, hit->y, hit->z, &tick_scheduler)) {
+                        sound.play_at(mc125::audio::sound_event::ui_click, static_cast<float>(hit->x) + 0.5F, static_cast<float>(hit->y) + 0.5F, static_cast<float>(hit->z) + 0.5F);
+                        mark_block_dirty(hit->x, hit->z);
+                    }
+                } else if (lw.world().get_block_id(hit->x, hit->y, hit->z) == mc125::world::block_bed) {
+                    lw.set_spawn(hit->x, hit->y + 1, hit->z);
+                    std::int64_t wt = lw.time();
+                    if (mc125::world::try_sleep_in_bed(wt, false)) {
+                        lw.set_time(wt);
+                    }
+                    sound.play_at(mc125::audio::sound_event::ui_click, static_cast<float>(hit->x) + 0.5F, static_cast<float>(hit->y) + 0.5F, static_cast<float>(hit->z) + 0.5F);
                 } else if (lw.world().get_block_id(hit->x, hit->y, hit->z) == 54U) {
                     const auto ckey = std::make_tuple(hit->x, hit->y, hit->z);
                     auto& cstate = lw.chests()[ckey];
@@ -652,6 +664,14 @@ int run_singleplayer(const std::string& world_dir, const play_options& opts) {
             item_drops.sync_to_tracker(drop_tracker);
             mobs.sync_to_tracker(drop_tracker);
             frame_meshes.push_back(mc125::render::build_entity_mesh(drop_tracker));
+        }
+        for (std::int32_t dz = -1; dz <= 1; ++dz) {
+            for (std::int32_t dx = -1; dx <= 1; ++dx) {
+                auto tmesh = mc125::render::build_chunk_translucent_mesh(lw.world(), pcx + dx, pcz + dz);
+                if (!tmesh.indices.empty()) {
+                    frame_meshes.push_back(std::move(tmesh));
+                }
+            }
         }
         frame_meshes.push_back(mc125::render::build_sky_celestial_mesh(lw.time()));
         frame_meshes.push_back(mc125::render::build_clouds_mesh(lw.time()));

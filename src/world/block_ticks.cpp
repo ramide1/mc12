@@ -45,6 +45,8 @@ bool is_block_receiving_power(const world_cache& world,
         const auto nid = world.get_block_id(nx, ny, nz);
         const auto nmeta = world.get_metadata(nx, ny, nz);
         if (is_powered_lever(nid, nmeta)) return true;
+        if (nid == block_stone_button && (nmeta & 0x08U) != 0U) return true;
+        if ((nid == block_stone_pressure_plate || nid == block_wood_pressure_plate) && (nmeta & 0x01U) != 0U) return true;
         if (nid == block_redstone_wire && nmeta > 0U) return true;
     }
     return false;
@@ -132,6 +134,18 @@ std::size_t block_tick_scheduler::tick(world_cache& world) {
             ++executed;
         } else if (entry.block_id == block_redstone_wire) {
             (void)propagate_redstone_network(world, entry.x, entry.y, entry.z);
+            ++executed;
+        } else if (entry.block_id == block_stone_button) {
+            if (step_button_tick(world, entry.x, entry.y, entry.z)) {
+                for (const auto& off : k_all_offsets) {
+                    const auto nx = entry.x + off.dx;
+                    const auto ny = entry.y + off.dy;
+                    const auto nz = entry.z + off.dz;
+                    if (world.get_block_id(nx, ny, nz) == block_redstone_wire) {
+                        (void)propagate_redstone_network(world, nx, ny, nz);
+                    }
+                }
+            }
             ++executed;
         } else if (entry.block_id == block_redstone_repeater_off ||
                    entry.block_id == block_redstone_repeater_on) {
@@ -274,7 +288,9 @@ std::uint8_t compute_wire_power(const world_cache& world,
         if (ny < 0 || ny >= 256) continue;
         const auto nid = world.get_block_id(nx, ny, nz);
         const auto nmeta = world.get_metadata(nx, ny, nz);
-        if (nid == block_redstone_torch_on || nid == block_redstone_repeater_on || is_powered_lever(nid, nmeta)) {
+        if (nid == block_redstone_torch_on || nid == block_redstone_repeater_on || is_powered_lever(nid, nmeta) ||
+            (nid == block_stone_button && (nmeta & 0x08U) != 0U) ||
+            ((nid == block_stone_pressure_plate || nid == block_wood_pressure_plate) && (nmeta & 0x01U) != 0U)) {
             return 15U;
         }
         if (nid == block_redstone_wire && nmeta > 1U) {
@@ -386,6 +402,84 @@ bool step_redstone_repeater(world_cache& world, std::int32_t x, std::int32_t y, 
         return true;
     }
     return false;
+}
+
+
+bool activate_button(world_cache& world, std::int32_t x, std::int32_t y, std::int32_t z,
+                     block_tick_scheduler* scheduler) {
+    if (world.get_block_id(x, y, z) != block_stone_button) {
+        return false;
+    }
+    const std::uint8_t meta = world.get_metadata(x, y, z);
+    if ((meta & 0x08U) != 0U) {
+        return false;
+    }
+    world.set_block(x, y, z, block_stone_button, static_cast<std::uint8_t>(meta | 0x08U));
+    schedule_if_present(scheduler, x, y, z, block_stone_button, button_tick_delay);
+    for (const auto& off : k_all_offsets) {
+        const auto nx = x + off.dx;
+        const auto ny = y + off.dy;
+        const auto nz = z + off.dz;
+        if (world.get_block_id(nx, ny, nz) == block_redstone_wire) {
+            (void)propagate_redstone_network(world, nx, ny, nz);
+        }
+    }
+    return true;
+}
+
+bool step_button_tick(world_cache& world, std::int32_t x, std::int32_t y, std::int32_t z) {
+    if (world.get_block_id(x, y, z) != block_stone_button) {
+        return false;
+    }
+    const std::uint8_t meta = world.get_metadata(x, y, z);
+    if ((meta & 0x08U) == 0U) {
+        return false;
+    }
+    world.set_block(x, y, z, block_stone_button, static_cast<std::uint8_t>(meta & ~0x08U));
+    return true;
+}
+
+bool step_pressure_plate_tick(world_cache& world, std::int32_t x, std::int32_t y, std::int32_t z,
+                              bool entity_on_plate, block_tick_scheduler* scheduler) {
+    const std::uint16_t id = world.get_block_id(x, y, z);
+    if (id != block_stone_pressure_plate && id != block_wood_pressure_plate) {
+        return false;
+    }
+    const std::uint8_t meta = world.get_metadata(x, y, z);
+    const bool currently_on = (meta & 0x01U) != 0U;
+    if (entity_on_plate == currently_on) {
+        if (entity_on_plate) {
+            schedule_if_present(scheduler, x, y, z, id, pressure_plate_tick_delay);
+        }
+        return false;
+    }
+    const std::uint8_t new_meta = entity_on_plate ? static_cast<std::uint8_t>(meta | 0x01U)
+                                                  : static_cast<std::uint8_t>(meta & ~0x01U);
+    world.set_block(x, y, z, id, new_meta);
+    if (entity_on_plate) {
+        schedule_if_present(scheduler, x, y, z, id, pressure_plate_tick_delay);
+    }
+    for (const auto& off : k_all_offsets) {
+        const auto nx = x + off.dx;
+        const auto ny = y + off.dy;
+        const auto nz = z + off.dz;
+        if (world.get_block_id(nx, ny, nz) == block_redstone_wire) {
+            (void)propagate_redstone_network(world, nx, ny, nz);
+        }
+    }
+    return true;
+}
+
+bool try_sleep_in_bed(std::int64_t& world_time, bool hostile_nearby) noexcept {
+    if (hostile_nearby) {
+        return false;
+    }
+    const std::int64_t day_time = ((world_time % 24000) + 24000) % 24000;
+    if (day_time < 12541 || day_time > 23458) {
+        return false;
+    }
+    world_time += (24000 - day_time);
+    return true;
 }
 
 }  // namespace mc125::world

@@ -102,3 +102,41 @@ TEST(BlockTicks, RedstoneRepeaterRefreshesSignalTo15) {
     (void)propagate_redstone_network(w, 5, 4, 4);
     EXPECT_EQ(w.get_metadata(5, 4, 4), 15U);
 }
+
+TEST(BlockTicks, ButtonAndPressurePlatePowerAndReset) {
+    local_world lw;
+    lw.generate_flat_chunk(0, 0);
+    auto& w = lw.world();
+    block_tick_scheduler sched;
+
+    w.set_block(4, 4, 4, block_stone_button, 1);
+    w.set_block(5, 4, 4, block_redstone_wire, 0);
+    EXPECT_TRUE(activate_button(w, 4, 4, 4, &sched));
+    EXPECT_NE(w.get_metadata(4, 4, 4) & 0x08U, 0U);
+    EXPECT_EQ(w.get_metadata(5, 4, 4), 15U);
+
+    for (int i = 0; i < 20; ++i) {
+        (void)sched.tick(w);
+    }
+    EXPECT_EQ(w.get_metadata(4, 4, 4) & 0x08U, 0U);
+    EXPECT_EQ(w.get_metadata(5, 4, 4), 0U);
+
+    w.set_block(8, 4, 4, block_stone_pressure_plate, 0);
+    w.set_block(9, 4, 4, block_redstone_wire, 0);
+    EXPECT_TRUE(step_pressure_plate_tick(w, 8, 4, 4, true, &sched));
+    EXPECT_EQ(w.get_metadata(9, 4, 4), 15U);
+    EXPECT_TRUE(step_pressure_plate_tick(w, 8, 4, 4, false, &sched));
+    EXPECT_EQ(w.get_metadata(9, 4, 4), 0U);
+}
+
+TEST(BlockTicks, BedSkipsNightWhenSafe) {
+    std::int64_t world_time = 18000;
+    EXPECT_FALSE(try_sleep_in_bed(world_time, true));
+    EXPECT_EQ(world_time, 18000);
+    EXPECT_TRUE(try_sleep_in_bed(world_time, false));
+    EXPECT_EQ(world_time, 24000);
+
+    std::int64_t noon = 6000;
+    EXPECT_FALSE(try_sleep_in_bed(noon, false));
+    EXPECT_EQ(noon, 6000);
+}

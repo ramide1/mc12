@@ -59,6 +59,7 @@ public:
     [[nodiscard]] std::int32_t spawn_z() const noexcept { return spawn_z_; }
     [[nodiscard]] std::int64_t time() const noexcept { return world_time_; }
     void advance_time(std::int64_t ticks = 1) noexcept { world_time_ += ticks; }
+    void set_time(std::int64_t ticks) noexcept { world_time_ = ticks; }
 
     void set_player_pos(double x, double y, double z) noexcept {
         player_x_ = x;
