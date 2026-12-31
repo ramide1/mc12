@@ -92,4 +92,52 @@ void player_vitals::respawn() noexcept {
     fall_distance = 0.0F;
 }
 
+int armor_defense_points(std::int16_t item_id) noexcept {
+    switch (item_id) {
+        // Leather
+        case 298: return 1;
+        case 299: return 3;
+        case 300: return 2;
+        case 301: return 1;
+        // Chainmail
+        case 302: return 2;
+        case 303: return 5;
+        case 304: return 4;
+        case 305: return 1;
+        // Iron
+        case 306: return 2;
+        case 307: return 6;
+        case 308: return 5;
+        case 309: return 2;
+        // Diamond
+        case 310: return 3;
+        case 311: return 8;
+        case 312: return 6;
+        case 313: return 3;
+        // Gold
+        case 314: return 2;
+        case 315: return 5;
+        case 316: return 3;
+        case 317: return 1;
+        default: return 0;
+    }
+}
+
+std::int16_t compute_armor_damage(std::int16_t raw_damage, int defense_points) noexcept {
+    if (raw_damage <= 0) {
+        return 0;
+    }
+    const int capped = std::clamp(defense_points, 0, 20);
+    const int kept_pct = 100 - (capped * 4);
+    const int reduced = (static_cast<int>(raw_damage) * kept_pct + 50) / 100;
+    return static_cast<std::int16_t>(std::max(1, reduced));
+}
+
+bool player_vitals::apply_armor_damage(std::int16_t raw_damage, int defense_points) noexcept {
+    if (raw_damage <= 0 || is_dead() || hurt_timer_ticks > 0) {
+        return false;
+    }
+    return apply_damage(compute_armor_damage(raw_damage, defense_points));
+}
+
 }  // namespace mc125::world

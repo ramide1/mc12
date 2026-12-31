@@ -38,8 +38,17 @@ struct player_vitals {
     void eat_food(std::int16_t food_points, float saturation_mod) noexcept;
     void tick() noexcept;
 
+    // Applies damage reduced by vanilla MC 1.2.5 armor defense points (4% per point, max 20 = 80%).
+    bool apply_armor_damage(std::int16_t raw_damage, int defense_points) noexcept;
+
     // Restores full health, food, saturation, air, and clears fall state.
     void respawn() noexcept;
 };
+
+// Returns vanilla MC 1.2.5 armor defense points for an armor item ID (0 if not armor).
+[[nodiscard]] int armor_defense_points(std::int16_t item_id) noexcept;
+
+// Computes damage after vanilla armor reduction (4% per defense point, capped at 20 points).
+[[nodiscard]] std::int16_t compute_armor_damage(std::int16_t raw_damage, int defense_points) noexcept;
 
 }  // namespace mc125::world

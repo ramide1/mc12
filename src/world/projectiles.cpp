@@ -38,6 +38,23 @@ std::int32_t projectile_manager::spawn_arrow(double x, double y, double z,
     return p.entity_id;
 }
 
+std::int32_t projectile_manager::spawn_throwable(projectile_kind kind,
+                                                 double x, double y, double z,
+                                                 double vx, double vy, double vz) {
+    projectile p;
+    p.kind = kind;
+    p.entity_id = next_id_++;
+    p.x = x;
+    p.y = y;
+    p.z = z;
+    p.vx = vx;
+    p.vy = vy;
+    p.vz = vz;
+    p.damage = 0;
+    projectiles_.push_back(p);
+    return p.entity_id;
+}
+
 std::size_t projectile_manager::tick(const world_cache& world, mob_manager& mobs) {
     std::size_t hits = 0U;
     std::vector<projectile> remaining;

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "mc125/world/chunk.h"
+#include "mc125/world/projectiles.h"
 
 #include <cstddef>
 #include <cstdint>
@@ -21,7 +22,10 @@ constexpr std::uint16_t block_lever = 69;
 constexpr std::uint16_t block_redstone_torch_off = 75;
 constexpr std::uint16_t block_redstone_torch_on = 76;
 constexpr std::uint16_t block_redstone_repeater_off = 93;
+constexpr std::uint16_t block_dispenser = 23;
+constexpr std::uint16_t block_note_block = 25;
 constexpr std::uint16_t block_bed = 26;
+constexpr std::uint16_t block_tnt = 46;
 constexpr std::uint16_t block_sticky_piston = 29;
 constexpr std::uint16_t block_piston = 33;
 constexpr std::uint16_t block_piston_head = 34;
@@ -104,5 +108,21 @@ bool try_sleep_in_bed(std::int64_t& world_time, bool hostile_nearby) noexcept;
 // Executes one piston update (29 sticky / 33 normal). Pushes up to 12 blocks
 // when powered and retracts (pulling 1 block for sticky) when unpowered.
 bool step_piston(world_cache& world, std::int32_t x, std::int32_t y, std::int32_t z);
+
+// Detonates TNT around (cx, cy, cz), clearing non-bedrock/non-obsidian blocks in radius.
+// Returns the number of blocks destroyed.
+std::size_t detonate_tnt(world_cache& world, std::int32_t cx, std::int32_t cy, std::int32_t cz,
+                         int radius = 3);
+
+// Cycles a note block (25) pitch index (0..24) and returns the new note index.
+std::uint8_t cycle_note_block(world_cache& world, std::int32_t x, std::int32_t y, std::int32_t z);
+
+// Computes vanilla MC 1.2.5 note block frequency in Hz (F#3 = 185 Hz at note 0).
+[[nodiscard]] float note_block_pitch_hz(std::uint8_t note_index) noexcept;
+
+// Triggers a dispenser (23) facing (2=-Z, 3=+Z, 4=-X, 5=+X). Spawns an arrow when ammo_item_id == 262.
+bool trigger_dispenser(world_cache& world, std::int32_t x, std::int32_t y, std::int32_t z,
+                       std::uint8_t facing, std::int16_t ammo_item_id,
+                       projectile_manager* projectiles = nullptr);
 
 }  // namespace mc125::world

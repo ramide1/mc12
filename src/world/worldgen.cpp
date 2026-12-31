@@ -186,4 +186,109 @@ void generate_end_portal_room(world_cache& world,
     }
 }
 
+bool generate_biome_tree(world_cache& world, std::int64_t seed,
+                         std::int32_t wx, std::int32_t base_y, std::int32_t wz,
+                         std::uint8_t biome_id) {
+    if (biome_id == 0U || biome_id == 2U || biome_id == 7U) {
+        return false;  // ocean, desert, river
+    }
+    if (base_y < 1 || base_y > 240) {
+        return false;
+    }
+    rng::java_random rng(seed ^ (static_cast<std::int64_t>(wx) * 341873128712LL) ^
+                         (static_cast<std::int64_t>(wz) * 132897987541LL));
+    std::uint8_t meta = 0U;  // oak
+    if (biome_id == 5U) {
+        meta = 1U;  // spruce
+    } else if (biome_id == 4U && rng.next_int(3) == 0) {
+        meta = 2U;  // birch
+    }
+    const int trunk_h = (meta == 1U) ? (6 + rng.next_int(2)) : (4 + rng.next_int(2));
+    for (int y = 0; y < trunk_h; ++y) {
+        world.set_block(wx, base_y + y, wz, 17U, meta);
+    }
+    if (meta == 1U) {
+        // Conical spruce canopy
+        for (int dy = -2; dy <= 1; ++dy) {
+            const int r = (dy == 1) ? 0 : (dy == 0 ? 1 : 2);
+            for (int dx = -r; dx <= r; ++dx) {
+                for (int dz = -r; dz <= r; ++dz) {
+                    if (dx == 0 && dz == 0 && dy < 0) continue;
+                    if (std::abs(dx) == r && std::abs(dz) == r && r > 1) continue;
+                    world.set_block(wx + dx, base_y + trunk_h + dy, wz + dz, 18U, meta);
+                }
+            }
+        }
+    } else {
+        // Rounded oak/birch canopy
+        for (int dy = -2; dy <= 1; ++dy) {
+            const int r = (dy <= -1) ? 2 : 1;
+            for (int dx = -r; dx <= r; ++dx) {
+                for (int dz = -r; dz <= r; ++dz) {
+                    if (dx == 0 && dz == 0 && dy < 0) continue;
+                    if (dy == 1 && std::abs(dx) == 1 && std::abs(dz) == 1) continue;
+                    world.set_block(wx + dx, base_y + trunk_h + dy, wz + dz, 18U, meta);
+                }
+            }
+        }
+    }
+    return true;
+}
+
+std::size_t generate_ore_vein(world_cache& world, std::int64_t seed,
+                              std::int32_t ox, std::int32_t oy, std::int32_t oz,
+                              std::uint16_t ore_block_id, int vein_size) {
+    if (vein_size <= 0) {
+        return 0U;
+    }
+    rng::java_random rng(seed ^ (static_cast<std::int64_t>(ox) * 73856093LL) ^
+                         (static_cast<std::int64_t>(oy) * 19349663LL) ^
+                         (static_cast<std::int64_t>(oz) * 83492791LL));
+    std::int32_t x = ox;
+    std::int32_t y = oy;
+    std::int32_t z = oz;
+    std::size_t placed = 0U;
+    for (int i = 0; i < vein_size; ++i) {
+        if (y >= 1 && y < 255 && world.get_block_id(x, y, z) == 1U) {
+            world.set_block(x, y, z, ore_block_id, 0U);
+            ++placed;
+        }
+        const int dir = rng.next_int(6);
+        if (dir == 0) ++x;
+        else if (dir == 1) --x;
+        else if (dir == 2) ++y;
+        else if (dir == 3) --y;
+        else if (dir == 4) ++z;
+        else --z;
+    }
+    return placed;
+}
+
+std::size_t carve_cave_sphere(world_cache& world,
+                              std::int32_t cx, std::int32_t cy, std::int32_t cz,
+                              int radius) {
+    if (radius <= 0) {
+        return 0U;
+    }
+    const int r2 = radius * radius;
+    std::size_t carved = 0U;
+    for (int dx = -radius; dx <= radius; ++dx) {
+        for (int dy = -radius; dy <= radius; ++dy) {
+            for (int dz = -radius; dz <= radius; ++dz) {
+                if (dx * dx + dy * dy + dz * dz > r2) continue;
+                const std::int32_t bx = cx + dx;
+                const std::int32_t by = cy + dy;
+                const std::int32_t bz = cz + dz;
+                if (by < 1 || by >= 255) continue;
+                const std::uint16_t bid = world.get_block_id(bx, by, bz);
+                if (bid != 0U && bid != 7U) {
+                    world.set_block(bx, by, bz, 0U, 0U);
+                    ++carved;
+                }
+            }
+        }
+    }
+    return carved;
+}
+
 }  // namespace mc125::world

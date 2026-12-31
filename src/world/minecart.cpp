@@ -78,4 +78,36 @@ void tick_minecart(minecart_entity& cart, const world_cache& world) noexcept {
     }
 }
 
+void tick_boat(boat_entity& boat, const world_cache& world,
+               double thrust_x, double thrust_z) noexcept {
+    const auto bx = static_cast<std::int32_t>(std::floor(boat.x));
+    const auto by = static_cast<std::int32_t>(std::floor(boat.y));
+    const auto bz = static_cast<std::int32_t>(std::floor(boat.z));
+    const std::uint16_t bid = (by >= 0 && by < 256) ? world.get_block_id(bx, by, bz) : 0U;
+    boat.in_water = (bid == 8U || bid == 9U);
+
+    if (boat.in_water) {
+        boat.vy = std::min(0.12, boat.vy + 0.04);
+        boat.vx += thrust_x * 0.04;
+        boat.vz += thrust_z * 0.04;
+        const double speed = std::hypot(boat.vx, boat.vz);
+        constexpr double k_max_boat_speed = 0.35;
+        if (speed > k_max_boat_speed) {
+            const double scale = k_max_boat_speed / speed;
+            boat.vx *= scale;
+            boat.vz *= scale;
+        }
+        boat.vx *= 0.90;
+        boat.vz *= 0.90;
+    } else {
+        boat.vy = std::max(-0.8, boat.vy - 0.04);
+        boat.vx *= 0.50;
+        boat.vz *= 0.50;
+    }
+
+    boat.x += boat.vx;
+    boat.y += boat.vy;
+    boat.z += boat.vz;
+}
+
 }  // namespace mc125::world

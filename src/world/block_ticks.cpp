@@ -1,6 +1,7 @@
 #include "mc125/world/block_ticks.h"
 
 #include <algorithm>
+#include <cmath>
 #include <array>
 #include <deque>
 #include <utility>
@@ -559,6 +560,76 @@ bool step_piston(world_cache& world, std::int32_t x, std::int32_t y, std::int32_
             }
         }
         world.set_block(x, y, z, id, facing);
+        return true;
+    }
+    return false;
+}
+
+std::size_t detonate_tnt(world_cache& world, std::int32_t cx, std::int32_t cy, std::int32_t cz,
+                         int radius) {
+    if (radius <= 0) {
+        return 0U;
+    }
+    const int r2 = radius * radius;
+    std::size_t cleared = 0U;
+    for (int dx = -radius; dx <= radius; ++dx) {
+        for (int dy = -radius; dy <= radius; ++dy) {
+            for (int dz = -radius; dz <= radius; ++dz) {
+                if (dx * dx + dy * dy + dz * dz > r2) {
+                    continue;
+                }
+                const std::int32_t bx = cx + dx;
+                const std::int32_t by = cy + dy;
+                const std::int32_t bz = cz + dz;
+                if (by < 0 || by >= 256) {
+                    continue;
+                }
+                const std::uint16_t bid = world.get_block_id(bx, by, bz);
+                if (bid == block_air || bid == 7U || bid == block_obsidian) {
+                    continue;
+                }
+                world.set_block(bx, by, bz, block_air, 0U);
+                ++cleared;
+            }
+        }
+    }
+    return cleared;
+}
+
+std::uint8_t cycle_note_block(world_cache& world, std::int32_t x, std::int32_t y, std::int32_t z) {
+    if (world.get_block_id(x, y, z) != block_note_block) {
+        return 0U;
+    }
+    const std::uint8_t cur = world.get_metadata(x, y, z);
+    const std::uint8_t next = static_cast<std::uint8_t>((cur + 1U) % 25U);
+    world.set_block(x, y, z, block_note_block, next);
+    return next;
+}
+
+float note_block_pitch_hz(std::uint8_t note_index) noexcept {
+    const int clamped = static_cast<int>(note_index % 25U);
+    return 185.0F * std::pow(2.0F, static_cast<float>(clamped) / 12.0F);
+}
+
+bool trigger_dispenser(world_cache& world, std::int32_t x, std::int32_t y, std::int32_t z,
+                       std::uint8_t facing, std::int16_t ammo_item_id,
+                       projectile_manager* projectiles) {
+    if (world.get_block_id(x, y, z) != block_dispenser) {
+        return false;
+    }
+    double dx = 0.0, dz = 0.0;
+    switch (facing) {
+        case 2U: dz = -1.0; break;
+        case 3U: dz = 1.0; break;
+        case 4U: dx = -1.0; break;
+        case 5U: dx = 1.0; break;
+        default: return false;
+    }
+    if (ammo_item_id == 262 && projectiles != nullptr) {
+        projectiles->spawn_arrow(static_cast<double>(x) + 0.5 + dx * 0.7,
+                                 static_cast<double>(y) + 0.5,
+                                 static_cast<double>(z) + 0.5 + dz * 0.7,
+                                 dx * 1.1, 0.1, dz * 1.1, 6);
         return true;
     }
     return false;

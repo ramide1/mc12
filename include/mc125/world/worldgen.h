@@ -33,4 +33,21 @@ bool detect_and_activate_nether_portal(world_cache& world,
 void generate_end_portal_room(world_cache& world,
                               std::int32_t ox, std::int32_t oy, std::int32_t oz);
 
+// Generates a biome-appropriate tree (oak, spruce for taiga=5, birch in forest=4).
+// Returns false for treeless biomes (e.g. desert=2, ocean=0, river=7).
+bool generate_biome_tree(world_cache& world, std::int64_t seed,
+                         std::int32_t wx, std::int32_t base_y, std::int32_t wz,
+                         std::uint8_t biome_id);
+
+// Generates a deterministic ore vein replacing stone (1) blocks around (ox, oy, oz).
+// Returns number of ore blocks placed.
+std::size_t generate_ore_vein(world_cache& world, std::int64_t seed,
+                              std::int32_t ox, std::int32_t oy, std::int32_t oz,
+                              std::uint16_t ore_block_id, int vein_size);
+
+// Carves a spherical cave pocket replacing non-bedrock solid blocks with air (0).
+std::size_t carve_cave_sphere(world_cache& world,
+                              std::int32_t cx, std::int32_t cy, std::int32_t cz,
+                              int radius);
+
 }  // namespace mc125::world

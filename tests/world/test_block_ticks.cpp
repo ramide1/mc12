@@ -178,3 +178,27 @@ TEST(BlockTicks, SchedulerDispatchesPistonUpdate) {
     EXPECT_EQ(w.get_block_id(5, 4, 4), block_piston_head);
     EXPECT_EQ(w.get_block_id(6, 4, 4), 1U);
 }
+
+TEST(BlockTicks, TntDetonatesNoteBlockCyclesAndDispenserShoots) {
+    local_world lw;
+    lw.generate_flat_chunk(0, 0);
+    auto& w = lw.world();
+
+    w.set_block(5, 4, 5, block_tnt, 0U);
+    w.set_block(5, 3, 5, block_obsidian, 0U);
+    const std::size_t cleared = detonate_tnt(w, 5, 4, 5, 2);
+    EXPECT_GT(cleared, 0U);
+    EXPECT_EQ(w.get_block_id(5, 4, 5), block_air);
+    EXPECT_EQ(w.get_block_id(5, 3, 5), block_obsidian);
+
+    w.set_block(2, 6, 2, block_note_block, 0U);
+    EXPECT_EQ(cycle_note_block(w, 2, 6, 2), 1U);
+    EXPECT_NEAR(note_block_pitch_hz(0U), 185.0F, 0.5F);
+    EXPECT_NEAR(note_block_pitch_hz(12U), 370.0F, 0.5F);
+
+    w.set_block(3, 6, 3, block_dispenser, 5U);
+    projectile_manager projs;
+    EXPECT_TRUE(trigger_dispenser(w, 3, 6, 3, 5U, 262, &projs));
+    EXPECT_EQ(projs.size(), 1U);
+    EXPECT_GT(projs.all()[0].vx, 0.0);
+}

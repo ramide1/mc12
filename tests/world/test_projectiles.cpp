@@ -31,3 +31,12 @@ TEST(ProjectilesTest, ArrowSticksInGroundAndHitsMob) {
     EXPECT_TRUE(mobs.empty());
     EXPECT_EQ(arrows.size(), 1U);  // only the ground-stuck arrow remains
 }
+
+TEST(ProjectilesTest, SpawnsThrowableKinds) {
+    projectile_manager pm;
+    (void)pm.spawn_throwable(projectile_kind::snowball, 0.0, 5.0, 0.0, 0.5, 0.1, 0.0);
+    (void)pm.spawn_throwable(projectile_kind::ender_pearl, 1.0, 5.0, 0.0, 0.5, 0.1, 0.0);
+    ASSERT_EQ(pm.size(), 2U);
+    EXPECT_EQ(pm.all()[0].kind, projectile_kind::snowball);
+    EXPECT_EQ(pm.all()[1].kind, projectile_kind::ender_pearl);
+}

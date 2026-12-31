@@ -52,3 +52,28 @@ TEST(WorldgenTest, GeneratesDungeonVillageHouseAndPortals) {
     EXPECT_EQ(w.get_block_id(8, 30, 10), 120U);
     EXPECT_EQ(w.get_block_id(8, 30, 8), 0U);
 }
+
+TEST(WorldgenTest, GeneratesBiomeTreesOreVeinsAndCaves) {
+    local_world lw;
+    lw.generate_flat_chunk(0, 0);
+    auto& w = lw.world();
+
+    EXPECT_FALSE(generate_biome_tree(w, 42, 4, 4, 4, 2U));  // desert
+    EXPECT_TRUE(generate_biome_tree(w, 42, 4, 4, 4, 5U));   // taiga spruce
+    EXPECT_EQ(w.get_block_id(4, 4, 4), 17U);
+    EXPECT_EQ(w.get_metadata(4, 4, 4), 1U);
+
+    // Place a small stone cube for ore vein and cave carving.
+    for (int x = 1; x <= 6; ++x) {
+        for (int y = 20; y <= 26; ++y) {
+            for (int z = 1; z <= 6; ++z) {
+                w.set_block(x, y, z, 1U, 0U);
+            }
+        }
+    }
+    const std::size_t ore = generate_ore_vein(w, 7, 3, 23, 3, 15U, 8);
+    EXPECT_GT(ore, 0U);
+    const std::size_t carved = carve_cave_sphere(w, 3, 23, 3, 2);
+    EXPECT_GT(carved, 0U);
+    EXPECT_EQ(w.get_block_id(3, 23, 3), 0U);
+}

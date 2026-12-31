@@ -55,3 +55,16 @@ TEST(PlayerVitalsTest, ExhaustionDrainsFoodEatingRestoresAndRegenerates) {
     }
     EXPECT_EQ(v.health, 19);
 }
+
+TEST(PlayerVitalsTest, ArmorReducesIncomingDamage) {
+    // Full diamond armor: 3 + 8 + 6 + 3 = 20 defense points (80% reduction)
+    const int full_diamond = armor_defense_points(310) + armor_defense_points(311) +
+                             armor_defense_points(312) + armor_defense_points(313);
+    EXPECT_EQ(full_diamond, 20);
+    EXPECT_EQ(compute_armor_damage(10, full_diamond), 2);
+    EXPECT_EQ(compute_armor_damage(10, 0), 10);
+
+    player_vitals v;
+    EXPECT_TRUE(v.apply_armor_damage(10, full_diamond));
+    EXPECT_EQ(v.health, 18);
+}

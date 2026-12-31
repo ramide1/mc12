@@ -44,3 +44,19 @@ TEST(MinecartTest, OffRailFallsWithGravityAndStopsOnFloor) {
     EXPECT_FALSE(cart.on_rail);
     EXPECT_LE(cart.y, 4.1);
 }
+
+TEST(MinecartTest, BoatFloatsInWaterAndRespondsToThrust) {
+    local_world lw;
+    lw.generate_flat_chunk(0, 0);
+    auto& w = lw.world();
+    w.set_block(6, 5, 6, 9U, 0U);
+
+    boat_entity boat;
+    boat.x = 6.5;
+    boat.y = 5.2;
+    boat.z = 6.5;
+    tick_boat(boat, w, 1.0, 0.0);
+    EXPECT_TRUE(boat.in_water);
+    EXPECT_GT(boat.vy, 0.0);
+    EXPECT_GT(boat.vx, 0.0);
+}
