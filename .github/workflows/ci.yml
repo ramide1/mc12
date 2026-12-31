@@ -52,63 +52,51 @@ jobs:
         include:
           - arch: x64
             runner: windows-latest
-            vcpkg_triplet: x64-windows
-            msvc_arch: x64
+            msystem: UCRT64
+            packages: >-
+              mingw-w64-ucrt-x86_64-gcc
+              mingw-w64-ucrt-x86_64-cmake
+              mingw-w64-ucrt-x86_64-ninja
+              mingw-w64-ucrt-x86_64-zlib
+              mingw-w64-ucrt-x86_64-gtest
+              mingw-w64-ucrt-x86_64-python
           - arch: arm64
             runner: windows-11-arm
-            vcpkg_triplet: arm64-windows
-            msvc_arch: arm64
+            msystem: CLANGARM64
+            packages: >-
+              mingw-w64-clang-aarch64-clang
+              mingw-w64-clang-aarch64-cmake
+              mingw-w64-clang-aarch64-ninja
+              mingw-w64-clang-aarch64-zlib
+              mingw-w64-clang-aarch64-gtest
+              mingw-w64-clang-aarch64-python
+
+    defaults:
+      run:
+        shell: msys2 {0}
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Setup MSVC environment
-        uses: ilammy/msvc-dev-cmd@v1
+      - name: Setup MSYS2 (${{ matrix.msystem }})
+        uses: msys2/setup-msys2@v2
         with:
-          arch: ${{ matrix.msvc_arch }}
-
-      - name: Setup vcpkg (reuse pre-installed or clone)
-        shell: pwsh
-        run: |
-          $root = $env:VCPKG_INSTALLATION_ROOT
-          if (-not $root -or -not (Test-Path "$root\vcpkg.exe")) {
-            $root = "$env:USERPROFILE\vcpkg"
-            if (-not (Test-Path "$root\vcpkg.exe")) {
-              git clone --depth 1 https://github.com/microsoft/vcpkg.git "$root"
-              & "$root\bootstrap-vcpkg.bat" -disableMetrics
-            }
-          }
-          "VCPKG_ROOT=$root" | Out-File -FilePath $env:GITHUB_ENV -Append
-
-      - name: Install zlib and gtest via vcpkg
-        shell: pwsh
-        run: |
-          & "$env:VCPKG_ROOT\vcpkg.exe" install zlib:${{ matrix.vcpkg_triplet }} gtest:${{ matrix.vcpkg_triplet }}
+          msystem: ${{ matrix.msystem }}
+          update: true
+          install: ${{ matrix.packages }}
 
       - name: Configure (Release)
-        shell: pwsh
-        run: |
-          cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release `
-            -DCMAKE_TOOLCHAIN_FILE="$env:VCPKG_ROOT/scripts/buildsystems/vcpkg.cmake" `
-            -DVCPKG_TARGET_TRIPLET=${{ matrix.vcpkg_triplet }}
+        run: cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
 
       - name: Build
-        shell: pwsh
         run: cmake --build build --parallel
 
       - name: Run GoogleTest suite
-        shell: pwsh
-        run: |
-          $env:PATH = "$env:VCPKG_ROOT\installed\${{ matrix.vcpkg_triplet }}\bin;$env:PATH"
-          ctest --test-dir build --output-on-failure
+        run: ctest --test-dir build --output-on-failure
 
       - name: Run protocol 29 mock compatibility suite
-        shell: pwsh
-        run: |
-          $env:PATH = "$env:VCPKG_ROOT\installed\${{ matrix.vcpkg_triplet }}\bin;$env:PATH"
-          python scripts/run_compat_tests.py
+        run: python3 scripts/run_compat_tests.py
 
       - name: Run clean-room check
-        shell: pwsh
-        run: python scripts/verify_clean_room.py
+        run: python3 scripts/verify_clean_room.py

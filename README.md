@@ -7,10 +7,11 @@ Clean-room C++17 implementation of **vanilla Minecraft 1.2.5** (MCP 6.2, network
 - **OpenGL 1.0–4.x renderer**: minimum OpenGL 1.0 fixed-function fallback, compatibility path for 2.x, and automatic 3.x/4.x Core pipeline (VAO/VBO/EBO + version-matched GLSL shaders loaded via `glfwGetProcAddress`).
 - **Graphics / windowing / keyboard / mouse**: **GLFW** (`-DMC125_ENABLE_GLFW=ON`).
 - **Gamepad / controller compatibility only**: **SDL3** (`-DMC125_ENABLE_SDL3_GAMEPAD=ON`).
+- **Audio backends**: `null` (default headless) and optional **OpenAL** (`-DMC125_ENABLE_OPENAL=ON`) + **libvorbisfile** OGG decoder (`-DMC125_ENABLE_VORBIS=ON`).
 - Assets are loaded from a single user-packaged `assets/assets.zip` archive (gitignored, not included in this repository).
-- CI matrix (`.github/workflows/ci.yml`): **Linux x64, Linux arm64, Windows x64, Windows arm64**.
+- CI matrix (`.github/workflows/ci.yml`): **Linux x64, Linux arm64, Windows x64, Windows arm64** (planned switch from MSVC to MSYS2 GCC `UCRT64` / `CLANGARM64`).
 
-## Implemented Modules
+## Implemented Modules (`f09f2a5` + local `0xC9`, 124/124 tests passing)
 
 - **`mc125_core_io`**: big-endian binary reader/writer, Modified UTF-8 (`0xC0 0x80` null), Java UTF-16BE with surrogate pairs.
 - **`mc125_java_rng`**: exact 48-bit `java.util.Random` LCG (`0x5DEECE66DULL`, `0xBULL`).
@@ -18,47 +19,50 @@ Clean-room C++17 implementation of **vanilla Minecraft 1.2.5** (MCP 6.2, network
 - **`mc125_assets`**: clean-room ZIP reader (Stored `0` / Deflate `8` + CRC32), clean-room PNG decoder (8-bit non-interlaced, color types `0/2/3/4/6`, `PLTE` + `tRNS`, scanline filters `0..4`, `zlib`), and `texture_loader` (`load_png_from_zip`, `load_terrain_atlas`).
 - **`mc125_nbt`**: NBT tags `0–11` (including `TAG_Int_Array`) with gzip/zlib compression.
 - **`mc125_storage_anvil`**: `.mca` 32×32 chunk region reader/writer (2×4 KiB header sectors, timestamps, zlib/gzip).
-- **`mc125_protocol_29`**: binary codecs for `0x00`, `0x01`, `0x02`, `0x03`, `0x04`, `0x05`, `0x06`, `0x08`, `0x09`, `0x0A`, `0x0B`, `0x0C`, `0x0D`, `0x0E`, `0x0F`, `0x10`, `0x12`, `0x14`, `0x15`, `0x18`, `0x1C`, `0x1D`, `0x1F`, `0x20`, `0x21`, `0x22`, `0x28`, `0x32`, `0x33`, `0x34`, `0x35`, `0x46`, `0x64`, `0x65`, `0x66`, `0x67`, `0x68`, `0x69`, `0x82`, `0xCA`, `0xFA`, `0xFE`, `0xFF`.
+- **`mc125_protocol_29`**: binary codecs for `44/68` vanilla packet IDs (`0x00`, `0x01`, `0x02`, `0x03`, `0x04`, `0x05`, `0x06`, `0x08`, `0x09`, `0x0A`, `0x0B`, `0x0C`, `0x0D`, `0x0E`, `0x0F`, `0x10`, `0x12`, `0x14`, `0x15`, `0x18`, `0x1C`, `0x1D`, `0x1F`, `0x20`, `0x21`, `0x22`, `0x28`, `0x32`, `0x33`, `0x34`, `0x35`, `0x46`, `0x64`, `0x65`, `0x66`, `0x67`, `0x68`, `0x69`, `0x82`, `0xC9` local, `0xCA`, `0xFA`, `0xFE`, `0xFF`).
+- **`mc125_audio`**: RIFF WAV decoder (PCM 8/16/24-bit + IEEE 32-bit float), optional OGG Vorbis decoder, `sound_bank::load_from_zip`, material-based block break/step sounds, 3D `play_key_at`, `null_audio_backend`, and RAII `openal_audio_backend` (32 sources).
 - **`mc125_world_state`**:
-  - `chunk_section`, `chunk_column`, `world_cache` (`block_light`/`sky_light` accessors + 2-phase BFS `relight_block`).
-  - `inventory`: 9-slot `hotbar`, 36-slot `player_inventory` (+ 4 armor & cursor click/split/merge), and `item_stack` (max 64).
-  - `crafting` & `furnace`: 36 vanilla MC 1.2.5 shaped recipes (basics, wood/stone/iron/diamond tools, iron armor, bow/arrows/rails) plus smelting recipes, 200-tick furnace simulation, and interactive singleplayer overlays (`E`/`F`, crafting table `58`, furnace `61`/`62`).
-  - `entity_tracker`: multiplayer entity state (`player`, `mob`, `pickup`) with fixed-point positions, velocity, and 3D box rendering.
-  - `weather`: `0x46` rain state machine with smooth `rain_strength` ramp and sky darkening.
-  - `tick_clock`: fixed-timestep 20 TPS (50 ms/tick) accumulator for singleplayer simulation.
-  - `block_ticks`: FIFO `block_tick_scheduler` for water/lava flow, decay, obsidian/cobblestone reactions, and basic redstone wire/torch/repeater (`93`/`94`) propagation wired into the singleplayer loop.
-  - `item_drops`: singleplayer dropped item physics (gravity, floor collision, pickup delay, 6000-tick despawn), hotbar pickup, and 3D entity box rendering.
-  - `mobs`: passive (`pig`, `sheep`, `cow`, `chicken`) and hostile (`zombie`, `skeleton`, `creeper`, `spider`) mob manager with deterministic wander/chase AI, melee cooldowns, gravity, health/damage, and 3D rendering.
-  - `tools`: vanilla MC 1.2.5 tool durability tiers, mining speed multipliers, and breakage.
-  - `particles`: `particle_manager` for block debris, smoke, flame, and splash particles.
-  - `projectiles`: arrow physics (gravity, drag, block stick, mob hit/damage).
-  - `player_vitals`: health/food/air survival state, vanilla fall damage, drowning, exhaustion/eating/regen, hurt cooldown, and respawn wired into singleplayer.
-  - `local_world`: single-player superflat, procedural overworld, Nether (`dim -1`), and End (`dim 1`) terrain generation (`java_random`), gzipped NBT `level.dat` (`version = 19133`, with `Player.Pos` and `Player.Inventory` persistence), and Anvil `.mca` save/load (including `Furnace` and `Chest` `TileEntities` persistence).
-  - `raycast`: 3D voxel DDA (`raycast_blocks`) for breaking/placing blocks with normal and adjacent coordinates.
-  - `physics`: `player_body` (`0.6 × 1.8`, eye `1.62`) with gravity, jump, and axis-separated AABB world collision.
-- **`mc125_ui`** (inside `mc125_world_state`): `screen_manager` state machine (`title`, `world_select`, `server_list`, `playing`, `paused`, `options`, `dead`) and `chat_manager` (`§` strip, 100-char cap, rolling history).
-- **`mc125_audio`** (inside `mc125_world_state`): headless-safe `sound_engine` event queue with vanilla asset keys (`dig.stone`, `random.pop`, `damage.hit`, etc.), volume clamping, and mute control.
-- **`mc125_render`**: `chunk_mesher` (opaque face culling, 16×16 `terrain.png` UV atlas, `block_light`/`sky_light` sampling, smooth shading + vertex AO + quad diagonal flip) and multi-backend `renderer` (`gl_1x_fixed`, `gl_2x_compat`, `gl_3x_4x_core`, `terrain.png` texture upload from `assets.zip`, 2D crosshair + 9-slot hotbar HUD overlay with textured icons and stack counts).
-- **`mc125_platform`**: `input_state` (deadzone + clamping), `glfw_window` (GL version fallback `4.6 → 1.0`, relative mouse-look, keys `1–9` and scroll wheel hotbar selection), `sdl3_gamepad` (gamepad-only).
-- **`mc125_client_net` / `mc125_client`**: cross-platform Winsock2/POSIX `tcp_client` with non-blocking `select()` readiness check, persistent `client_session` (auto-reply `0x00`, auto-echo `0x0D`, `0x0E`/`0x0F`/`0x10` helpers, `0x67`/`0x68` hotbar sync with optional NBT slot blobs, callbacks), and CLI modes (`ping`, `connect`, `play`, `singleplayer`).
+  - `chunk_section`, `chunk_column`, `world_cache` (`block_light`/`sky_light` + 2-phase BFS `relight_block`).
+  - `inventory`: 9-slot `hotbar`, 36-slot `player_inventory` (+ 4 armor & cursor click/split/merge).
+  - `crafting` & `furnace`: 36 shaped recipes + smelting recipes, 200-tick furnace simulation, interactive overlays (`E`/`F`).
+  - `block_ticks`: FIFO scheduler for fluids, obsidian/cobble reactions, redstone wire/torch/repeater (`93`/`94`), buttons (`77`), pressure plates (`70`/`72`), beds (`26`), pistons (`29`/`33`/`34`), TNT (`46`), note blocks (`25`), and dispensers (`23`).
+  - `minecart` & boats: minecart rail physics (`27`/`28`/`66`) and boat buoyancy/drag (`333`).
+  - `enchant_potion`: vanilla enchantment bonuses/unbreaking and `effect_tracker` (speed, slowness, haste, strength, regeneration, fire resistance, poison).
+  - `worldgen`: 7 biome IDs (`0/1/2/4/5/6/7`), dungeons, simple village houses, oak/birch/spruce trees, ore veins, spherical cave carving, Nether portal frame detection/activation, and End portal ring.
+  - `mobs`, `item_drops`, `particles`, `projectiles` (arrows, snowballs, eggs, ender pearls), `tools`, `player_vitals` (health/food/air/fall/drowning/armor defense reduction/respawn), `weather`, `tick_clock`, `entity_tracker`, `local_world` (Anvil `.mca` + `level.dat` + `Furnace`/`Chest` NBT), `raycast`, `physics`.
+- **`mc125_ui`** (inside `mc125_world_state`): `screen_manager`, `chat_manager`, `ui_controller` (`layout_screen_buttons`, `apply_menu_action`, `chat_input`, `hit_test_inventory_slot`, `build_window_click_packet` `0x66`).
+- **`mc125_render`**: `chunk_mesher` (opaque + translucent pass, biome tint, AO/lighting), `mob_models` (articulated meshes for `pig`, `sheep`, `cow`, `chicken`, `creeper`, `skeleton`, `spider`, `zombie`), `bitmap_font` (16×16 with `§` stripping), `ui_mesh` (menu/chat overlays), and multi-backend `renderer` (`gl_1x_fixed`, `gl_2x_compat`, `gl_3x_4x_core`, sky/sun/moon/clouds/stars, HUD, particles/projectiles).
+- **`mc125_platform`**: `input_state` (movement, look, hotbar, UI/chat/mouse/shift bindings), `glfw_window` (GL fallback `4.6 → 1.0`, char/key/mouse callbacks, `set_cursor_captured`), `sdl3_gamepad` (gamepad-only).
+- **`mc125_client_net` / `mc125_client`**: cross-platform Winsock2/POSIX `tcp_client`, persistent `client_session`, and CLI modes (`ping`, `connect`, `play`, `singleplayer`).
+
+## Remaining Parity Gaps
+
+- **Protocol 29**: 24 packet IDs missing from enum (`0x07`, `0x11`, `0x13`, `0x16`, `0x17`, `0x19`, `0x1A`, `0x1E`, `0x23`, `0x26`, `0x27`, `0x29`, `0x2A`, `0x2B`, `0x36`, `0x3C`, `0x3D`, `0x47`, `0x6A`, `0x6B`, `0x6C`, `0x83`, `0x84`, `0xC8`) plus `0x05`/`0x12` S→C handlers and pushing `0xC9`.
+- **Blocks / Items / Tile Entities**: vertical/quasi-connectivity redstone, metadata fluid heights, signs (`63`/`68`), double chests, crop growth, chargeable bow, buckets, fishing rod, maps/discs, remaining recipes, enchanting table (`116` + `0x6C`), brewing stand (`117`), extra tile-entity NBT.
+- **Entities / Render**: remaining vanilla mobs (`enderman`, `blaze`, `ghast`, `zombie_pigman`, `magma_cube`, `slime`, `silverfish`, `cave_spider`, `ender_dragon`, `squid`, `wolf`, `ocelot`, `villager`, `snow_golem`, `iron_golem`), 3D minecart/boat/XP/painting meshes, hurt/attack/first-person hand animations.
+- **Worldgen**: remaining 8+ biome IDs (snow/ice, jungle, extreme hills, mushroom island, beach/hills), 3D Perlin caves/ravines, jungle trees, multi-building villages, mineshafts, strongholds.
+- **UI / CI**: full interactive screen persistence (`options.txt`, `servers.dat`), multiplayer `0x66` drag-and-drop dispatch, OpenAL/Vorbis `-dev` packaging, and switching Windows CI from MSVC to MSYS2 GCC (`UCRT64` / `CLANGARM64`).
 
 ## Build & Test
 
 ```bash
 # Headless build with ASan/UBSan
 cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DMC125_SANITIZE=ON
-cmake --build build
+cmake --build build -j
 ctest --test-dir build --output-on-failure
 python3 scripts/run_compat_tests.py
 python3 scripts/verify_clean_room.py
 ```
 
-To enable graphical windowing and OpenGL rendering (and optional SDL3 gamepad support):
+Optional backends:
 
 ```bash
-cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DMC125_ENABLE_GLFW=ON
-# optional: -DMC125_ENABLE_SDL3_GAMEPAD=ON
-cmake --build build
+cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release \
+  -DMC125_ENABLE_GLFW=ON \
+  -DMC125_ENABLE_SDL3_GAMEPAD=ON \
+  -DMC125_ENABLE_OPENAL=ON \
+  -DMC125_ENABLE_VORBIS=ON
+cmake --build build -j
 ```
 
 ## Packaging Your Own Assets

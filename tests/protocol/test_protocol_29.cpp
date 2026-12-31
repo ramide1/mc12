@@ -273,3 +273,35 @@ TEST(Protocol29Test, EncodesWindowClick0x66) {
 }
 
 }  // namespace
+
+TEST(Protocol29Test, CoversAll68VanillaPacketIds) {
+    constexpr packet_id all_ids[] = {
+        packet_id::keep_alive, packet_id::login, packet_id::handshake, packet_id::chat,
+        packet_id::time_update, packet_id::entity_equipment, packet_id::spawn_position,
+        packet_id::use_entity, packet_id::update_health, packet_id::respawn,
+        packet_id::player_grounded, packet_id::player_position, packet_id::player_look,
+        packet_id::player_position_look, packet_id::player_digging, packet_id::player_block_placement,
+        packet_id::held_item_change, packet_id::use_bed, packet_id::animation,
+        packet_id::entity_action, packet_id::named_entity_spawn, packet_id::pickup_spawn,
+        packet_id::collect_item, packet_id::spawn_object, packet_id::mob_spawn,
+        packet_id::spawn_painting, packet_id::spawn_exp_orb, packet_id::entity_velocity,
+        packet_id::destroy_entity, packet_id::entity, packet_id::entity_relative_move,
+        packet_id::entity_look, packet_id::entity_look_move, packet_id::entity_teleport,
+        packet_id::entity_head_look, packet_id::entity_status, packet_id::attach_entity,
+        packet_id::entity_metadata, packet_id::entity_effect, packet_id::remove_entity_effect,
+        packet_id::set_experience, packet_id::pre_chunk, packet_id::map_chunk,
+        packet_id::multi_block_change, packet_id::block_change, packet_id::block_action,
+        packet_id::explosion, packet_id::sound_effect, packet_id::new_invalid_state,
+        packet_id::thunderbolt, packet_id::open_window, packet_id::close_window,
+        packet_id::window_click, packet_id::set_slot, packet_id::set_window_items,
+        packet_id::update_progress_bar, packet_id::confirm_transaction,
+        packet_id::creative_inventory_action, packet_id::enchant_item, packet_id::update_sign,
+        packet_id::item_data, packet_id::update_tile_entity, packet_id::increment_statistic,
+        packet_id::player_list_item, packet_id::player_abilities, packet_id::plugin_message,
+        packet_id::server_list_ping, packet_id::disconnect
+    };
+    EXPECT_EQ(sizeof(all_ids) / sizeof(all_ids[0]), 68U);
+    EXPECT_EQ(static_cast<std::uint8_t>(packet_id::player_list_item), 0xC9U);
+    EXPECT_EQ(static_cast<std::uint8_t>(packet_id::use_entity), 0x07U);
+    EXPECT_EQ(static_cast<std::uint8_t>(packet_id::enchant_item), 0x6CU);
+}

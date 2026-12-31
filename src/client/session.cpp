@@ -604,6 +604,135 @@ poll_status client_session::poll_next_packet(std::string& error_out) {
             }
             return poll_status::ok;
         }
+        case protocol::packet_id::entity_equipment: {
+            if (!recv_fixed_body(tcp_, 10U, body)) return poll_status::error;
+            return poll_status::ok;
+        }
+        case protocol::packet_id::use_bed: {
+            if (!recv_fixed_body(tcp_, 14U, body)) return poll_status::error;
+            return poll_status::ok;
+        }
+        case protocol::packet_id::animation: {
+            if (!recv_fixed_body(tcp_, 5U, body)) return poll_status::error;
+            return poll_status::ok;
+        }
+        case protocol::packet_id::collect_item: {
+            if (!recv_fixed_body(tcp_, 8U, body)) return poll_status::error;
+            return poll_status::ok;
+        }
+        case protocol::packet_id::spawn_object: {
+            if (!recv_fixed_body(tcp_, 17U, body)) return poll_status::error;
+            const auto thrower_id = tcp_.recv_i32_be();
+            if (!thrower_id) return poll_status::error;
+            if (*thrower_id > 0) {
+                if (!recv_fixed_body(tcp_, 6U, body)) return poll_status::error;
+            }
+            return poll_status::ok;
+        }
+        case protocol::packet_id::spawn_painting: {
+            const auto eid = tcp_.recv_i32_be();
+            const auto title = tcp_.recv_java_utf16be(32);
+            if (!eid || !title) return poll_status::error;
+            if (!recv_fixed_body(tcp_, 16U, body)) return poll_status::error;
+            return poll_status::ok;
+        }
+        case protocol::packet_id::spawn_exp_orb: {
+            if (!recv_fixed_body(tcp_, 18U, body)) return poll_status::error;
+            return poll_status::ok;
+        }
+        case protocol::packet_id::entity: {
+            if (!recv_fixed_body(tcp_, 4U, body)) return poll_status::error;
+            return poll_status::ok;
+        }
+        case protocol::packet_id::entity_head_look: {
+            if (!recv_fixed_body(tcp_, 5U, body)) return poll_status::error;
+            return poll_status::ok;
+        }
+        case protocol::packet_id::entity_status: {
+            if (!recv_fixed_body(tcp_, 5U, body)) return poll_status::error;
+            return poll_status::ok;
+        }
+        case protocol::packet_id::attach_entity: {
+            if (!recv_fixed_body(tcp_, 8U, body)) return poll_status::error;
+            return poll_status::ok;
+        }
+        case protocol::packet_id::entity_effect: {
+            if (!recv_fixed_body(tcp_, 8U, body)) return poll_status::error;
+            return poll_status::ok;
+        }
+        case protocol::packet_id::remove_entity_effect: {
+            if (!recv_fixed_body(tcp_, 5U, body)) return poll_status::error;
+            return poll_status::ok;
+        }
+        case protocol::packet_id::set_experience: {
+            if (!recv_fixed_body(tcp_, 8U, body)) return poll_status::error;
+            return poll_status::ok;
+        }
+        case protocol::packet_id::block_action: {
+            if (!recv_fixed_body(tcp_, 12U, body)) return poll_status::error;
+            return poll_status::ok;
+        }
+        case protocol::packet_id::explosion: {
+            if (!recv_fixed_body(tcp_, 28U, body)) return poll_status::error;
+            const auto count = tcp_.recv_i32_be();
+            if (!count || *count < 0) return poll_status::error;
+            if (*count > 0 && !recv_fixed_body(tcp_, static_cast<std::size_t>(*count) * 3U, body)) {
+                return poll_status::error;
+            }
+            return poll_status::ok;
+        }
+        case protocol::packet_id::sound_effect: {
+            if (!recv_fixed_body(tcp_, 17U, body)) return poll_status::error;
+            return poll_status::ok;
+        }
+        case protocol::packet_id::thunderbolt: {
+            if (!recv_fixed_body(tcp_, 17U, body)) return poll_status::error;
+            return poll_status::ok;
+        }
+        case protocol::packet_id::confirm_transaction: {
+            if (!recv_fixed_body(tcp_, 4U, body)) return poll_status::error;
+            return poll_status::ok;
+        }
+        case protocol::packet_id::creative_inventory_action: {
+            const auto slot = tcp_.recv_i16_be();
+            const auto item_id = tcp_.recv_i16_be();
+            if (!slot || !item_id) return poll_status::error;
+            if (*item_id >= 0) {
+                if (!recv_fixed_body(tcp_, 3U, body)) return poll_status::error;
+                if (protocol::is_nbt_slot_item_125(*item_id)) {
+                    const auto nbt_len = tcp_.recv_i16_be();
+                    if (!nbt_len) return poll_status::error;
+                    if (*nbt_len > 0 && !recv_fixed_body(tcp_, static_cast<std::size_t>(*nbt_len), body)) {
+                        return poll_status::error;
+                    }
+                }
+            }
+            return poll_status::ok;
+        }
+        case protocol::packet_id::item_data: {
+            if (!recv_fixed_body(tcp_, 4U, body)) return poll_status::error;
+            const auto len = tcp_.recv_u8();
+            if (!len) return poll_status::error;
+            if (*len > 0 && !recv_fixed_body(tcp_, static_cast<std::size_t>(*len), body)) {
+                return poll_status::error;
+            }
+            return poll_status::ok;
+        }
+        case protocol::packet_id::update_tile_entity: {
+            if (!recv_fixed_body(tcp_, 23U, body)) return poll_status::error;
+            return poll_status::ok;
+        }
+        case protocol::packet_id::increment_statistic: {
+            if (!recv_fixed_body(tcp_, 5U, body)) return poll_status::error;
+            return poll_status::ok;
+        }
+        case protocol::packet_id::player_list_item: {
+            const auto player_name = tcp_.recv_java_utf16be(16);
+            const auto online = tcp_.recv_u8();
+            const auto ping_ms = tcp_.recv_i16_be();
+            if (!player_name || !online || !ping_ms) return poll_status::error;
+            return poll_status::ok;
+        }
         case protocol::packet_id::plugin_message: {
             const auto channel = tcp_.recv_java_utf16be(16);
             const auto len = tcp_.recv_i16_be();
