@@ -242,3 +242,27 @@ TEST(SoundEngineTest, SoundBankLoadsZipAndFlushesToBackend) {
     EXPECT_NEAR(backend->last_pitch(), 1.1F, 0.001F);
     EXPECT_FLOAT_EQ(backend->listener_x(), 10.0F);
 }
+
+TEST(SoundEngineTest, ResolvesMaterialBlockSoundsAndPlaysByKey) {
+    EXPECT_EQ(sound_engine::block_break_key(1U), "dig.stone");
+    EXPECT_EQ(sound_engine::block_break_key(2U), "dig.grass");
+    EXPECT_EQ(sound_engine::block_break_key(5U), "dig.wood");
+    EXPECT_EQ(sound_engine::block_break_key(12U), "dig.sand");
+    EXPECT_EQ(sound_engine::block_break_key(20U), "random.glass");
+    EXPECT_EQ(sound_engine::block_break_key(35U), "dig.cloth");
+    EXPECT_EQ(sound_engine::block_step_key(17U), "step.wood");
+    EXPECT_EQ(sound_engine::block_step_key(12U), "step.sand");
+
+    auto bank = std::make_shared<sound_bank>();
+    pcm_buffer pcm{22050U, 1U, {50, -50, 100, -100}};
+    bank->register_pcm("dig.wood", pcm);
+
+    auto backend = std::make_shared<null_audio_backend>();
+    sound_engine engine;
+    engine.set_backend(backend);
+    engine.set_sound_bank(bank);
+    engine.play_key_at(sound_engine::block_break_key(5U), 1.0F, 4.0F, 2.0F, 0.9F, 1.0F);
+    EXPECT_EQ(engine.flush(), 1U);
+    EXPECT_EQ(backend->played_count(), 1U);
+    EXPECT_NEAR(backend->last_volume(), 0.9F, 0.001F);
+}

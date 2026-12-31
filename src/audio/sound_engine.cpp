@@ -124,4 +124,74 @@ std::string sound_engine::asset_key_for(sound_event event) {
     return "random.click";
 }
 
+
+void sound_engine::play_key_at(std::string asset_key, float x, float y, float z, float volume, float pitch) {
+    if (muted_ || master_volume_ <= 0.0F || asset_key.empty()) {
+        return;
+    }
+    const float effective_vol = std::clamp(volume, 0.0F, 1.0F) * master_volume_;
+    if (effective_vol <= 0.0F) {
+        return;
+    }
+    queued_sound qs;
+    qs.event = sound_event::block_break;
+    qs.volume = effective_vol;
+    qs.pitch = std::clamp(pitch, 0.5F, 2.0F);
+    qs.positional = true;
+    qs.x = x;
+    qs.y = y;
+    qs.z = z;
+    qs.asset_key = std::move(asset_key);
+    queue_.push_back(std::move(qs));
+}
+
+block_sound_material sound_engine::material_for_block(std::uint16_t block_id) noexcept {
+    switch (block_id) {
+        case 2U: case 18U: case 31U: case 37U: case 38U:
+            return block_sound_material::grass;
+        case 3U: case 60U:
+            return block_sound_material::dirt;
+        case 5U: case 17U: case 47U: case 53U: case 54U: case 58U: case 64U: case 85U:
+            return block_sound_material::wood;
+        case 12U:
+            return block_sound_material::sand;
+        case 13U:
+            return block_sound_material::gravel;
+        case 20U: case 79U: case 89U: case 102U:
+            return block_sound_material::glass;
+        case 35U:
+            return block_sound_material::cloth;
+        default:
+            return block_sound_material::stone;
+    }
+}
+
+std::string sound_engine::block_break_key(std::uint16_t block_id) {
+    switch (material_for_block(block_id)) {
+        case block_sound_material::grass: return "dig.grass";
+        case block_sound_material::dirt: return "dig.gravel";
+        case block_sound_material::wood: return "dig.wood";
+        case block_sound_material::sand: return "dig.sand";
+        case block_sound_material::gravel: return "dig.gravel";
+        case block_sound_material::glass: return "random.glass";
+        case block_sound_material::cloth: return "dig.cloth";
+        case block_sound_material::stone: return "dig.stone";
+    }
+    return "dig.stone";
+}
+
+std::string sound_engine::block_step_key(std::uint16_t block_id) {
+    switch (material_for_block(block_id)) {
+        case block_sound_material::grass: return "step.grass";
+        case block_sound_material::dirt: return "step.gravel";
+        case block_sound_material::wood: return "step.wood";
+        case block_sound_material::sand: return "step.sand";
+        case block_sound_material::gravel: return "step.gravel";
+        case block_sound_material::glass: return "step.stone";
+        case block_sound_material::cloth: return "step.cloth";
+        case block_sound_material::stone: return "step.stone";
+    }
+    return "step.stone";
+}
+
 }  // namespace mc125::audio

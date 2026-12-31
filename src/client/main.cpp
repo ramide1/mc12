@@ -423,6 +423,12 @@ int run_singleplayer(const std::string& world_dir, const play_options& opts) {
     mc125::ui::chat_input chat_in;
     mc125::audio::sound_engine sound;
     sound.set_backend(mc125::audio::create_default_audio_backend());
+    if (const auto asset_zip = mc125::assets::zip_reader::open_file("assets/assets.zip"); asset_zip.has_value()) {
+        auto bank = std::make_shared<mc125::audio::sound_bank>();
+        if (bank->load_from_zip(*asset_zip) > 0U) {
+            sound.set_sound_bank(std::move(bank));
+        }
+    }
     double prev_player_y = player.y;
     (void)mobs.spawn(mc125::world::mob_type::pig, player.x + 4.0, player.y, player.z + 4.0);
     (void)mobs.spawn(mc125::world::mob_type::sheep, player.x - 4.0, player.y, player.z + 3.0);
@@ -549,7 +555,7 @@ int run_singleplayer(const std::string& world_dir, const play_options& opts) {
                             static_cast<std::int16_t>(broken), 1U);
                     }
                     lw.world().set_block(hit->x, hit->y, hit->z, 0, 0);
-                    sound.play_at(mc125::audio::sound_event::block_break, static_cast<float>(hit->x) + 0.5F, static_cast<float>(hit->y) + 0.5F, static_cast<float>(hit->z) + 0.5F);
+                    sound.play_key_at(mc125::audio::sound_engine::block_break_key(broken), static_cast<float>(hit->x) + 0.5F, static_cast<float>(hit->y) + 0.5F, static_cast<float>(hit->z) + 0.5F);
                     particles.spawn_block_burst(static_cast<double>(hit->x) + 0.5, static_cast<double>(hit->y) + 0.5, static_cast<double>(hit->z) + 0.5);
                     lw.world().relight_block(hit->x, hit->y, hit->z);
                     schedule_block_updates(hit->x, hit->y, hit->z);
@@ -632,7 +638,7 @@ int run_singleplayer(const std::string& world_dir, const play_options& opts) {
                                              static_cast<std::uint16_t>(static_cast<std::uint8_t>(place_id)), 0);
                         lw.world().relight_block(hit->place_x, hit->place_y, hit->place_z);
                         schedule_block_updates(hit->place_x, hit->place_y, hit->place_z);
-                        sound.play_at(mc125::audio::sound_event::block_place, static_cast<float>(hit->place_x) + 0.5F, static_cast<float>(hit->place_y) + 0.5F, static_cast<float>(hit->place_z) + 0.5F);
+                        sound.play_key_at(mc125::audio::sound_engine::block_step_key(static_cast<std::uint16_t>(static_cast<std::uint8_t>(place_id))), static_cast<float>(hit->place_x) + 0.5F, static_cast<float>(hit->place_y) + 0.5F, static_cast<float>(hit->place_z) + 0.5F);
                         mark_block_dirty(hit->place_x, hit->place_z);
                     }
                 }

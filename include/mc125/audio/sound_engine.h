@@ -27,6 +27,17 @@ enum class sound_event : std::uint8_t {
     level_up = 12,
 };
 
+enum class block_sound_material : std::uint8_t {
+    stone = 0,
+    grass = 1,
+    dirt = 2,
+    wood = 3,
+    sand = 4,
+    gravel = 5,
+    glass = 6,
+    cloth = 7,
+};
+
 struct queued_sound {
     sound_event event{sound_event::ui_click};
     float volume{1.0F};
@@ -57,6 +68,7 @@ public:
 
     void play(sound_event event, float volume = 1.0F, float pitch = 1.0F);
     void play_at(sound_event event, float x, float y, float z, float volume = 1.0F, float pitch = 1.0F);
+    void play_key_at(std::string asset_key, float x, float y, float z, float volume = 1.0F, float pitch = 1.0F);
 
     [[nodiscard]] std::size_t pending_count() const noexcept { return queue_.size(); }
     [[nodiscard]] std::vector<queued_sound> drain();
@@ -66,6 +78,9 @@ public:
     std::size_t flush();
 
     [[nodiscard]] static std::string asset_key_for(sound_event event);
+    [[nodiscard]] static block_sound_material material_for_block(std::uint16_t block_id) noexcept;
+    [[nodiscard]] static std::string block_break_key(std::uint16_t block_id);
+    [[nodiscard]] static std::string block_step_key(std::uint16_t block_id);
 
 private:
     float master_volume_{1.0F};
