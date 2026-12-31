@@ -153,6 +153,8 @@ add_library(mc125_render STATIC
     src/render/chunk_mesher.cpp
     src/render/renderer.cpp
     src/render/mob_models.cpp
+    src/render/bitmap_font.cpp
+    src/render/ui_mesh.cpp
 )
 target_include_directories(mc125_render PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
 target_link_libraries(mc125_render
@@ -245,6 +247,7 @@ if(MC125_BUILD_TESTS)
         tests/render/test_chunk_mesher.cpp
         tests/render/test_renderer.cpp
         tests/render/test_mob_models.cpp
+        tests/render/test_ui_mesh.cpp
         tests/input/test_input_state.cpp
     )
     target_link_libraries(mc125_tests

@@ -6,6 +6,7 @@
 #include "mc125/render/chunk_mesher.h"
 #include "mc125/render/mob_models.h"
 #include "mc125/render/renderer.h"
+#include "mc125/render/ui_mesh.h"
 #include "mc125/world/block_ticks.h"
 #include "mc125/world/crafting.h"
 #include "mc125/world/furnace.h"
@@ -417,6 +418,9 @@ int run_singleplayer(const std::string& world_dir, const play_options& opts) {
     mc125::world::mob_manager mobs(lw.seed());
     mc125::world::player_vitals vitals;
     mc125::world::particle_manager particles;
+    mc125::ui::screen_manager screens(mc125::ui::screen_kind::playing);
+    mc125::ui::chat_manager chat_log;
+    mc125::ui::chat_input chat_in;
     mc125::audio::sound_engine sound;
     sound.set_backend(mc125::audio::create_default_audio_backend());
     double prev_player_y = player.y;
@@ -691,6 +695,16 @@ int run_singleplayer(const std::string& world_dir, const play_options& opts) {
         hud_st.station_open = (station_mode != 0U);
         sound.set_listener(static_cast<float>(player.x), static_cast<float>(player.y + 1.62), static_cast<float>(player.z), cam_yaw, cam_pitch);
         (void)sound.flush();
+        if (!screens.captures_cursor()) {
+            const auto btns = mc125::ui::layout_screen_buttons(
+                screens.current(), static_cast<float>(opts.width), static_cast<float>(opts.height));
+            (void)mc125::render::build_menu_overlay_mesh(
+                screens, btns, static_cast<float>(opts.width), static_cast<float>(opts.height));
+        }
+        if (chat_in.is_open() || chat_log.size() > 0U) {
+            (void)mc125::render::build_chat_overlay_mesh(
+                chat_log, chat_in, static_cast<float>(opts.width), static_cast<float>(opts.height));
+        }
         hud_st.station_grid_size = station_mode;
         if (station_mode == 4U) {
             const auto it_f = furnaces.find(active_furnace_pos);
