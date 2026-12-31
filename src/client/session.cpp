@@ -324,10 +324,27 @@ poll_status client_session::poll_next_packet(std::string& error_out) {
         case protocol::packet_id::named_entity_spawn: {
             const auto eid = tcp_.recv_i32_be();
             const auto name = tcp_.recv_java_utf16be(16);
-            if (!eid || !name || !recv_fixed_body(tcp_, 16U, body)) {
+            const auto x = tcp_.recv_i32_be();
+            const auto y = tcp_.recv_i32_be();
+            const auto z = tcp_.recv_i32_be();
+            const auto yaw = tcp_.recv_u8();
+            const auto pitch = tcp_.recv_u8();
+            const auto item = tcp_.recv_i16_be();
+            if (!eid || !name || !x || !y || !z || !yaw || !pitch || !item) {
                 error_out = "Truncated named_entity_spawn";
                 return poll_status::error;
             }
+            world::tracked_entity ent;
+            ent.entity_id = *eid;
+            ent.kind = world::entity_kind::player;
+            ent.name = *name;
+            ent.raw_x = *x;
+            ent.raw_y = *y;
+            ent.raw_z = *z;
+            ent.yaw = static_cast<std::int8_t>(*yaw);
+            ent.pitch = static_cast<std::int8_t>(*pitch);
+            ent.item_id = *item;
+            entities_.upsert(std::move(ent));
             return poll_status::ok;
         }
         case protocol::packet_id::pickup_spawn: {
@@ -335,13 +352,46 @@ poll_status client_session::poll_next_packet(std::string& error_out) {
                 error_out = "Truncated pickup_spawn";
                 return poll_status::error;
             }
+            if (const auto pkt = protocol::decode_pickup_spawn(body)) {
+                world::tracked_entity ent;
+                ent.entity_id = pkt->entity_id;
+                ent.kind = world::entity_kind::pickup;
+                ent.item_id = pkt->item_id;
+                ent.item_count = pkt->count;
+                ent.item_damage = pkt->damage;
+                ent.raw_x = pkt->x;
+                ent.raw_y = pkt->y;
+                ent.raw_z = pkt->z;
+                ent.yaw = pkt->yaw;
+                ent.pitch = pkt->pitch;
+                entities_.upsert(std::move(ent));
+            }
             return poll_status::ok;
         }
         case protocol::packet_id::mob_spawn: {
-            if (!recv_fixed_body(tcp_, 20U, body) || !recv_skip_metadata(tcp_)) {
+            const auto eid = tcp_.recv_i32_be();
+            const auto mtype = tcp_.recv_u8();
+            const auto x = tcp_.recv_i32_be();
+            const auto y = tcp_.recv_i32_be();
+            const auto z = tcp_.recv_i32_be();
+            const auto yaw = tcp_.recv_u8();
+            const auto pitch = tcp_.recv_u8();
+            const auto head_yaw = tcp_.recv_u8();
+            if (!eid || !mtype || !x || !y || !z || !yaw || !pitch || !head_yaw ||
+                !recv_skip_metadata(tcp_)) {
                 error_out = "Truncated mob_spawn";
                 return poll_status::error;
             }
+            world::tracked_entity ent;
+            ent.entity_id = *eid;
+            ent.kind = world::entity_kind::mob;
+            ent.mob_type = static_cast<std::int8_t>(*mtype);
+            ent.raw_x = *x;
+            ent.raw_y = *y;
+            ent.raw_z = *z;
+            ent.yaw = static_cast<std::int8_t>(*yaw);
+            ent.pitch = static_cast<std::int8_t>(*pitch);
+            entities_.upsert(std::move(ent));
             return poll_status::ok;
         }
         case protocol::packet_id::entity_metadata: {
@@ -356,12 +406,18 @@ poll_status client_session::poll_next_packet(std::string& error_out) {
                 error_out = "Truncated entity_velocity";
                 return poll_status::error;
             }
+            if (const auto pkt = protocol::decode_entity_velocity(body)) {
+                entities_.apply_velocity(pkt->entity_id, pkt->vx, pkt->vy, pkt->vz);
+            }
             return poll_status::ok;
         }
         case protocol::packet_id::entity_relative_move: {
             if (!recv_fixed_body(tcp_, 7U, body)) {
                 error_out = "Truncated entity_relative_move";
                 return poll_status::error;
+            }
+            if (const auto pkt = protocol::decode_entity_relative_move(body)) {
+                entities_.apply_relative_move(pkt->entity_id, pkt->dx, pkt->dy, pkt->dz);
             }
             return poll_status::ok;
         }
@@ -370,6 +426,9 @@ poll_status client_session::poll_next_packet(std::string& error_out) {
                 error_out = "Truncated entity_look";
                 return poll_status::error;
             }
+            if (const auto pkt = protocol::decode_entity_look(body)) {
+                entities_.apply_look(pkt->entity_id, pkt->yaw, pkt->pitch);
+            }
             return poll_status::ok;
         }
         case protocol::packet_id::entity_look_move: {
@@ -377,12 +436,19 @@ poll_status client_session::poll_next_packet(std::string& error_out) {
                 error_out = "Truncated entity_look_move";
                 return poll_status::error;
             }
+            if (const auto pkt = protocol::decode_entity_look_move(body)) {
+                entities_.apply_relative_move(pkt->entity_id, pkt->dx, pkt->dy, pkt->dz);
+                entities_.apply_look(pkt->entity_id, pkt->yaw, pkt->pitch);
+            }
             return poll_status::ok;
         }
         case protocol::packet_id::entity_teleport: {
             if (!recv_fixed_body(tcp_, 18U, body)) {
                 error_out = "Truncated entity_teleport";
                 return poll_status::error;
+            }
+            if (const auto pkt = protocol::decode_entity_teleport(body)) {
+                entities_.apply_teleport(pkt->entity_id, pkt->x, pkt->y, pkt->z, pkt->yaw, pkt->pitch);
             }
             return poll_status::ok;
         }
@@ -405,10 +471,12 @@ poll_status client_session::poll_next_packet(std::string& error_out) {
             return poll_status::ok;
         }
         case protocol::packet_id::destroy_entity: {
-            if (!tcp_.recv_i32_be()) {
+            const auto eid = tcp_.recv_i32_be();
+            if (!eid) {
                 error_out = "Truncated destroy_entity";
                 return poll_status::error;
             }
+            entities_.remove(*eid);
             return poll_status::ok;
         }
         case protocol::packet_id::new_invalid_state: {

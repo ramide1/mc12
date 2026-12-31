@@ -177,6 +177,45 @@ void local_world::generate_terrain_chunk(std::int32_t chunk_x, std::int32_t chun
             }
         }
     }
+
+    // Deterministic oak trees strictly inside chunk bounds (lx, lz in [2, 13]).
+    const std::int64_t tree_seed = static_cast<std::int64_t>(
+        static_cast<std::uint64_t>(seed_) ^
+        (static_cast<std::uint64_t>(static_cast<std::uint32_t>(chunk_x)) * 341873128712ULL) ^
+        (static_cast<std::uint64_t>(static_cast<std::uint32_t>(chunk_z)) * 132897987541ULL));
+    rng::java_random tree_rng(tree_seed);
+    const int attempts = tree_rng.next_int(3);
+    for (int t = 0; t < attempts; ++t) {
+        const int lx = 2 + tree_rng.next_int(12);
+        const int lz = 2 + tree_rng.next_int(12);
+        const std::int32_t wx = ox + lx;
+        const std::int32_t wz = oz + lz;
+        int ground_y = -1;
+        for (int y = 115; y > sea_level; --y) {
+            if (world_.get_block_id(wx, y, wz) == 2U) {
+                ground_y = y;
+                break;
+            }
+        }
+        if (ground_y < 0) continue;
+        const int trunk_h = 4 + tree_rng.next_int(2);
+        for (int ly = ground_y + trunk_h - 2; ly <= ground_y + trunk_h + 1; ++ly) {
+            const int rad = (ly >= ground_y + trunk_h) ? 1 : 2;
+            for (int dz = -rad; dz <= rad; ++dz) {
+                for (int dx = -rad; dx <= rad; ++dx) {
+                    if (std::abs(dx) == rad && std::abs(dz) == rad && ly > ground_y + trunk_h - 1) continue;
+                    if (world_.get_block_id(wx + dx, ly, wz + dz) == 0U) {
+                        world_.apply_block_change(protocol::pkt_block_change{
+                            wx + dx, static_cast<std::int8_t>(ly), wz + dz, 18, 0});  // leaves
+                    }
+                }
+            }
+        }
+        for (int ty = ground_y + 1; ty <= ground_y + trunk_h; ++ty) {
+            world_.apply_block_change(protocol::pkt_block_change{
+                wx, static_cast<std::int8_t>(ty), wz, 17, 0});  // oak log
+        }
+    }
 }
 
 bool local_world::save_level_dat(const std::string& world_dir) const {
