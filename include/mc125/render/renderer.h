@@ -1,5 +1,7 @@
 #pragma once
 
+#include "mc125/assets/png_decoder.h"
+#include "mc125/assets/zip_reader.h"
 #include "mc125/render/chunk_mesher.h"
 
 #include <array>
@@ -38,19 +40,36 @@ struct camera {
 class renderer {
 public:
     renderer() = default;
+    ~renderer() noexcept;
+
+    renderer(const renderer&) = delete;
+    renderer& operator=(const renderer&) = delete;
+    renderer(renderer&& other) noexcept;
+    renderer& operator=(renderer&& other) noexcept;
 
     [[nodiscard]] bool init(int gl_major, int gl_minor) noexcept;
+    [[nodiscard]] bool upload_terrain_texture(const assets::image_rgba8& image) noexcept;
+    [[nodiscard]] bool load_terrain_from_zip(const assets::zip_reader& archive);
+    void release_textures() noexcept;
+
     void render_frame(int width, int height, const camera& cam,
                       const std::vector<chunk_mesh>& meshes) noexcept;
 
     [[nodiscard]] gl_backend active_backend() const noexcept { return backend_; }
     [[nodiscard]] std::size_t last_draw_vertices() const noexcept { return last_draw_vertices_; }
+    [[nodiscard]] bool has_terrain_texture() const noexcept { return has_terrain_texture_; }
+    [[nodiscard]] std::uint32_t terrain_width() const noexcept { return terrain_width_; }
+    [[nodiscard]] std::uint32_t terrain_height() const noexcept { return terrain_height_; }
 
 private:
     gl_backend backend_{gl_backend::none};
     int gl_major_{0};
     int gl_minor_{0};
     std::size_t last_draw_vertices_{0};
+    bool has_terrain_texture_{false};
+    std::uint32_t terrain_width_{0};
+    std::uint32_t terrain_height_{0};
+    std::uint32_t terrain_tex_id_{0};
 };
 
 }  // namespace mc125::render

@@ -1,6 +1,10 @@
 #include "mc125/render/renderer.h"
 
+#include "mc125/assets/texture_loader.h"
+
 #include <cmath>
+#include <limits>
+#include <utility>
 
 #ifdef MC125_HAVE_GLFW
 #include <GLFW/glfw3.h>
@@ -56,10 +60,10 @@ gl_backend select_gl_backend(int major, int minor) noexcept {
 
 std::string_view backend_name(gl_backend backend) noexcept {
     switch (backend) {
-        case gl_backend::gl_1x_fixed:  return "OpenGL 1.x Fixed-Function";
-        case gl_backend::gl_2x_compat: return "OpenGL 2.x Compatibility";
-        case gl_backend::gl_3x_4x_core:return "OpenGL 3.x/4.x Core";
-        case gl_backend::none:         return "None";
+        case gl_backend::gl_1x_fixed:   return "OpenGL 1.x Fixed-Function";
+        case gl_backend::gl_2x_compat:  return "OpenGL 2.x Compatibility";
+        case gl_backend::gl_3x_4x_core: return "OpenGL 3.x/4.x Core";
+        case gl_backend::none:          return "None";
     }
     return "None";
 }
@@ -106,6 +110,42 @@ mat4 make_view_matrix(const camera& cam) noexcept {
     return mul_mat4(mul_mat4(rot_x, rot_y), trans);
 }
 
+renderer::~renderer() noexcept {
+    release_textures();
+}
+
+renderer::renderer(renderer&& other) noexcept
+    : backend_(other.backend_),
+      gl_major_(other.gl_major_),
+      gl_minor_(other.gl_minor_),
+      last_draw_vertices_(other.last_draw_vertices_),
+      has_terrain_texture_(other.has_terrain_texture_),
+      terrain_width_(other.terrain_width_),
+      terrain_height_(other.terrain_height_),
+      terrain_tex_id_(std::exchange(other.terrain_tex_id_, 0U)) {
+    other.has_terrain_texture_ = false;
+    other.terrain_width_ = 0U;
+    other.terrain_height_ = 0U;
+}
+
+renderer& renderer::operator=(renderer&& other) noexcept {
+    if (this != &other) {
+        release_textures();
+        backend_ = other.backend_;
+        gl_major_ = other.gl_major_;
+        gl_minor_ = other.gl_minor_;
+        last_draw_vertices_ = other.last_draw_vertices_;
+        has_terrain_texture_ = other.has_terrain_texture_;
+        terrain_width_ = other.terrain_width_;
+        terrain_height_ = other.terrain_height_;
+        terrain_tex_id_ = std::exchange(other.terrain_tex_id_, 0U);
+        other.has_terrain_texture_ = false;
+        other.terrain_width_ = 0U;
+        other.terrain_height_ = 0U;
+    }
+    return *this;
+}
+
 bool renderer::init(int gl_major, int gl_minor) noexcept {
     backend_ = select_gl_backend(gl_major, gl_minor);
     if (backend_ == gl_backend::none) {
@@ -114,6 +154,67 @@ bool renderer::init(int gl_major, int gl_minor) noexcept {
     gl_major_ = gl_major;
     gl_minor_ = gl_minor;
     return true;
+}
+
+bool renderer::upload_terrain_texture(const assets::image_rgba8& image) noexcept {
+    if (backend_ == gl_backend::none || image.width == 0U || image.height == 0U) {
+        return false;
+    }
+    const std::size_t max_pixels = std::numeric_limits<std::size_t>::max() / 4U;
+    const auto w = static_cast<std::size_t>(image.width);
+    const auto h = static_cast<std::size_t>(image.height);
+    if (w > max_pixels || h > max_pixels / w) {
+        return false;
+    }
+    if (image.pixels.size() != w * h * 4U) {
+        return false;
+    }
+
+#ifdef MC125_HAVE_GLFW
+    auto tex_id = static_cast<GLuint>(terrain_tex_id_);
+    if (tex_id == 0U) {
+        glGenTextures(1, &tex_id);
+        terrain_tex_id_ = static_cast<std::uint32_t>(tex_id);
+    }
+    if (tex_id == 0U) {
+        return false;
+    }
+    glBindTexture(GL_TEXTURE_2D, tex_id);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA,
+                 static_cast<GLsizei>(image.width),
+                 static_cast<GLsizei>(image.height),
+                 0, GL_RGBA, GL_UNSIGNED_BYTE, image.pixels.data());
+#endif
+
+    terrain_width_ = image.width;
+    terrain_height_ = image.height;
+    has_terrain_texture_ = true;
+    return true;
+}
+
+bool renderer::load_terrain_from_zip(const assets::zip_reader& archive) {
+    const auto atlas = assets::load_terrain_atlas(archive);
+    if (!atlas.has_value()) {
+        return false;
+    }
+    return upload_terrain_texture(*atlas);
+}
+
+void renderer::release_textures() noexcept {
+#ifdef MC125_HAVE_GLFW
+    if (terrain_tex_id_ != 0U) {
+        const auto tex_id = static_cast<GLuint>(terrain_tex_id_);
+        glDeleteTextures(1, &tex_id);
+        terrain_tex_id_ = 0U;
+    }
+#endif
+    has_terrain_texture_ = false;
+    terrain_width_ = 0U;
+    terrain_height_ = 0U;
 }
 
 void renderer::render_frame(int width, int height, const camera& cam,
@@ -143,6 +244,11 @@ void renderer::render_frame(int width, int height, const camera& cam,
         glMatrixMode(GL_MODELVIEW);
         glLoadMatrixf(view.data());
 
+        if (has_terrain_texture_ && terrain_tex_id_ != 0U) {
+            glEnable(GL_TEXTURE_2D);
+            glBindTexture(GL_TEXTURE_2D, static_cast<GLuint>(terrain_tex_id_));
+        }
+
         glBegin(GL_TRIANGLES);
         for (const auto& mesh : meshes) {
             for (const std::uint32_t idx : mesh.indices) {
@@ -153,6 +259,10 @@ void renderer::render_frame(int width, int height, const camera& cam,
             }
         }
         glEnd();
+
+        if (has_terrain_texture_ && terrain_tex_id_ != 0U) {
+            glDisable(GL_TEXTURE_2D);
+        }
     }
 #else
     (void)cam;
