@@ -345,4 +345,22 @@ chunk_mesh build_chunk_mesh(
     return build_chunk_mesh(world, chunk_x, chunk_z, mesh_options{});
 }
 
+
+biome_tint biome_tint_for_id(std::uint8_t biome_id) noexcept {
+    switch (biome_id) {
+        case 1U:  // plains
+            return {0.57F, 0.74F, 0.35F};
+        case 2U:  // desert
+            return {0.75F, 0.72F, 0.42F};
+        case 4U:  // forest
+            return {0.48F, 0.72F, 0.32F};
+        case 5U:  // taiga
+            return {0.52F, 0.65F, 0.48F};
+        case 6U:  // swamp
+            return {0.42F, 0.44F, 0.22F};
+        default:
+            return {0.55F, 0.73F, 0.36F};
+    }
+}
+
 }  // namespace mc125::render

@@ -7,6 +7,14 @@
 
 namespace mc125::render {
 
+struct biome_tint {
+    float r{1.0F};
+    float g{1.0F};
+    float b{1.0F};
+};
+// Returns approximate vanilla MC 1.2.5 foliage/grass tint RGB for a biome ID.
+[[nodiscard]] biome_tint biome_tint_for_id(std::uint8_t biome_id) noexcept;
+
 enum class block_face : std::uint8_t {
     neg_x = 0,
     pos_x = 1,

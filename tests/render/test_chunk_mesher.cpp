@@ -160,4 +160,14 @@ TEST(ChunkMesherTest, RendersFenceDoorAndStairsShapes) {
     EXPECT_EQ(mesh.indices.size(), 24U * 6U);
 }
 
+
+TEST(ChunkMesherTest, BiomeTintMatchesVanillaRanges) {
+    const auto forest = mc125::render::biome_tint_for_id(4U);
+    const auto desert = mc125::render::biome_tint_for_id(2U);
+    const auto swamp = mc125::render::biome_tint_for_id(6U);
+    EXPECT_GT(forest.g, forest.r);
+    EXPECT_GT(desert.r, desert.b);
+    EXPECT_LT(swamp.g, forest.g);
+}
+
 }  // namespace

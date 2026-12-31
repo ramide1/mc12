@@ -545,6 +545,13 @@ int run_singleplayer(const std::string& world_dir, const play_options& opts) {
                     lw.world().relight_block(hit->x, hit->y, hit->z);
                     schedule_block_updates(hit->x, hit->y, hit->z);
                     mark_block_dirty(hit->x, hit->z);
+                } else if (lw.world().get_block_id(hit->x, hit->y, hit->z) == 64U ||
+                           lw.world().get_block_id(hit->x, hit->y, hit->z) == 71U) {
+                    const auto did = lw.world().get_block_id(hit->x, hit->y, hit->z);
+                    const auto dmeta = lw.world().get_metadata(hit->x, hit->y, hit->z);
+                    lw.world().set_block(hit->x, hit->y, hit->z, did, static_cast<std::uint8_t>(dmeta ^ 0x04U));
+                    sound.play(mc125::audio::sound_event::ui_click);
+                    mark_block_dirty(hit->x, hit->z);
                 } else if (lw.world().get_block_id(hit->x, hit->y, hit->z) == 54U) {
                     const auto ckey = std::make_tuple(hit->x, hit->y, hit->z);
                     auto& cstate = lw.chests()[ckey];
@@ -582,6 +589,19 @@ int run_singleplayer(const std::string& world_dir, const play_options& opts) {
                                 fstate.fuel = {sel_id, 1, 0};
                             }
                         }
+                    }
+                } else if (!hotbar.selected().empty() && vitals.food < mc125::world::player_vitals::max_food &&
+                           (hotbar.selected().item_id == 260 || hotbar.selected().item_id == 297 ||
+                            hotbar.selected().item_id == 320 || hotbar.selected().item_id == 364 ||
+                            hotbar.selected().item_id == 366 || hotbar.selected().item_id == 350)) {
+                    const auto fid = hotbar.selected().item_id;
+                    const std::int16_t pts = (fid == 320 || fid == 364) ? std::int16_t{8}
+                                             : (fid == 366) ? std::int16_t{6}
+                                             : (fid == 297 || fid == 350) ? std::int16_t{5}
+                                                                          : std::int16_t{4};
+                    if (hotbar.consume_selected()) {
+                        vitals.eat_food(pts, 0.6F);
+                        sound.play(mc125::audio::sound_event::pickup);
                     }
                 } else if (hit->place_y >= 0 && hit->place_y < 256 && !hotbar.selected().empty()) {
                     const auto place_id = static_cast<std::int8_t>(hotbar.selected().item_id);
@@ -625,6 +645,7 @@ int run_singleplayer(const std::string& world_dir, const play_options& opts) {
             mobs.sync_to_tracker(drop_tracker);
             frame_meshes.push_back(mc125::render::build_entity_mesh(drop_tracker));
         }
+        frame_meshes.push_back(mc125::render::build_sky_celestial_mesh(lw.time()));
         r.set_world_time(lw.time());
         r.render_frame(opts.width, opts.height, cam, frame_meshes);
         auto hud_st = make_hud_state(hotbar);
