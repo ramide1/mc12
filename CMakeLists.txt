@@ -9,6 +9,8 @@ option(MC125_SANITIZE "Enable AddressSanitizer and UndefinedBehaviorSanitizer" O
 option(MC125_BUILD_TESTS "Build GoogleTest unit and golden-binary tests" ON)
 option(MC125_ENABLE_GLFW "Enable GLFW windowing, OpenGL context, and keyboard/mouse input" OFF)
 option(MC125_ENABLE_SDL3_GAMEPAD "Enable SDL3 strictly for gamepad/controller compatibility" OFF)
+option(MC125_ENABLE_OPENAL "Enable OpenAL audio output backend" OFF)
+option(MC125_ENABLE_VORBIS "Enable libvorbisfile OGG decoding" OFF)
 
 add_library(mc125_compiler_flags INTERFACE)
 if(MSVC)
@@ -92,6 +94,30 @@ target_link_libraries(mc125_protocol_29
     PRIVATE mc125_compiler_flags
 )
 
+
+# Module: audio (WAV/optional-OGG decoder, sound bank, null/optional-OpenAL backend)
+add_library(mc125_audio STATIC
+    src/audio/audio_decoder.cpp
+    src/audio/audio_backend.cpp
+    src/audio/sound_engine.cpp
+)
+target_include_directories(mc125_audio PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
+target_link_libraries(mc125_audio
+    PUBLIC mc125_assets
+    PRIVATE mc125_compiler_flags
+)
+if(MC125_ENABLE_OPENAL)
+    find_package(OpenAL REQUIRED)
+    target_compile_definitions(mc125_audio PUBLIC MC125_HAVE_OPENAL)
+    target_link_libraries(mc125_audio PUBLIC OpenAL::OpenAL)
+endif()
+if(MC125_ENABLE_VORBIS)
+    find_package(PkgConfig REQUIRED)
+    pkg_check_modules(VORBISFILE REQUIRED IMPORTED_TARGET vorbisfile)
+    target_compile_definitions(mc125_audio PUBLIC MC125_HAVE_VORBISFILE)
+    target_link_libraries(mc125_audio PUBLIC PkgConfig::VORBISFILE)
+endif()
+
 # Module: world-state
 add_library(mc125_world_state STATIC
     src/world/chunk.cpp
@@ -105,7 +131,6 @@ add_library(mc125_world_state STATIC
     src/world/particles.cpp
     src/world/tools.cpp
     src/world/player_vitals.cpp
-    src/audio/sound_engine.cpp
     src/ui/screens.cpp
     src/ui/chat.cpp
     src/world/weather.cpp
@@ -171,7 +196,7 @@ add_executable(mc125_client
     src/client/main.cpp
 )
 target_link_libraries(mc125_client
-    PRIVATE mc125_client_net mc125_render mc125_platform mc125_assets mc125_compiler_flags
+    PRIVATE mc125_client_net mc125_render mc125_platform mc125_assets mc125_audio mc125_compiler_flags
 )
 
 if(MC125_BUILD_TESTS)
@@ -218,6 +243,7 @@ if(MC125_BUILD_TESTS)
             mc125_java_rng
             mc125_registries
             mc125_assets
+            mc125_audio
             mc125_nbt
             mc125_storage_anvil
             mc125_protocol_29

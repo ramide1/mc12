@@ -417,6 +417,7 @@ int run_singleplayer(const std::string& world_dir, const play_options& opts) {
     mc125::world::player_vitals vitals;
     mc125::world::particle_manager particles;
     mc125::audio::sound_engine sound;
+    sound.set_backend(mc125::audio::create_default_audio_backend());
     double prev_player_y = player.y;
     (void)mobs.spawn(mc125::world::mob_type::pig, player.x + 4.0, player.y, player.z + 4.0);
     (void)mobs.spawn(mc125::world::mob_type::sheep, player.x - 4.0, player.y, player.z + 3.0);
@@ -543,7 +544,7 @@ int run_singleplayer(const std::string& world_dir, const play_options& opts) {
                             static_cast<std::int16_t>(broken), 1U);
                     }
                     lw.world().set_block(hit->x, hit->y, hit->z, 0, 0);
-                    sound.play(mc125::audio::sound_event::block_break);
+                    sound.play_at(mc125::audio::sound_event::block_break, static_cast<float>(hit->x) + 0.5F, static_cast<float>(hit->y) + 0.5F, static_cast<float>(hit->z) + 0.5F);
                     particles.spawn_block_burst(static_cast<double>(hit->x) + 0.5, static_cast<double>(hit->y) + 0.5, static_cast<double>(hit->z) + 0.5);
                     lw.world().relight_block(hit->x, hit->y, hit->z);
                     schedule_block_updates(hit->x, hit->y, hit->z);
@@ -553,12 +554,13 @@ int run_singleplayer(const std::string& world_dir, const play_options& opts) {
                     const auto did = lw.world().get_block_id(hit->x, hit->y, hit->z);
                     const auto dmeta = lw.world().get_metadata(hit->x, hit->y, hit->z);
                     lw.world().set_block(hit->x, hit->y, hit->z, did, static_cast<std::uint8_t>(dmeta ^ 0x04U));
-                    sound.play(mc125::audio::sound_event::ui_click);
+                    sound.play_at(mc125::audio::sound_event::door_toggle, static_cast<float>(hit->x) + 0.5F, static_cast<float>(hit->y) + 0.5F, static_cast<float>(hit->z) + 0.5F);
                     mark_block_dirty(hit->x, hit->z);
                 } else if (lw.world().get_block_id(hit->x, hit->y, hit->z) == 54U) {
                     const auto ckey = std::make_tuple(hit->x, hit->y, hit->z);
                     auto& cstate = lw.chests()[ckey];
                     station_mode = (station_mode == 5U) ? 0U : 5U;
+                    sound.play_at(mc125::audio::sound_event::chest_open, static_cast<float>(hit->x) + 0.5F, static_cast<float>(hit->y) + 0.5F, static_cast<float>(hit->z) + 0.5F);
                     if (station_mode == 5U && !hotbar.selected().empty()) {
                         for (auto& sl : cstate.slots) {
                             if (sl.empty()) {
@@ -604,7 +606,7 @@ int run_singleplayer(const std::string& world_dir, const play_options& opts) {
                                                                           : std::int16_t{4};
                     if (hotbar.consume_selected()) {
                         vitals.eat_food(pts, 0.6F);
-                        sound.play(mc125::audio::sound_event::pickup);
+                        sound.play(mc125::audio::sound_event::eat);
                     }
                 } else if (hit->place_y >= 0 && hit->place_y < 256 && !hotbar.selected().empty()) {
                     const auto place_id = static_cast<std::int8_t>(hotbar.selected().item_id);
@@ -613,7 +615,7 @@ int run_singleplayer(const std::string& world_dir, const play_options& opts) {
                                              static_cast<std::uint16_t>(static_cast<std::uint8_t>(place_id)), 0);
                         lw.world().relight_block(hit->place_x, hit->place_y, hit->place_z);
                         schedule_block_updates(hit->place_x, hit->place_y, hit->place_z);
-                        sound.play(mc125::audio::sound_event::block_place);
+                        sound.play_at(mc125::audio::sound_event::block_place, static_cast<float>(hit->place_x) + 0.5F, static_cast<float>(hit->place_y) + 0.5F, static_cast<float>(hit->place_z) + 0.5F);
                         mark_block_dirty(hit->place_x, hit->place_z);
                     }
                 }
@@ -662,6 +664,8 @@ int run_singleplayer(const std::string& world_dir, const play_options& opts) {
         hud_st.health = vitals.health;
         hud_st.food = vitals.food;
         hud_st.station_open = (station_mode != 0U);
+        sound.set_listener(static_cast<float>(player.x), static_cast<float>(player.y + 1.62), static_cast<float>(player.z), cam_yaw, cam_pitch);
+        (void)sound.flush();
         hud_st.station_grid_size = station_mode;
         if (station_mode == 4U) {
             const auto it_f = furnaces.find(active_furnace_pos);
