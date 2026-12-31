@@ -68,11 +68,18 @@ jobs:
         with:
           arch: ${{ matrix.msvc_arch }}
 
-      - name: Setup vcpkg dependencies (zlib, gtest)
-        uses: lukka/run-vcpkg@v11
-        with:
-          vcpkgGitCommitId: "b2cb0da531c2f1f740045bfe7c4dac59f0b2b69c"
-          doNotCache: false
+      - name: Setup vcpkg (reuse pre-installed or clone)
+        shell: pwsh
+        run: |
+          $root = $env:VCPKG_INSTALLATION_ROOT
+          if (-not $root -or -not (Test-Path "$root\vcpkg.exe")) {
+            $root = "$env:USERPROFILE\vcpkg"
+            if (-not (Test-Path "$root\vcpkg.exe")) {
+              git clone --depth 1 https://github.com/microsoft/vcpkg.git "$root"
+              & "$root\bootstrap-vcpkg.bat" -disableMetrics
+            }
+          }
+          "VCPKG_ROOT=$root" | Out-File -FilePath $env:GITHUB_ENV -Append
 
       - name: Install zlib and gtest via vcpkg
         shell: pwsh
@@ -92,11 +99,15 @@ jobs:
 
       - name: Run GoogleTest suite
         shell: pwsh
-        run: ctest --test-dir build --output-on-failure
+        run: |
+          $env:PATH = "$env:VCPKG_ROOT\installed\${{ matrix.vcpkg_triplet }}\bin;$env:PATH"
+          ctest --test-dir build --output-on-failure
 
       - name: Run protocol 29 mock compatibility suite
         shell: pwsh
-        run: python scripts/run_compat_tests.py
+        run: |
+          $env:PATH = "$env:VCPKG_ROOT\installed\${{ matrix.vcpkg_triplet }}\bin;$env:PATH"
+          python scripts/run_compat_tests.py
 
       - name: Run clean-room check
         shell: pwsh

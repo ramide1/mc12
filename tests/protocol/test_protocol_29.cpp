@@ -77,4 +77,24 @@ TEST(Protocol29Test, RejectsTruncatedFrames) {
     EXPECT_FALSE(decode_block_change({0x00U}).has_value());
 }
 
+
+TEST(Protocol29Test, BlockPlacement0x0FGoldenVector) {
+    mc125::protocol::pkt_player_block_placement empty{10, 64, -5, 1, -1, 0, 0};
+    const auto e_bytes = mc125::protocol::encode_player_block_placement(empty);
+    ASSERT_TRUE(e_bytes.has_value());
+    ASSERT_EQ(e_bytes->size(), 13U);
+    EXPECT_EQ((*e_bytes)[0], 0x0FU);
+    EXPECT_EQ((*e_bytes)[5], 64U);
+    EXPECT_EQ((*e_bytes)[10], 1U);
+    EXPECT_EQ((*e_bytes)[11], 0xFFU);
+    EXPECT_EQ((*e_bytes)[12], 0xFFU);
+
+    mc125::protocol::pkt_player_block_placement item{10, 64, -5, 1, 4, 64, 0};
+    const auto i_bytes = mc125::protocol::encode_player_block_placement(item);
+    ASSERT_TRUE(i_bytes.has_value());
+    ASSERT_EQ(i_bytes->size(), 16U);
+    EXPECT_EQ((*i_bytes)[12], 4U);
+    EXPECT_EQ((*i_bytes)[13], 64U);
+}
+
 }  // namespace

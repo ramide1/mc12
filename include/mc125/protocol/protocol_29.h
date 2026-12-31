@@ -23,6 +23,7 @@ enum class packet_id : std::uint8_t {
     player_look = 0x0C,
     player_position_look = 0x0D,
     player_digging = 0x0E,
+    player_block_placement = 0x0F,
     held_item_change = 0x10,
     animation = 0x12,
     pre_chunk = 0x32,
@@ -123,6 +124,16 @@ struct pkt_player_digging {
     std::int8_t face{0};
 };
 
+struct pkt_player_block_placement {
+    std::int32_t x{0};
+    std::uint8_t y{0};
+    std::int32_t z{0};
+    std::int8_t direction{0};
+    std::int16_t item_id{-1};
+    std::int8_t count{0};
+    std::int16_t damage{0};
+};
+
 struct pkt_held_item_change {
     std::int16_t slot_id{0};
 };
@@ -215,6 +226,8 @@ struct pkt_disconnect {
     const std::vector<std::uint8_t>& body);
 
 [[nodiscard]] std::optional<std::vector<std::uint8_t>> encode_player_digging(const pkt_player_digging& p);
+[[nodiscard]] std::optional<std::vector<std::uint8_t>> encode_player_block_placement(
+    const pkt_player_block_placement& p);
 [[nodiscard]] std::optional<std::vector<std::uint8_t>> encode_held_item_change(const pkt_held_item_change& p);
 [[nodiscard]] std::optional<std::vector<std::uint8_t>> encode_animation(const pkt_animation& p);
 [[nodiscard]] std::optional<pkt_animation> decode_animation(const std::vector<std::uint8_t>& body);

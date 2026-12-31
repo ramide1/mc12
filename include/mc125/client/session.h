@@ -59,6 +59,8 @@ public:
     [[nodiscard]] poll_status poll_next_packet(std::string& error_out);
     [[nodiscard]] bool send_chat(const std::string& message);
     [[nodiscard]] bool send_position_look();
+    [[nodiscard]] bool send_digging(const protocol::pkt_player_digging& pkt);
+    [[nodiscard]] bool send_block_placement(const protocol::pkt_player_block_placement& pkt);
     void disconnect() noexcept { tcp_.close_socket(); }
 
     void set_callbacks(session_callbacks cb) { callbacks_ = std::move(cb); }

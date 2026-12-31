@@ -46,6 +46,17 @@ void apply_camera_input(const mc125::input::input_state& input, float dt,
     if (input.sneak) y -= static_cast<double>(speed);
 }
 
+
+std::int8_t face_from_normal(std::int32_t nx, std::int32_t ny, std::int32_t nz) noexcept {
+    if (ny < 0) return 0;  // -Y
+    if (ny > 0) return 1;  // +Y
+    if (nz < 0) return 2;  // -Z
+    if (nz > 0) return 3;  // +Z
+    if (nx < 0) return 4;  // -X
+    if (nx > 0) return 5;  // +X
+    return 1;
+}
+
 int run_ping(const std::string& host, std::uint16_t port) {
     const auto res = mc125::client::tcp_client::server_list_ping(host, port);
     if (!res) {
@@ -217,6 +228,26 @@ int run_play(const std::string& host, std::uint16_t port, const std::string& use
             (void)session.send_position_look();
         }
 
+        if ((input.primary_action || input.secondary_action) && session.is_connected()) {
+            const double yaw_r = static_cast<double>(cam_yaw) * (static_cast<double>(pi_f) / 180.0);
+            const double pitch_r = static_cast<double>(cam_pitch) * (static_cast<double>(pi_f) / 180.0);
+            const double cos_p = std::cos(pitch_r);
+            if (const auto hit = mc125::world::raycast_blocks(
+                    session.world(), cam_x, cam_y, cam_z,
+                    -std::sin(yaw_r) * cos_p, std::sin(pitch_r), std::cos(yaw_r) * cos_p, 5.0)) {
+                const auto face = face_from_normal(hit->nx, hit->ny, hit->nz);
+                if (input.primary_action) {
+                    (void)session.send_digging(mc125::protocol::pkt_player_digging{
+                        0, hit->x, static_cast<std::uint8_t>(hit->y), hit->z, face});
+                    (void)session.send_digging(mc125::protocol::pkt_player_digging{
+                        2, hit->x, static_cast<std::uint8_t>(hit->y), hit->z, face});
+                } else {
+                    (void)session.send_block_placement(mc125::protocol::pkt_player_block_placement{
+                        hit->x, static_cast<std::uint8_t>(hit->y), hit->z, face, 4, 1, 0});
+                }
+            }
+        }
+
         if (!dirty_chunks.empty()) {
             for (const auto& key : dirty_chunks) {
                 if (session.world().find_chunk(key.first, key.second) != nullptr) {
@@ -334,6 +365,30 @@ int run_singleplayer(const std::string& world_dir, const play_options& opts) {
         const double cam_x = player.x;
         const double cam_y = player.eye_y();
         const double cam_z = player.z;
+
+        // Stream chunks dynamically within render_dist around the player
+        constexpr std::int32_t render_dist = 2;
+        const std::int32_t pcx = floor_div_16(static_cast<std::int32_t>(std::floor(player.x)));
+        const std::int32_t pcz = floor_div_16(static_cast<std::int32_t>(std::floor(player.z)));
+        for (std::int32_t cz = pcz - render_dist; cz <= pcz + render_dist; ++cz) {
+            for (std::int32_t cx = pcx - render_dist; cx <= pcx + render_dist; ++cx) {
+                if (lw.world().find_chunk(cx, cz) == nullptr) {
+                    if (!lw.load_chunk_anvil(world_dir, cx, cz)) {
+                        if (opts.terrain == "flat") {
+                            lw.generate_flat_chunk(cx, cz);
+                        } else {
+                            lw.generate_terrain_chunk(cx, cz);
+                        }
+                        (void)lw.save_chunk_anvil(world_dir, cx, cz);
+                    }
+                    dirty_chunks.insert(chunk_key{cx, cz});
+                    dirty_chunks.insert(chunk_key{cx - 1, cz});
+                    dirty_chunks.insert(chunk_key{cx + 1, cz});
+                    dirty_chunks.insert(chunk_key{cx, cz - 1});
+                    dirty_chunks.insert(chunk_key{cx, cz + 1});
+                }
+            }
+        }
 
         const bool break_edge = input.primary_action && !prev_primary;
         const bool place_edge = input.secondary_action && !prev_secondary;

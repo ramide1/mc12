@@ -18,11 +18,15 @@ Clean-room C++17 implementation of **vanilla Minecraft 1.2.5** (MCP 6.2, network
 - **`mc125_assets`**: clean-room ZIP reader (Stored `0` / Deflate `8` + CRC32), clean-room PNG decoder (8-bit non-interlaced, color types `0/2/3/4/6`, `PLTE` + `tRNS`, scanline filters `0..4`, `zlib`), and `texture_loader` (`load_png_from_zip`, `load_terrain_atlas`).
 - **`mc125_nbt`**: NBT tags `0–11` (including `TAG_Int_Array`) with gzip/zlib compression.
 - **`mc125_storage_anvil`**: `.mca` 32×32 chunk region reader/writer (2×4 KiB header sectors, timestamps, zlib/gzip).
-- **`mc125_protocol_29`**: binary codecs for `0x00`, `0x01`, `0x02`, `0x03`, `0x04`, `0x05`, `0x06`, `0x09`, `0x0A`, `0x0B`, `0x0C`, `0x0D`, `0x0E`, `0x10`, `0x12`, `0x32`, `0x33`, `0x34`, `0x35`, `0x82`, `0xFA`, `0xFE`, `0xFF`.
-- **`mc125_world_state`**: `chunk_section`, `chunk_column`, `world_cache` (`block_light`/`sky_light` accessors + 2-phase BFS `relight_block`), and `local_world` (single-player superflat generation, gzipped NBT `level.dat`, Anvil `.mca` save/load).
+- **`mc125_protocol_29`**: binary codecs for `0x00`, `0x01`, `0x02`, `0x03`, `0x04`, `0x05`, `0x06`, `0x09`, `0x0A`, `0x0B`, `0x0C`, `0x0D`, `0x0E`, `0x0F`, `0x10`, `0x12`, `0x32`, `0x33`, `0x34`, `0x35`, `0x82`, `0xFA`, `0xFE`, `0xFF`.
+- **`mc125_world_state`**:
+  - `chunk_section`, `chunk_column`, `world_cache` (`block_light`/`sky_light` accessors + 2-phase BFS `relight_block`).
+  - `local_world`: single-player superflat and deterministic procedural terrain generation (`java_random`), gzipped NBT `level.dat` (`version = 19133`), and Anvil `.mca` save/load.
+  - `raycast`: 3D voxel DDA (`raycast_blocks`) for breaking/placing blocks with normal and adjacent coordinates.
+  - `physics`: `player_body` (`0.6 × 1.8`, eye `1.62`) with gravity, jump, and axis-separated AABB world collision.
 - **`mc125_render`**: `chunk_mesher` (opaque face culling, 16×16 `terrain.png` UV atlas, `block_light`/`sky_light` sampling, smooth shading + vertex AO + quad diagonal flip) and multi-backend `renderer` (`gl_1x_fixed`, `gl_2x_compat`, `gl_3x_4x_core`, `terrain.png` texture upload from `assets.zip`).
 - **`mc125_platform`**: `input_state` (deadzone + clamping), `glfw_window` (GL version fallback `4.6 → 1.0`), `sdl3_gamepad` (gamepad-only).
-- **`mc125_client_net` / `mc125_client`**: cross-platform Winsock2/POSIX `tcp_client` with non-blocking `select()` readiness check, persistent `client_session` (auto-reply `0x00`, auto-echo `0x0D`, callbacks), and CLI modes (`ping`, `connect`, `play`, `singleplayer`).
+- **`mc125_client_net` / `mc125_client`**: cross-platform Winsock2/POSIX `tcp_client` with non-blocking `select()` readiness check, persistent `client_session` (auto-reply `0x00`, auto-echo `0x0D`, `0x0E`/`0x0F` helpers, callbacks), and CLI modes (`ping`, `connect`, `play`, `singleplayer`).
 
 ## Build & Test
 
@@ -59,9 +63,9 @@ python3 scripts/extract_user_assets.py --jar /path/to/1.2.5.jar
 # Headless protocol 29 session
 ./build/mc125_client connect 127.0.0.1 25565 Steve --max-packets 20
 
-# Visual multiplayer client (non-blocking network + camera input + OpenGL 1.0-4.x)
+# Visual multiplayer client (non-blocking network + camera input + 0x0E/0x0F + OpenGL 1.0-4.x)
 ./build/mc125_client play 127.0.0.1 25565 Steve --assets ./assets/assets.zip --width 1280 --height 720
 
-# Functional single-player world (creates/loads level.dat and region/*.mca)
-./build/mc125_client singleplayer ./worlds/MyWorld --seed 12345 --assets ./assets/assets.zip --width 1280 --height 720
+# Functional single-player world (procedural or flat, dynamic chunk streaming, AABB physics, break/place, Anvil save)
+./build/mc125_client singleplayer ./worlds/MyWorld --seed 12345 --terrain procedural --assets ./assets/assets.zip --width 1280 --height 720
 ```

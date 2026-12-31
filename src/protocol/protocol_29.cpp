@@ -209,6 +209,23 @@ std::optional<std::vector<std::uint8_t>> encode_player_digging(const pkt_player_
     return w.take_data();
 }
 
+
+std::optional<std::vector<std::uint8_t>> encode_player_block_placement(
+    const pkt_player_block_placement& p) {
+    binary_writer w(16);
+    w.write_u8(static_cast<std::uint8_t>(packet_id::player_block_placement));
+    w.write_i32_be(p.x);
+    w.write_u8(p.y);
+    w.write_i32_be(p.z);
+    w.write_i8(p.direction);
+    w.write_i16_be(p.item_id);
+    if (p.item_id >= 0) {
+        w.write_i8(p.count);
+        w.write_i16_be(p.damage);
+    }
+    return w.take_data();
+}
+
 std::optional<std::vector<std::uint8_t>> encode_held_item_change(const pkt_held_item_change& p) {
     binary_writer w(3);
     w.write_u8(static_cast<std::uint8_t>(packet_id::held_item_change));

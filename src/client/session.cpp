@@ -327,4 +327,14 @@ bool client_session::send_position_look() {
     return pkt && tcp_.send_all(*pkt);
 }
 
+bool client_session::send_digging(const protocol::pkt_player_digging& pkt) {
+    const auto frame = protocol::encode_player_digging(pkt);
+    return frame.has_value() && tcp_.send_all(*frame);
+}
+
+bool client_session::send_block_placement(const protocol::pkt_player_block_placement& pkt) {
+    const auto frame = protocol::encode_player_block_placement(pkt);
+    return frame.has_value() && tcp_.send_all(*frame);
+}
+
 }  // namespace mc125::client
