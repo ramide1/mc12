@@ -22,6 +22,9 @@ constexpr std::uint16_t block_redstone_torch_off = 75;
 constexpr std::uint16_t block_redstone_torch_on = 76;
 constexpr std::uint16_t block_redstone_repeater_off = 93;
 constexpr std::uint16_t block_bed = 26;
+constexpr std::uint16_t block_sticky_piston = 29;
+constexpr std::uint16_t block_piston = 33;
+constexpr std::uint16_t block_piston_head = 34;
 constexpr std::uint16_t block_stone_pressure_plate = 70;
 constexpr std::uint16_t block_wood_pressure_plate = 72;
 constexpr std::uint16_t block_stone_button = 77;
@@ -98,5 +101,8 @@ bool step_pressure_plate_tick(world_cache& world, std::int32_t x, std::int32_t y
                               bool entity_on_plate, block_tick_scheduler* scheduler = nullptr);
 // Skips night (12541..23458) to morning (0) when no hostile mobs are nearby.
 bool try_sleep_in_bed(std::int64_t& world_time, bool hostile_nearby) noexcept;
+// Executes one piston update (29 sticky / 33 normal). Pushes up to 12 blocks
+// when powered and retracts (pulling 1 block for sticky) when unpowered.
+bool step_piston(world_cache& world, std::int32_t x, std::int32_t y, std::int32_t z);
 
 }  // namespace mc125::world

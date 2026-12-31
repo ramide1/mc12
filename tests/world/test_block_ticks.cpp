@@ -140,3 +140,24 @@ TEST(BlockTicks, BedSkipsNightWhenSafe) {
     EXPECT_FALSE(try_sleep_in_bed(noon, false));
     EXPECT_EQ(noon, 6000);
 }
+
+TEST(BlockTicks, PistonExtendsAndStickyRetracts) {
+    local_world lw;
+    lw.generate_flat_chunk(0, 0);
+    auto& w = lw.world();
+
+    // Sticky piston facing +X (5) at (4,4,4), lever powered at (3,4,4), stone at (5,4,4).
+    w.set_block(3, 4, 4, block_lever, 0x08U);
+    w.set_block(4, 4, 4, block_sticky_piston, 5U);
+    w.set_block(5, 4, 4, 1U, 0U);
+
+    EXPECT_TRUE(step_piston(w, 4, 4, 4));
+    EXPECT_EQ(w.get_block_id(5, 4, 4), block_piston_head);
+    EXPECT_EQ(w.get_block_id(6, 4, 4), 1U);
+
+    // Unpower lever -> sticky piston pulls stone back to (5,4,4).
+    w.set_block(3, 4, 4, block_lever, 0U);
+    EXPECT_TRUE(step_piston(w, 4, 4, 4));
+    EXPECT_EQ(w.get_block_id(5, 4, 4), 1U);
+    EXPECT_EQ(w.get_block_id(6, 4, 4), block_air);
+}

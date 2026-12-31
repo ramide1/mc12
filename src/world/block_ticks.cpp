@@ -482,4 +482,83 @@ bool try_sleep_in_bed(std::int64_t& world_time, bool hostile_nearby) noexcept {
     return true;
 }
 
+
+bool step_piston(world_cache& world, std::int32_t x, std::int32_t y, std::int32_t z) {
+    const std::uint16_t id = world.get_block_id(x, y, z);
+    if (id != block_piston && id != block_sticky_piston) {
+        return false;
+    }
+    const bool sticky = (id == block_sticky_piston);
+    const std::uint8_t meta = world.get_metadata(x, y, z);
+    const bool extended = (meta & 0x08U) != 0U;
+    const std::uint8_t facing = static_cast<std::uint8_t>(meta & 0x07U);
+
+    // MC 1.2.5 piston facing: 0=-Y, 1=+Y, 2=-Z, 3=+Z, 4=-X, 5=+X
+    std::int32_t dx = 0, dy = 0, dz = 0;
+    switch (facing) {
+        case 0U: dy = -1; break;
+        case 1U: dy = 1; break;
+        case 2U: dz = -1; break;
+        case 3U: dz = 1; break;
+        case 4U: dx = -1; break;
+        case 5U: dx = 1; break;
+        default: return false;
+    }
+
+    const bool powered = is_block_receiving_power(world, x, y, z);
+    if (powered && !extended) {
+        constexpr int k_max_push = 12;
+        int count = 0;
+        while (count < k_max_push) {
+            const std::int32_t cx = x + dx * (count + 1);
+            const std::int32_t cy = y + dy * (count + 1);
+            const std::int32_t cz = z + dz * (count + 1);
+            if (cy < 0 || cy >= 256) return false;
+            const std::uint16_t bid = world.get_block_id(cx, cy, cz);
+            if (bid == block_air) break;
+            if (bid == 7U || bid == block_obsidian || bid == block_piston_head) return false;
+            ++count;
+        }
+        // Check space after the push chain.
+        const std::int32_t end_x = x + dx * (count + 1);
+        const std::int32_t end_y = y + dy * (count + 1);
+        const std::int32_t end_z = z + dz * (count + 1);
+        if (end_y < 0 || end_y >= 256 || world.get_block_id(end_x, end_y, end_z) != block_air) {
+            return false;
+        }
+        for (int i = count; i >= 1; --i) {
+            const std::int32_t sx = x + dx * i;
+            const std::int32_t sy = y + dy * i;
+            const std::int32_t sz = z + dz * i;
+            world.set_block(sx + dx, sy + dy, sz + dz, world.get_block_id(sx, sy, sz), world.get_metadata(sx, sy, sz));
+        }
+        const std::uint8_t head_meta = static_cast<std::uint8_t>(facing | (sticky ? 0x08U : 0x00U));
+        world.set_block(x + dx, y + dy, z + dz, block_piston_head, head_meta);
+        world.set_block(x, y, z, id, static_cast<std::uint8_t>(facing | 0x08U));
+        return true;
+    }
+
+    if (!powered && extended) {
+        const std::int32_t hx = x + dx;
+        const std::int32_t hy = y + dy;
+        const std::int32_t hz = z + dz;
+        world.set_block(hx, hy, hz, block_air, 0);
+        if (sticky) {
+            const std::int32_t px = x + dx * 2;
+            const std::int32_t py = y + dy * 2;
+            const std::int32_t pz = z + dz * 2;
+            if (py >= 0 && py < 256) {
+                const std::uint16_t pid = world.get_block_id(px, py, pz);
+                if (pid != block_air && pid != 7U && pid != block_obsidian) {
+                    world.set_block(hx, hy, hz, pid, world.get_metadata(px, py, pz));
+                    world.set_block(px, py, pz, block_air, 0);
+                }
+            }
+        }
+        world.set_block(x, y, z, id, facing);
+        return true;
+    }
+    return false;
+}
+
 }  // namespace mc125::world

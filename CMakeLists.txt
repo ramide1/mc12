@@ -130,6 +130,8 @@ add_library(mc125_world_state STATIC
     src/world/projectiles.cpp
     src/world/particles.cpp
     src/world/tools.cpp
+    src/world/minecart.cpp
+    src/world/enchant_potion.cpp
     src/world/player_vitals.cpp
     src/ui/screens.cpp
     src/ui/chat.cpp
@@ -228,6 +230,8 @@ if(MC125_BUILD_TESTS)
         tests/world/test_projectiles.cpp
         tests/world/test_particles.cpp
         tests/world/test_tools.cpp
+        tests/world/test_minecart.cpp
+        tests/world/test_enchant_potion.cpp
         tests/world/test_player_vitals.cpp
         tests/audio/test_sound_engine.cpp
         tests/ui/test_screens.cpp
