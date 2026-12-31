@@ -67,8 +67,16 @@ std::uint8_t chunk_section::get_block_light(int x, int y, int z) const noexcept 
     return read_nibble(block_light, block_index(x, y, z));
 }
 
+void chunk_section::set_block_light(int x, int y, int z, std::uint8_t value) noexcept {
+    write_nibble(block_light, block_index(x, y, z), value);
+}
+
 std::uint8_t chunk_section::get_sky_light(int x, int y, int z) const noexcept {
     return read_nibble(sky_light, block_index(x, y, z));
+}
+
+void chunk_section::set_sky_light(int x, int y, int z, std::uint8_t value) noexcept {
+    write_nibble(sky_light, block_index(x, y, z), value);
 }
 
 bool chunk_column::apply_map_chunk(const protocol::pkt_map_chunk& pkt,
@@ -155,6 +163,47 @@ std::uint8_t chunk_column::get_metadata(int local_x, int y, int local_z) const n
     return sec->get_metadata(local_x, y & 0x0F, local_z);
 }
 
+std::uint8_t chunk_column::get_block_light(int local_x, int y, int local_z) const noexcept {
+    if (y < 0 || y >= 256 || local_x < 0 || local_x >= 16 || local_z < 0 || local_z >= 16) {
+        return 0U;
+    }
+    const auto& sec = sections[static_cast<std::size_t>(y >> 4)];
+    if (!sec.has_value()) return 0U;
+    return sec->get_block_light(local_x, y & 0x0F, local_z);
+}
+
+std::uint8_t chunk_column::get_sky_light(int local_x, int y, int local_z) const noexcept {
+    if (y >= 256) return 15U;
+    if (y < 0 || local_x < 0 || local_x >= 16 || local_z < 0 || local_z >= 16) {
+        return 0U;
+    }
+    const auto& sec = sections[static_cast<std::size_t>(y >> 4)];
+    if (!sec.has_value()) return 15U;
+    return sec->get_sky_light(local_x, y & 0x0F, local_z);
+}
+
+void chunk_column::set_block_light(int local_x, int y, int local_z, std::uint8_t value) {
+    if (y < 0 || y >= 256 || local_x < 0 || local_x >= 16 || local_z < 0 || local_z >= 16) {
+        return;
+    }
+    auto& sec = sections[static_cast<std::size_t>(y >> 4)];
+    if (!sec.has_value()) {
+        sec.emplace();
+    }
+    sec->set_block_light(local_x, y & 0x0F, local_z, value);
+}
+
+void chunk_column::set_sky_light(int local_x, int y, int local_z, std::uint8_t value) {
+    if (y < 0 || y >= 256 || local_x < 0 || local_x >= 16 || local_z < 0 || local_z >= 16) {
+        return;
+    }
+    auto& sec = sections[static_cast<std::size_t>(y >> 4)];
+    if (!sec.has_value()) {
+        sec.emplace();
+    }
+    sec->set_sky_light(local_x, y & 0x0F, local_z, value);
+}
+
 void chunk_column::set_block(int local_x, int y, int local_z, std::uint16_t block_id,
                              std::uint8_t meta) {
     if (y < 0 || y >= 256 || local_x < 0 || local_x >= 16 || local_z < 0 || local_z >= 16) {
@@ -227,6 +276,34 @@ std::uint8_t world_cache::get_metadata(std::int32_t wx, std::int32_t wy,
     const auto* col = find_chunk(floor_div_16(wx), floor_div_16(wz));
     if (!col) return 0U;
     return col->get_metadata(mod_16(wx), wy, mod_16(wz));
+}
+
+std::uint8_t world_cache::get_block_light(std::int32_t wx, std::int32_t wy,
+                                          std::int32_t wz) const noexcept {
+    const auto* col = find_chunk(floor_div_16(wx), floor_div_16(wz));
+    if (!col) return 0U;
+    return col->get_block_light(mod_16(wx), wy, mod_16(wz));
+}
+
+std::uint8_t world_cache::get_sky_light(std::int32_t wx, std::int32_t wy,
+                                        std::int32_t wz) const noexcept {
+    const auto* col = find_chunk(floor_div_16(wx), floor_div_16(wz));
+    if (!col) return 15U;
+    return col->get_sky_light(mod_16(wx), wy, mod_16(wz));
+}
+
+void world_cache::set_block_light(std::int32_t wx, std::int32_t wy,
+                                  std::int32_t wz, std::uint8_t value) {
+    const auto it = chunks_.find(std::make_pair(floor_div_16(wx), floor_div_16(wz)));
+    if (it == chunks_.end()) return;
+    it->second.set_block_light(mod_16(wx), wy, mod_16(wz), value);
+}
+
+void world_cache::set_sky_light(std::int32_t wx, std::int32_t wy,
+                                std::int32_t wz, std::uint8_t value) {
+    const auto it = chunks_.find(std::make_pair(floor_div_16(wx), floor_div_16(wz)));
+    if (it == chunks_.end()) return;
+    it->second.set_sky_light(mod_16(wx), wy, mod_16(wz), value);
 }
 
 }  // namespace mc125::world

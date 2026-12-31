@@ -29,7 +29,9 @@ struct chunk_section {
     [[nodiscard]] std::uint8_t get_metadata(int x, int y, int z) const noexcept;
     void set_metadata(int x, int y, int z, std::uint8_t meta) noexcept;
     [[nodiscard]] std::uint8_t get_block_light(int x, int y, int z) const noexcept;
+    void set_block_light(int x, int y, int z, std::uint8_t value) noexcept;
     [[nodiscard]] std::uint8_t get_sky_light(int x, int y, int z) const noexcept;
+    void set_sky_light(int x, int y, int z, std::uint8_t value) noexcept;
 
 private:
     static std::size_t block_index(int x, int y, int z) noexcept {
@@ -53,6 +55,10 @@ struct chunk_column {
                                        const std::vector<std::uint8_t>& inflated_bytes);
     [[nodiscard]] std::uint16_t get_block_id(int local_x, int y, int local_z) const noexcept;
     [[nodiscard]] std::uint8_t get_metadata(int local_x, int y, int local_z) const noexcept;
+    [[nodiscard]] std::uint8_t get_block_light(int local_x, int y, int local_z) const noexcept;
+    [[nodiscard]] std::uint8_t get_sky_light(int local_x, int y, int local_z) const noexcept;
+    void set_block_light(int local_x, int y, int local_z, std::uint8_t value);
+    void set_sky_light(int local_x, int y, int local_z, std::uint8_t value);
     void set_block(int local_x, int y, int local_z, std::uint16_t block_id, std::uint8_t meta);
     [[nodiscard]] std::uint8_t get_biome(int local_x, int local_z) const noexcept;
 };
@@ -68,6 +74,10 @@ public:
     [[nodiscard]] const chunk_column* find_chunk(std::int32_t chunk_x, std::int32_t chunk_z) const noexcept;
     [[nodiscard]] std::uint16_t get_block_id(std::int32_t wx, std::int32_t wy, std::int32_t wz) const noexcept;
     [[nodiscard]] std::uint8_t get_metadata(std::int32_t wx, std::int32_t wy, std::int32_t wz) const noexcept;
+    [[nodiscard]] std::uint8_t get_block_light(std::int32_t wx, std::int32_t wy, std::int32_t wz) const noexcept;
+    [[nodiscard]] std::uint8_t get_sky_light(std::int32_t wx, std::int32_t wy, std::int32_t wz) const noexcept;
+    void set_block_light(std::int32_t wx, std::int32_t wy, std::int32_t wz, std::uint8_t value);
+    void set_sky_light(std::int32_t wx, std::int32_t wy, std::int32_t wz, std::uint8_t value);
     [[nodiscard]] std::size_t loaded_chunk_count() const noexcept { return chunks_.size(); }
 
 private:

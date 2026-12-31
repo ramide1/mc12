@@ -2,7 +2,9 @@
 
 #include "mc125/registries/blocks.h"
 
+#include <algorithm>
 #include <array>
+#include <cmath>
 
 namespace mc125::render {
 
@@ -26,8 +28,99 @@ constexpr std::array<face_desc, 6> all_faces{{
     {block_face::pos_z,  0, 0,  1, 204, {{{0, 0, 1}, {1, 0, 1}, {1, 1, 1}, {0, 1, 1}}}},
 }};
 
-void append_quad(chunk_mesh& mesh, float bx, float by, float bz, const face_desc& f,
-                 std::uint8_t tile_idx) {
+struct corner_light {
+    std::uint8_t block_light{0};
+    std::uint8_t sky_light{15};
+    float ao{1.0F};
+    std::uint8_t shade{255};
+};
+
+bool is_opaque(const world::world_cache& world,
+               std::int32_t wx, std::int32_t wy, std::int32_t wz) noexcept {
+    return registries::get_block_info(world.get_block_id(wx, wy, wz)).opaque;
+}
+
+std::uint8_t compute_final_shade(std::uint8_t face_shade, float avg_block, float avg_sky,
+                                 float ao) noexcept {
+    const float effective = std::clamp(std::max(avg_block, avg_sky), 0.0F, 15.0F);
+    const float light_factor = 0.05F + 0.95F * (effective / 15.0F);
+    const float raw = static_cast<float>(face_shade) * light_factor * ao;
+    return static_cast<std::uint8_t>(std::clamp(std::lround(raw), 0L, 255L));
+}
+
+corner_light sample_corner_light(const world::world_cache& world,
+                                 std::int32_t wx, std::int32_t wy, std::int32_t wz,
+                                 const face_desc& f,
+                                 const std::array<float, 3>& corner,
+                                 bool smooth_lighting) noexcept {
+    const std::int32_t nx = wx + f.dx;
+    const std::int32_t ny = wy + f.dy;
+    const std::int32_t nz = wz + f.dz;
+
+    const std::uint8_t c_bl = world.get_block_light(nx, ny, nz);
+    const std::uint8_t c_sl = world.get_sky_light(nx, ny, nz);
+
+    if (!smooth_lighting) {
+        return corner_light{
+            c_bl,
+            c_sl,
+            1.0F,
+            compute_final_shade(f.shade, static_cast<float>(c_bl), static_cast<float>(c_sl), 1.0F)};
+    }
+
+    // Build two tangent offsets in the face plane from corner coordinates (0 -> -1, 1 -> +1).
+    int t1x = 0, t1y = 0, t1z = 0;
+    int t2x = 0, t2y = 0, t2z = 0;
+    if (f.dx != 0) {
+        t1y = (corner[1] > 0.5F) ? 1 : -1;
+        t2z = (corner[2] > 0.5F) ? 1 : -1;
+    } else if (f.dy != 0) {
+        t1x = (corner[0] > 0.5F) ? 1 : -1;
+        t2z = (corner[2] > 0.5F) ? 1 : -1;
+    } else {
+        t1x = (corner[0] > 0.5F) ? 1 : -1;
+        t2y = (corner[1] > 0.5F) ? 1 : -1;
+    }
+
+    const std::int32_t s1x = nx + t1x, s1y = ny + t1y, s1z = nz + t1z;
+    const std::int32_t s2x = nx + t2x, s2y = ny + t2y, s2z = nz + t2z;
+    const std::int32_t dx = nx + t1x + t2x, dy = ny + t1y + t2y, dz = nz + t1z + t2z;
+
+    const bool o1 = is_opaque(world, s1x, s1y, s1z);
+    const bool o2 = is_opaque(world, s2x, s2y, s2z);
+    const bool od = is_opaque(world, dx, dy, dz);
+
+    // Classic vertex AO curve: 0 (darkest) .. 3 (unoccluded)
+    constexpr std::array<float, 4> ao_curve{{0.50F, 0.67F, 0.83F, 1.00F}};
+    const int ao_level = (o1 && o2) ? 0 : (3 - (o1 ? 1 : 0) - (o2 ? 1 : 0) - (od ? 1 : 0));
+    const float ao_factor = ao_curve[static_cast<std::size_t>(ao_level)];
+
+    // Smooth light average across center + side1 + side2 + diagonal.
+    // Opaque neighbors fall back to center light so walls do not bleed false zero-light.
+    const float bl1 = static_cast<float>(o1 ? c_bl : world.get_block_light(s1x, s1y, s1z));
+    const float bl2 = static_cast<float>(o2 ? c_bl : world.get_block_light(s2x, s2y, s2z));
+    const float bld = static_cast<float>(od ? c_bl : world.get_block_light(dx, dy, dz));
+    const float avg_bl = (static_cast<float>(c_bl) + bl1 + bl2 + bld) * 0.25F;
+
+    const float sl1 = static_cast<float>(o1 ? c_sl : world.get_sky_light(s1x, s1y, s1z));
+    const float sl2 = static_cast<float>(o2 ? c_sl : world.get_sky_light(s2x, s2y, s2z));
+    const float sld = static_cast<float>(od ? c_sl : world.get_sky_light(dx, dy, dz));
+    const float avg_sl = (static_cast<float>(c_sl) + sl1 + sl2 + sld) * 0.25F;
+
+    return corner_light{
+        static_cast<std::uint8_t>(std::clamp(std::lround(avg_bl), 0L, 15L)),
+        static_cast<std::uint8_t>(std::clamp(std::lround(avg_sl), 0L, 15L)),
+        ao_factor,
+        compute_final_shade(f.shade, avg_bl, avg_sl, ao_factor)};
+}
+
+void append_quad(chunk_mesh& mesh,
+                 const world::world_cache& world,
+                 std::int32_t wx, std::int32_t wy, std::int32_t wz,
+                 float bx, float by, float bz,
+                 const face_desc& f,
+                 std::uint8_t tile_idx,
+                 bool smooth_lighting) {
     constexpr float tile_step = 1.0F / 16.0F;
     const auto col = static_cast<float>(tile_idx % 16U);
     const auto row = static_cast<float>(tile_idx / 16U);
@@ -43,22 +136,38 @@ void append_quad(chunk_mesh& mesh, float bx, float by, float bz, const face_desc
         {u0, v0},
     }};
 
+    std::array<corner_light, 4> lights{};
     const auto base = static_cast<std::uint32_t>(mesh.vertices.size());
     for (std::size_t i = 0; i < 4U; ++i) {
+        lights[i] = sample_corner_light(world, wx, wy, wz, f, f.corners[i], smooth_lighting);
         mesh.vertices.push_back(chunk_vertex{
             bx + f.corners[i][0],
             by + f.corners[i][1],
             bz + f.corners[i][2],
             uvs[i][0],
             uvs[i][1],
-            f.shade});
+            lights[i].block_light,
+            lights[i].sky_light,
+            lights[i].shade});
     }
-    mesh.indices.push_back(base + 0U);
-    mesh.indices.push_back(base + 1U);
-    mesh.indices.push_back(base + 2U);
-    mesh.indices.push_back(base + 0U);
-    mesh.indices.push_back(base + 2U);
-    mesh.indices.push_back(base + 3U);
+
+    // Flip quad diagonal when needed to avoid AO shading anisotropy artifacts.
+    const bool flip = smooth_lighting && ((lights[0].ao + lights[2].ao) < (lights[1].ao + lights[3].ao));
+    if (flip) {
+        mesh.indices.push_back(base + 1U);
+        mesh.indices.push_back(base + 2U);
+        mesh.indices.push_back(base + 3U);
+        mesh.indices.push_back(base + 1U);
+        mesh.indices.push_back(base + 3U);
+        mesh.indices.push_back(base + 0U);
+    } else {
+        mesh.indices.push_back(base + 0U);
+        mesh.indices.push_back(base + 1U);
+        mesh.indices.push_back(base + 2U);
+        mesh.indices.push_back(base + 0U);
+        mesh.indices.push_back(base + 2U);
+        mesh.indices.push_back(base + 3U);
+    }
 }
 
 }  // namespace
@@ -100,7 +209,8 @@ std::uint8_t terrain_tile_index(std::uint16_t block_id, block_face face) noexcep
 chunk_mesh build_chunk_mesh(
     const world::world_cache& world,
     std::int32_t chunk_x,
-    std::int32_t chunk_z) {
+    std::int32_t chunk_z,
+    const mesh_options& options) {
     chunk_mesh mesh;
     const auto* col = world.find_chunk(chunk_x, chunk_z);
     if (!col) {
@@ -137,11 +247,14 @@ chunk_mesh build_chunk_mesh(
                         }
                         append_quad(
                             mesh,
+                            world,
+                            wx, wy, wz,
                             static_cast<float>(lx),
                             static_cast<float>(wy),
                             static_cast<float>(lz),
                             f,
-                            terrain_tile_index(id, f.face));
+                            terrain_tile_index(id, f.face),
+                            options.smooth_lighting);
                     }
                 }
             }
@@ -149,6 +262,13 @@ chunk_mesh build_chunk_mesh(
     }
 
     return mesh;
+}
+
+chunk_mesh build_chunk_mesh(
+    const world::world_cache& world,
+    std::int32_t chunk_x,
+    std::int32_t chunk_z) {
+    return build_chunk_mesh(world, chunk_x, chunk_z, mesh_options{});
 }
 
 }  // namespace mc125::render

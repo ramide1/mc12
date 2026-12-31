@@ -22,7 +22,13 @@ struct chunk_vertex {
     float z{0.0F};
     float u{0.0F};
     float v{0.0F};
-    std::uint8_t shade{255};  // simple directional face shading (0..255)
+    std::uint8_t block_light{0};  // 0..15 (interpolated when smooth_lighting=true)
+    std::uint8_t sky_light{15};   // 0..15 (interpolated when smooth_lighting=true)
+    std::uint8_t shade{255};      // combined directional face shade * light * AO (0..255)
+};
+
+struct mesh_options {
+    bool smooth_lighting{true};
 };
 
 struct chunk_mesh {
@@ -37,8 +43,15 @@ struct chunk_mesh {
 // Maps vanilla MC 1.2.5 block IDs to 16x16 terrain.png tile index (0..255).
 [[nodiscard]] std::uint8_t terrain_tile_index(std::uint16_t block_id, block_face face) noexcept;
 
-// Generates an indexed triangle mesh with neighbor-aware opaque face culling.
-// Coordinates are in world space relative to chunk origin (chunk_x*16, 0, chunk_z*16).
+// Generates an indexed triangle mesh with neighbor-aware opaque face culling,
+// block_light/sky_light sampling, and optional smooth shading (vertex AO + light interpolation).
+// Coordinates are relative to chunk origin (chunk_x*16, 0, chunk_z*16).
+[[nodiscard]] chunk_mesh build_chunk_mesh(
+    const world::world_cache& world,
+    std::int32_t chunk_x,
+    std::int32_t chunk_z,
+    const mesh_options& options);
+
 [[nodiscard]] chunk_mesh build_chunk_mesh(
     const world::world_cache& world,
     std::int32_t chunk_x,
