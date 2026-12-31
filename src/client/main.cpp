@@ -6,6 +6,7 @@
 #include "mc125/render/chunk_mesher.h"
 #include "mc125/render/renderer.h"
 #include "mc125/world/local_world.h"
+#include "mc125/world/physics.h"
 #include "mc125/world/raycast.h"
 
 #include <algorithm>
@@ -299,9 +300,10 @@ int run_singleplayer(const std::string& world_dir, const play_options& opts) {
     };
 
     std::vector<mc125::render::chunk_mesh> frame_meshes;
-    double cam_x = static_cast<double>(lw.spawn_x());
-    double cam_y = static_cast<double>(lw.spawn_y());
-    double cam_z = static_cast<double>(lw.spawn_z());
+    mc125::world::player_body player{};
+    player.x = static_cast<double>(lw.spawn_x()) + 0.5;
+    player.y = static_cast<double>(lw.spawn_y());
+    player.z = static_cast<double>(lw.spawn_z()) + 0.5;
     float cam_yaw = 0.0F;
     float cam_pitch = -10.0F;
     bool prev_primary = false;
@@ -317,7 +319,21 @@ int run_singleplayer(const std::string& world_dir, const play_options& opts) {
 
         mc125::input::input_state input{};
         window.poll_events(input);
-        apply_camera_input(input, dt, cam_x, cam_y, cam_z, cam_yaw, cam_pitch);
+
+        cam_yaw += input.look_yaw_delta * 90.0F * dt;
+        cam_pitch = std::clamp(cam_pitch + input.look_pitch_delta * 90.0F * dt, -89.0F, 89.0F);
+        const float yaw_rad_f = cam_yaw * (pi_f / 180.0F);
+        const float move_speed = 4.3F * (input.sprint ? 1.3F : 1.0F) * dt;
+        const double wish_dx = static_cast<double>(
+            (-std::sin(yaw_rad_f) * input.move_forward + std::cos(yaw_rad_f) * input.move_strafe) * move_speed);
+        const double wish_dz = static_cast<double>(
+            (std::cos(yaw_rad_f) * input.move_forward + std::sin(yaw_rad_f) * input.move_strafe) * move_speed);
+        mc125::world::step_player_physics(player, lw.world(), wish_dx, wish_dz, input.jump,
+                                          static_cast<double>(dt));
+
+        const double cam_x = player.x;
+        const double cam_y = player.eye_y();
+        const double cam_z = player.z;
 
         const bool break_edge = input.primary_action && !prev_primary;
         const bool place_edge = input.secondary_action && !prev_secondary;
