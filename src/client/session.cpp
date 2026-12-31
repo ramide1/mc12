@@ -488,6 +488,8 @@ poll_status client_session::poll_next_packet(std::string& error_out) {
             if (!pkt) return poll_status::error;
             if (pkt->reason == 3) {
                 player_.game_mode = pkt->game_mode;
+            } else {
+                weather_.apply_state_packet(pkt->reason);
             }
             return poll_status::ok;
         }

@@ -31,7 +31,7 @@ Clean-room C++17 implementation of **vanilla Minecraft 1.2.5** (MCP 6.2, network
   - `mobs`: passive (`pig`, `sheep`, `cow`, `chicken`) and hostile (`zombie`, `skeleton`, `creeper`, `spider`) mob manager with deterministic wander/chase AI, melee cooldowns, gravity, health/damage, and 3D rendering.
   - `projectiles`: arrow physics (gravity, drag, block stick, mob hit/damage).
   - `player_vitals`: health/food/air survival state, vanilla fall damage, drowning, exhaustion/eating/regen, hurt cooldown, and respawn wired into singleplayer.
-  - `local_world`: single-player superflat and deterministic procedural terrain generation (`java_random`), gzipped NBT `level.dat` (`version = 19133`, with `Player.Pos` and `Player.Inventory` persistence), and Anvil `.mca` save/load (including `Furnace` and `Chest` `TileEntities` persistence).
+  - `local_world`: single-player superflat, procedural overworld, Nether (`dim -1`), and End (`dim 1`) terrain generation (`java_random`), gzipped NBT `level.dat` (`version = 19133`, with `Player.Pos` and `Player.Inventory` persistence), and Anvil `.mca` save/load (including `Furnace` and `Chest` `TileEntities` persistence).
   - `raycast`: 3D voxel DDA (`raycast_blocks`) for breaking/placing blocks with normal and adjacent coordinates.
   - `physics`: `player_body` (`0.6 × 1.8`, eye `1.62`) with gravity, jump, and axis-separated AABB world collision.
 - **`mc125_ui`** (inside `mc125_world_state`): `screen_manager` state machine (`title`, `world_select`, `server_list`, `playing`, `paused`, `options`, `dead`).

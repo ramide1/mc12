@@ -35,6 +35,10 @@ public:
 
     // Generates a deterministic procedural terrain chunk using java_random seeded from world seed.
     void generate_terrain_chunk(std::int32_t chunk_x, std::int32_t chunk_z);
+    // Generates a clean-room Nether (dim -1) chunk with bedrock floor/ceiling, netherrack, lava, and glowstone.
+    void generate_nether_chunk(std::int32_t chunk_x, std::int32_t chunk_z);
+    // Generates a clean-room End (dim 1) island chunk using end stone (121).
+    void generate_end_chunk(std::int32_t chunk_x, std::int32_t chunk_z);
 
     // Loads or saves vanilla MC 1.2.5 level.dat (gzipped NBT with version=19133).
     [[nodiscard]] bool save_level_dat(const std::string& world_dir) const;

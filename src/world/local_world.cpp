@@ -381,6 +381,64 @@ bool local_world::load_level_dat(const std::string& world_dir) {
     return true;
 }
 
+
+void local_world::generate_nether_chunk(std::int32_t chunk_x, std::int32_t chunk_z) {
+    world_.apply_pre_chunk(protocol::pkt_pre_chunk{chunk_x, chunk_z, true});
+    const auto* col_const = world_.find_chunk(chunk_x, chunk_z);
+    if (!col_const) return;
+    auto* col = const_cast<chunk_column*>(col_const);
+
+    const std::int64_t cseed =
+        seed_ ^ (static_cast<std::int64_t>(chunk_x) * 341873128712LL) ^
+        (static_cast<std::int64_t>(chunk_z) * 132897987541LL) ^ 0x4E455448LL;
+    rng::java_random rng(cseed);
+
+    for (int lx = 0; lx < 16; ++lx) {
+        for (int lz = 0; lz < 16; ++lz) {
+            col->set_block(lx, 0, lz, 7, 0);    // floor bedrock
+            col->set_block(lx, 127, lz, 7, 0);  // ceiling bedrock
+            const int floor_h = 28 + rng.next_int(8);
+            const int ceil_h = 96 + rng.next_int(12);
+            for (int y = 1; y <= floor_h; ++y) {
+                col->set_block(lx, y, lz, 87, 0);  // netherrack
+            }
+            for (int y = floor_h + 1; y <= 31; ++y) {
+                col->set_block(lx, y, lz, 11, 0);  // lava sea
+            }
+            for (int y = ceil_h; y < 127; ++y) {
+                col->set_block(lx, y, lz, 87, 0);
+            }
+            if (rng.next_int(64) == 0) {
+                col->set_block(lx, ceil_h - 1, lz, 89, 0);  // glowstone
+                col->set_block_light(lx, ceil_h - 1, lz, 15);
+            }
+        }
+    }
+}
+
+void local_world::generate_end_chunk(std::int32_t chunk_x, std::int32_t chunk_z) {
+    world_.apply_pre_chunk(protocol::pkt_pre_chunk{chunk_x, chunk_z, true});
+    const auto* col_const = world_.find_chunk(chunk_x, chunk_z);
+    if (!col_const) return;
+    auto* col = const_cast<chunk_column*>(col_const);
+
+    const std::int32_t ox = chunk_x * 16;
+    const std::int32_t oz = chunk_z * 16;
+    for (int lx = 0; lx < 16; ++lx) {
+        for (int lz = 0; lz < 16; ++lz) {
+            const double wx = static_cast<double>(ox + lx);
+            const double wz = static_cast<double>(oz + lz);
+            const double dist = std::sqrt(wx * wx + wz * wz);
+            if (dist < 48.0) {
+                const int thickness = static_cast<int>(16.0 * (1.0 - dist / 48.0)) + 2;
+                for (int y = 60 - thickness; y <= 60; ++y) {
+                    col->set_block(lx, y, lz, 121, 0);  // end stone
+                }
+            }
+        }
+    }
+}
+
 bool local_world::save_chunk_anvil(const std::string& world_dir,
                                    std::int32_t chunk_x,
                                    std::int32_t chunk_z) const {

@@ -146,4 +146,18 @@ TEST(LocalWorldTest, PersistsChestTileEntityInAnvil) {
     std::filesystem::remove_all(tmp_dir, ec);
 }
 
+
+TEST(LocalWorldTest, GeneratesNetherAndEndChunks) {
+    mc125::world::local_world nether;
+    nether.set_seed(777LL);
+    nether.generate_nether_chunk(0, 0);
+    EXPECT_EQ(nether.world().get_block_id(4, 0, 4), 7U);    // floor bedrock
+    EXPECT_EQ(nether.world().get_block_id(4, 127, 4), 7U);  // ceiling bedrock
+    EXPECT_EQ(nether.world().get_block_id(4, 10, 4), 87U);  // netherrack
+
+    mc125::world::local_world end_w;
+    end_w.generate_end_chunk(0, 0);
+    EXPECT_EQ(end_w.world().get_block_id(0, 60, 0), 121U);  // end stone
+}
+
 }  // namespace

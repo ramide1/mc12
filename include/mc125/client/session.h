@@ -4,6 +4,7 @@
 #include "mc125/world/chunk.h"
 #include "mc125/world/entity_tracker.h"
 #include "mc125/world/inventory.h"
+#include "mc125/world/weather.h"
 
 #include <cstdint>
 #include <functional>
@@ -82,6 +83,7 @@ public:
     [[nodiscard]] const world::hotbar& hotbar() const noexcept { return hotbar_; }
     [[nodiscard]] world::hotbar& hotbar_mut() noexcept { return hotbar_; }
     [[nodiscard]] const world::entity_tracker& entities() const noexcept { return entities_; }
+    [[nodiscard]] const world::weather_state& weather() const noexcept { return weather_; }
     [[nodiscard]] bool is_connected() const noexcept { return tcp_.is_connected(); }
 
 private:
@@ -90,6 +92,7 @@ private:
     player_state player_;
     world::hotbar hotbar_;
     world::entity_tracker entities_;
+    world::weather_state weather_;
     session_callbacks callbacks_;
 };
 
