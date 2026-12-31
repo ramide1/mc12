@@ -18,16 +18,16 @@ Clean-room C++17 implementation of **vanilla Minecraft 1.2.5** (MCP 6.2, network
 - **`mc125_assets`**: clean-room ZIP reader (Stored `0` / Deflate `8` + CRC32), clean-room PNG decoder (8-bit non-interlaced, color types `0/2/3/4/6`, `PLTE` + `tRNS`, scanline filters `0..4`, `zlib`), and `texture_loader` (`load_png_from_zip`, `load_terrain_atlas`).
 - **`mc125_nbt`**: NBT tags `0–11` (including `TAG_Int_Array`) with gzip/zlib compression.
 - **`mc125_storage_anvil`**: `.mca` 32×32 chunk region reader/writer (2×4 KiB header sectors, timestamps, zlib/gzip).
-- **`mc125_protocol_29`**: binary codecs for `0x00`, `0x01`, `0x02`, `0x03`, `0x04`, `0x05`, `0x06`, `0x08`, `0x09`, `0x0A`, `0x0B`, `0x0C`, `0x0D`, `0x0E`, `0x0F`, `0x10`, `0x12`, `0x14`, `0x15`, `0x18`, `0x1C`, `0x1D`, `0x1F`, `0x20`, `0x21`, `0x22`, `0x28`, `0x32`, `0x33`, `0x34`, `0x35`, `0x46`, `0x64`, `0x65`, `0x67`, `0x68`, `0x69`, `0x82`, `0xCA`, `0xFA`, `0xFE`, `0xFF`.
+- **`mc125_protocol_29`**: binary codecs for `0x00`, `0x01`, `0x02`, `0x03`, `0x04`, `0x05`, `0x06`, `0x08`, `0x09`, `0x0A`, `0x0B`, `0x0C`, `0x0D`, `0x0E`, `0x0F`, `0x10`, `0x12`, `0x14`, `0x15`, `0x18`, `0x1C`, `0x1D`, `0x1F`, `0x20`, `0x21`, `0x22`, `0x28`, `0x32`, `0x33`, `0x34`, `0x35`, `0x46`, `0x64`, `0x65`, `0x66`, `0x67`, `0x68`, `0x69`, `0x82`, `0xCA`, `0xFA`, `0xFE`, `0xFF`.
 - **`mc125_world_state`**:
   - `chunk_section`, `chunk_column`, `world_cache` (`block_light`/`sky_light` accessors + 2-phase BFS `relight_block`).
-  - `inventory`: 9-slot `hotbar` and `item_stack` (max 64 per stack) used by both singleplayer and multiplayer.
+  - `inventory`: 9-slot `hotbar`, 36-slot `player_inventory` (+ 4 armor & cursor click/split/merge), and `item_stack` (max 64).
   - `crafting` & `furnace`: 36 vanilla MC 1.2.5 shaped recipes (basics, wood/stone/iron/diamond tools, iron armor, bow/arrows/rails) plus smelting recipes, 200-tick furnace simulation, and interactive singleplayer overlays (`E`/`F`, crafting table `58`, furnace `61`/`62`).
   - `entity_tracker`: multiplayer entity state (`player`, `mob`, `pickup`) with fixed-point positions, velocity, and 3D box rendering.
   - `tick_clock`: fixed-timestep 20 TPS (50 ms/tick) accumulator for singleplayer simulation.
   - `block_ticks`: FIFO `block_tick_scheduler` for water/lava flow, decay, obsidian/cobblestone reactions, and basic redstone wire/torch propagation wired into the singleplayer loop.
   - `item_drops`: singleplayer dropped item physics (gravity, floor collision, pickup delay, 6000-tick despawn), hotbar pickup, and 3D entity box rendering.
-  - `mobs`: passive mob manager (`pig`, `sheep`, `cow`, `chicken`) with deterministic Java-RNG wander AI, gravity, health/damage, and 3D rendering in singleplayer.
+  - `mobs`: passive (`pig`, `sheep`, `cow`, `chicken`) and hostile (`zombie`, `skeleton`, `creeper`, `spider`) mob manager with deterministic wander/chase AI, melee cooldowns, gravity, health/damage, and 3D rendering.
   - `local_world`: single-player superflat and deterministic procedural terrain generation (`java_random`), gzipped NBT `level.dat` (`version = 19133`, with `Player.Pos` and `Player.Inventory` persistence), and Anvil `.mca` save/load (including `Furnace` and `Chest` `TileEntities` persistence).
   - `raycast`: 3D voxel DDA (`raycast_blocks`) for breaking/placing blocks with normal and adjacent coordinates.
   - `physics`: `player_body` (`0.6 × 1.8`, eye `1.62`) with gravity, jump, and axis-separated AABB world collision.

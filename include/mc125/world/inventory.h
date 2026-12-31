@@ -58,4 +58,36 @@ private:
     std::size_t selected_{0};
 };
 
+
+// Full vanilla MC 1.2.5 player inventory: 27 main + 9 hotbar + 4 armor + cursor stack.
+class player_inventory {
+public:
+    static constexpr std::size_t main_slot_count = 27U;
+    static constexpr std::size_t hotbar_slot_count = 9U;
+    static constexpr std::size_t total_slot_count = 36U;
+    static constexpr std::size_t armor_slot_count = 4U;
+
+    [[nodiscard]] const item_stack& at(std::size_t slot) const noexcept {
+        return slots_[slot % total_slot_count];
+    }
+    void set_slot(std::size_t slot, item_stack stack) noexcept {
+        if (slot < total_slot_count) slots_[slot] = stack;
+    }
+    [[nodiscard]] const item_stack& armor_at(std::size_t slot) const noexcept {
+        return armor_[slot % armor_slot_count];
+    }
+    void set_armor(std::size_t slot, item_stack stack) noexcept {
+        if (slot < armor_slot_count) armor_[slot] = stack;
+    }
+    [[nodiscard]] const item_stack& cursor() const noexcept { return cursor_; }
+
+    // Left-click (right_click=false) or right-click (right_click=true) slot interaction.
+    void click_slot(std::size_t slot, bool right_click = false) noexcept;
+
+private:
+    std::array<item_stack, total_slot_count> slots_{};
+    std::array<item_stack, armor_slot_count> armor_{};
+    item_stack cursor_{};
+};
+
 }  // namespace mc125::world

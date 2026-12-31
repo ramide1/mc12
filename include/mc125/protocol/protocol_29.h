@@ -44,6 +44,7 @@ enum class packet_id : std::uint8_t {
     new_invalid_state = 0x46,
     open_window = 0x64,
     close_window = 0x65,
+    window_click = 0x66,
     set_slot = 0x67,
     set_window_items = 0x68,
     update_progress_bar = 0x69,
@@ -299,6 +300,17 @@ struct pkt_block_change {
     std::int8_t metadata{0};
 };
 
+struct pkt_window_click {
+    std::int8_t window_id{0};
+    std::int16_t slot{0};
+    std::int8_t right_click{0};
+    std::int16_t action_number{0};
+    bool shift{false};
+    std::int16_t item_id{-1};
+    std::int8_t item_count{0};
+    std::int16_t item_damage{0};
+};
+
 struct pkt_set_slot {
     std::int8_t window_id{0};
     std::int16_t slot{0};
@@ -394,6 +406,7 @@ struct pkt_disconnect {
 [[nodiscard]] std::optional<pkt_multi_block_change> decode_multi_block_change(
     const std::vector<std::uint8_t>& body);
 [[nodiscard]] std::optional<pkt_block_change> decode_block_change(const std::vector<std::uint8_t>& body);
+[[nodiscard]] std::optional<std::vector<std::uint8_t>> encode_window_click(const pkt_window_click& p);
 [[nodiscard]] std::optional<pkt_set_slot> decode_set_slot(const std::vector<std::uint8_t>& body);
 [[nodiscard]] std::optional<pkt_set_window_items> decode_set_window_items(
     const std::vector<std::uint8_t>& body);

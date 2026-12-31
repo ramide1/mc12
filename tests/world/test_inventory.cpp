@@ -23,4 +23,23 @@ TEST(InventoryTest, AddsStacksSelectsAndConsumes) {
     EXPECT_TRUE(hb.selected().empty());
 }
 
+
+TEST(InventoryTest, PlayerInventoryClickSplitAndMerge) {
+    mc125::world::player_inventory inv;
+    inv.set_slot(0, {4, 10, 0});
+    inv.click_slot(0, true);  // right-click takes half (5)
+    EXPECT_EQ(inv.cursor().item_id, 4);
+    EXPECT_EQ(inv.cursor().count, 5U);
+    EXPECT_EQ(inv.at(0).count, 5U);
+
+    inv.click_slot(1, true);  // place 1 into empty slot 1
+    EXPECT_EQ(inv.at(1).item_id, 4);
+    EXPECT_EQ(inv.at(1).count, 1U);
+    EXPECT_EQ(inv.cursor().count, 4U);
+
+    inv.click_slot(0, false);  // left-click merges remaining 4 into slot 0
+    EXPECT_TRUE(inv.cursor().empty());
+    EXPECT_EQ(inv.at(0).count, 9U);
+}
+
 }  // namespace

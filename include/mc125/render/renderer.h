@@ -46,6 +46,7 @@ struct sky_color {
 
 // Computes MC 1.2.5 day/night sky RGB from world time ticks (24000 ticks = 1 day).
 [[nodiscard]] sky_color compute_sky_color(std::int64_t world_time) noexcept;
+[[nodiscard]] float compute_celestial_angle(std::int64_t world_time) noexcept;
 
 struct hud_state {
     std::size_t selected_slot{0};
@@ -55,7 +56,7 @@ struct hud_state {
     std::int16_t health{20};
     std::int16_t food{20};
     bool station_open{false};
-    std::uint8_t station_grid_size{0};  // 2=2x2 crafting, 3=3x3 table, 4=furnace
+    std::uint8_t station_grid_size{0};  // 2=2x2, 3=3x3, 4=furnace, 5=chest(27)
     bool furnace_burning{false};
     float furnace_progress{0.0F};       // [0, 1]
 };

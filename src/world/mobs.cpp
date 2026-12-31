@@ -31,7 +31,9 @@ std::int32_t mob_manager::spawn(mob_type type, double x, double y, double z) {
     m.z = z;
     m.health = (type == mob_type::chicken) ? std::int16_t{4}
                : (type == mob_type::sheep) ? std::int16_t{8}
-                                           : std::int16_t{10};
+               : (type == mob_type::spider) ? std::int16_t{16}
+               : is_hostile_mob(type) ? std::int16_t{20}
+                                      : std::int16_t{10};
     m.wander_ticks_left = 20;
     mobs_.push_back(m);
     return m.entity_id;
@@ -104,6 +106,41 @@ void mob_manager::sync_to_tracker(entity_tracker& tracker) const {
         te.raw_z = static_cast<std::int32_t>(std::llround(m.z * 32.0));
         tracker.upsert(te);
     }
+}
+
+
+std::int16_t mob_manager::tick_with_target(const world_cache& world,
+                                           double tx, double ty, double tz) {
+    constexpr double k_aggro_radius = 16.0;
+    constexpr double k_attack_radius = 1.8;
+    constexpr double k_chase_speed = 0.09;
+    std::int16_t dealt_damage = 0;
+
+    for (auto& m : mobs_) {
+        if (m.attack_cooldown_ticks > 0) {
+            --m.attack_cooldown_ticks;
+        }
+        if (is_hostile_mob(m.type)) {
+            const double dx = tx - m.x;
+            const double dy = ty - m.y;
+            const double dz = tz - m.z;
+            const double dist = std::sqrt(dx * dx + dy * dy + dz * dz);
+            if (dist <= k_aggro_radius && dist > 1e-4) {
+                m.vx = (dx / dist) * k_chase_speed;
+                m.vz = (dz / dist) * k_chase_speed;
+                m.wander_ticks_left = 20;
+                if (dist <= k_attack_radius && m.attack_cooldown_ticks == 0) {
+                    const std::int16_t dmg = (m.type == mob_type::creeper) ? std::int16_t{6}
+                                             : (m.type == mob_type::zombie) ? std::int16_t{3}
+                                                                            : std::int16_t{2};
+                    dealt_damage = static_cast<std::int16_t>(dealt_damage + dmg);
+                    m.attack_cooldown_ticks = 20;
+                }
+            }
+        }
+    }
+    tick(world);
+    return dealt_damage;
 }
 
 }  // namespace mc125::world

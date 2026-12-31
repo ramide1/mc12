@@ -603,4 +603,24 @@ std::optional<pkt_disconnect> decode_disconnect(const std::vector<std::uint8_t>&
     return pkt_disconnect{*reason};
 }
 
+
+std::optional<std::vector<std::uint8_t>> encode_window_click(const pkt_window_click& p) {
+    binary_writer w;
+    w.write_u8(static_cast<std::uint8_t>(packet_id::window_click));
+    w.write_i8(p.window_id);
+    w.write_i16_be(p.slot);
+    w.write_i8(p.right_click);
+    w.write_i16_be(p.action_number);
+    w.write_bool(p.shift);
+    w.write_i16_be(p.item_id);
+    if (p.item_id >= 0) {
+        w.write_i8(p.item_count);
+        w.write_i16_be(p.item_damage);
+        if (is_nbt_slot_item_125(p.item_id)) {
+            w.write_i16_be(-1);
+        }
+    }
+    return w.take_data();
+}
+
 }  // namespace mc125::protocol

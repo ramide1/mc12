@@ -52,4 +52,42 @@ bool hotbar::consume_selected() noexcept {
     return true;
 }
 
+
+void player_inventory::click_slot(std::size_t slot, bool right_click) noexcept {
+    if (slot >= total_slot_count) return;
+    auto& target = slots_[slot];
+
+    if (!right_click) {
+        if (!cursor_.empty() && !target.empty() &&
+            cursor_.item_id == target.item_id && cursor_.damage == target.damage) {
+            const std::uint8_t space = static_cast<std::uint8_t>(target.count >= 64U ? 0U : 64U - target.count);
+            const std::uint8_t move = std::min(space, cursor_.count);
+            target.count = static_cast<std::uint8_t>(target.count + move);
+            cursor_.count = static_cast<std::uint8_t>(cursor_.count - move);
+            if (cursor_.count == 0U) cursor_.clear();
+        } else {
+            std::swap(target, cursor_);
+        }
+        return;
+    }
+
+    // Right-click: pick up half if cursor empty, or place 1 item into empty/matching slot.
+    if (cursor_.empty()) {
+        if (!target.empty()) {
+            const std::uint8_t take = static_cast<std::uint8_t>((target.count + 1U) / 2U);
+            cursor_ = item_stack{target.item_id, take, target.damage};
+            target.count = static_cast<std::uint8_t>(target.count - take);
+            if (target.count == 0U) target.clear();
+        }
+    } else if (target.empty()) {
+        target = item_stack{cursor_.item_id, 1U, cursor_.damage};
+        cursor_.count = static_cast<std::uint8_t>(cursor_.count - 1U);
+        if (cursor_.count == 0U) cursor_.clear();
+    } else if (target.item_id == cursor_.item_id && target.damage == cursor_.damage && target.count < 64U) {
+        target.count = static_cast<std::uint8_t>(target.count + 1U);
+        cursor_.count = static_cast<std::uint8_t>(cursor_.count - 1U);
+        if (cursor_.count == 0U) cursor_.clear();
+    }
+}
+
 }  // namespace mc125::world

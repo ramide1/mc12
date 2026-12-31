@@ -155,4 +155,19 @@ TEST(RendererTest, BuildsCraftingAndFurnaceStationOverlays) {
     EXPECT_EQ(m_furn.indices.size(), m_base.indices.size() + 6U * 6U);
 }
 
+
+TEST(RendererTest, CelestialAngleAndChestOverlay) {
+    EXPECT_NEAR(compute_celestial_angle(6000), 0.0F, 0.01F);
+    EXPECT_NEAR(compute_celestial_angle(18000), 0.5F, 0.01F);
+
+    hud_state base;
+    const chunk_mesh m_base = build_hud_mesh(1280, 720, base);
+    hud_state chest = base;
+    chest.station_open = true;
+    chest.station_grid_size = 5;
+    const chunk_mesh m_chest = build_hud_mesh(1280, 720, chest);
+    // panel + 27 slots = 28 extra quads
+    EXPECT_EQ(m_chest.indices.size(), m_base.indices.size() + 28U * 6U);
+}
+
 }  // namespace

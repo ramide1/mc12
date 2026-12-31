@@ -253,4 +253,23 @@ TEST(Protocol29Test, DecodesEntitySpawnsAndSkipsMetadata) {
     EXPECT_FALSE(mc125::protocol::skip_entity_metadata_bytes({0x00, 0x00}, 0U));
 }
 
+
+TEST(Protocol29Test, EncodesWindowClick0x66) {
+    pkt_window_click p;
+    p.window_id = 1;
+    p.slot = 36;
+    p.right_click = 0;
+    p.action_number = 7;
+    p.shift = true;
+    p.item_id = 1;
+    p.item_count = 16;
+    p.item_damage = 0;
+    const auto bytes = encode_window_click(p);
+    ASSERT_TRUE(bytes.has_value());
+    EXPECT_EQ((*bytes)[0], 0x66U);
+    EXPECT_EQ((*bytes)[1], 0x01U);  // window_id
+    EXPECT_EQ((*bytes)[3], 36U);    // slot lo
+    EXPECT_EQ((*bytes)[7], 1U);     // shift=true
+}
+
 }  // namespace

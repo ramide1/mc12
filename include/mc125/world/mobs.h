@@ -11,11 +11,20 @@
 namespace mc125::world {
 
 enum class mob_type : std::uint8_t {
+    creeper = 50,
+    skeleton = 51,
+    spider = 52,
+    zombie = 54,
     pig = 90,
     sheep = 91,
     cow = 92,
     chicken = 93,
 };
+
+[[nodiscard]] constexpr bool is_hostile_mob(mob_type type) noexcept {
+    return type == mob_type::creeper || type == mob_type::skeleton ||
+           type == mob_type::spider || type == mob_type::zombie;
+}
 
 struct passive_mob {
     std::int32_t entity_id{0};
@@ -29,6 +38,7 @@ struct passive_mob {
     float yaw_deg{0.0F};
     std::int16_t health{10};
     int wander_ticks_left{0};
+    int attack_cooldown_ticks{0};
 };
 
 // Lightweight clean-room passive mob manager with deterministic Java-RNG wander AI.
@@ -38,6 +48,9 @@ public:
 
     std::int32_t spawn(mob_type type, double x, double y, double z);
     void tick(const world_cache& world);
+    // Advances mobs with optional player target for hostile chase & melee attacks.
+    // Returns total damage dealt to the target during this tick.
+    std::int16_t tick_with_target(const world_cache& world, double tx, double ty, double tz);
     [[nodiscard]] bool damage(std::int32_t entity_id, std::int16_t amount);
     void sync_to_tracker(entity_tracker& tracker) const;
 

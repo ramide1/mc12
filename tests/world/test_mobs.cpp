@@ -37,3 +37,20 @@ TEST(MobsTest, DamageRemovesMobWhenHealthDepleted) {
     EXPECT_TRUE(mobs.damage(id, 2));
     EXPECT_TRUE(mobs.empty());
 }
+
+TEST(MobsTest, HostileMobChasesAndDamagesTarget) {
+    local_world lw;
+    lw.generate_flat_chunk(0, 0);
+
+    mob_manager mobs(99LL);
+    const auto id = mobs.spawn(mob_type::zombie, 5.0, 4.0, 5.0);
+    EXPECT_GT(id, 0);
+    EXPECT_TRUE(is_hostile_mob(mob_type::zombie));
+    EXPECT_FALSE(is_hostile_mob(mob_type::pig));
+
+    std::int16_t total_dmg = 0;
+    for (int i = 0; i < 60; ++i) {
+        total_dmg = static_cast<std::int16_t>(total_dmg + mobs.tick_with_target(lw.world(), 6.0, 4.0, 5.0));
+    }
+    EXPECT_GT(total_dmg, 0);
+}

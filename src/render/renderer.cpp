@@ -640,6 +640,13 @@ void renderer::render_frame(int width, int height, const camera& cam,
 #endif
 }
 
+float compute_celestial_angle(std::int64_t world_time) noexcept {
+    std::int64_t day_time = world_time % 24000LL;
+    if (day_time < 0) day_time += 24000LL;
+    const float f = (static_cast<float>(day_time) + 0.5F) / 24000.0F - 0.25F;
+    return f < 0.0F ? f + 1.0F : (f > 1.0F ? f - 1.0F : f);
+}
+
 sky_color compute_sky_color(std::int64_t world_time) noexcept {
     const std::int64_t mod = ((world_time % 24000) + 24000) % 24000;
     const float angle = (static_cast<float>(mod) / 24000.0F) * 2.0F * pi_f;
@@ -795,6 +802,19 @@ chunk_mesh build_hud_mesh(int width, int height, const hud_state& hud) {
             const float fill = std::clamp(hud.furnace_progress, 0.0F, 1.0F);
             if (fill > 0.0F) {
                 push_quad(bx0, by0, bx0 + bar_w * fill, by0 + 10.0F, 245);
+            }
+        } else if (hud.station_grid_size == 5U) {
+            constexpr float panel_w = 9.0F * cell + spad * 2.0F;
+            constexpr float panel_h = 3.0F * cell + spad * 2.0F;
+            const float px0 = scx - panel_w * 0.5F;
+            const float py0 = scy - panel_h * 0.5F;
+            push_quad(px0, py0, px0 + panel_w, py0 + panel_h, 52);
+            for (int row = 0; row < 3; ++row) {
+                for (int col = 0; col < 9; ++col) {
+                    const float gx0 = px0 + spad + static_cast<float>(col) * cell;
+                    const float gy0 = py0 + spad + static_cast<float>(row) * cell;
+                    push_quad(gx0 + 2.0F, gy0 + 2.0F, gx0 + cell - 2.0F, gy0 + cell - 2.0F, 96);
+                }
             }
         }
     }

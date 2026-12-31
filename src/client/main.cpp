@@ -539,6 +539,21 @@ int run_singleplayer(const std::string& world_dir, const play_options& opts) {
                     lw.world().relight_block(hit->x, hit->y, hit->z);
                     schedule_block_updates(hit->x, hit->y, hit->z);
                     mark_block_dirty(hit->x, hit->z);
+                } else if (lw.world().get_block_id(hit->x, hit->y, hit->z) == 54U) {
+                    const auto ckey = std::make_tuple(hit->x, hit->y, hit->z);
+                    auto& cstate = lw.chests()[ckey];
+                    station_mode = (station_mode == 5U) ? 0U : 5U;
+                    if (station_mode == 5U && !hotbar.selected().empty()) {
+                        for (auto& sl : cstate.slots) {
+                            if (sl.empty()) {
+                                const auto sel = hotbar.selected();
+                                if (hotbar.consume_selected()) {
+                                    sl = {sel.item_id, 1U, sel.damage};
+                                }
+                                break;
+                            }
+                        }
+                    }
                 } else if (lw.world().get_block_id(hit->x, hit->y, hit->z) == 58U) {
                     station_mode = (station_mode == 3U) ? 0U : 3U;
                 } else if (lw.world().get_block_id(hit->x, hit->y, hit->z) == 61U ||
