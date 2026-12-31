@@ -26,7 +26,14 @@ TEST(RegistriesTest, VanillaBlockPropertiesMatchSpec) {
     const auto& egg = get_block_info(122);
     EXPECT_EQ(egg.name, "dragon_egg");
     EXPECT_TRUE(is_valid_vanilla_block_id(122));
-    EXPECT_FALSE(is_valid_vanilla_block_id(123));
+    EXPECT_FALSE(is_valid_vanilla_block_id(125));
 }
 
 }  // namespace
+
+TEST(RegistriesTest, RedstoneLamps123And124MatchVanilla) {
+    EXPECT_TRUE(mc125::registries::is_valid_vanilla_block_id(123U));
+    EXPECT_TRUE(mc125::registries::is_valid_vanilla_block_id(124U));
+    EXPECT_EQ(mc125::registries::get_block_info(123U).light_emission, 0U);
+    EXPECT_EQ(mc125::registries::get_block_info(124U).light_emission, 15U);
+}

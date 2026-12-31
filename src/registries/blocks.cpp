@@ -9,8 +9,8 @@ namespace {
 constexpr block_info air_block{0, "air", false, false, 0, 0, block_render_shape::none};
 constexpr block_info unknown_block{0, "unknown", false, false, 0, 0, block_render_shape::none};
 
-constexpr std::array<block_info, 123> make_vanilla_blocks() noexcept {
-    std::array<block_info, 123> t{};
+constexpr std::array<block_info, 125> make_vanilla_blocks() noexcept {
+    std::array<block_info, 125> t{};
     for (std::size_t i = 0; i < t.size(); ++i) {
         t[i] = block_info{static_cast<std::uint8_t>(i), "unknown", false, false, 0, 0, block_render_shape::none};
     }
@@ -142,6 +142,8 @@ constexpr std::array<block_info, 123> make_vanilla_blocks() noexcept {
     set(120, "end_portal_frame", true, false, 0, 1, block_render_shape::custom);
     set(121, "end_stone", true, true, 15, 0, block_render_shape::full_cube);
     set(122, "dragon_egg", true, false, 0, 1, block_render_shape::custom);
+    set(123, "redstone_lamp", true, true, 15, 0, block_render_shape::full_cube);
+    set(124, "redstone_lamp_lit", true, true, 15, 15, block_render_shape::full_cube);
     return t;
 }
 

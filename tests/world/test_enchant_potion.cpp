@@ -76,3 +76,53 @@ TEST(EnchantPotionTest, EnchantingTableAndBrewingStand) {
     EXPECT_EQ(brew_potion_result(16, 353), 8194);
     EXPECT_EQ(brew_potion_result(8194, 289), static_cast<std::int16_t>(8194 | 0x4000));
 }
+
+TEST(EnchantPotionTest, CoversAll21EnchantmentsAnd19Potions) {
+    constexpr mc125::world::enchantment_id enchs[] = {
+        mc125::world::enchantment_id::protection,
+        mc125::world::enchantment_id::fire_protection,
+        mc125::world::enchantment_id::feather_falling,
+        mc125::world::enchantment_id::blast_protection,
+        mc125::world::enchantment_id::projectile_protection,
+        mc125::world::enchantment_id::respiration,
+        mc125::world::enchantment_id::aqua_affinity,
+        mc125::world::enchantment_id::sharpness,
+        mc125::world::enchantment_id::smite,
+        mc125::world::enchantment_id::bane_of_arthropods,
+        mc125::world::enchantment_id::knockback,
+        mc125::world::enchantment_id::fire_aspect,
+        mc125::world::enchantment_id::looting,
+        mc125::world::enchantment_id::efficiency,
+        mc125::world::enchantment_id::silk_touch,
+        mc125::world::enchantment_id::unbreaking,
+        mc125::world::enchantment_id::fortune,
+        mc125::world::enchantment_id::power,
+        mc125::world::enchantment_id::punch,
+        mc125::world::enchantment_id::flame,
+        mc125::world::enchantment_id::infinity,
+    };
+    EXPECT_EQ(sizeof(enchs) / sizeof(enchs[0]), 21U);
+
+    constexpr mc125::world::potion_effect_type pots[] = {
+        mc125::world::potion_effect_type::speed,
+        mc125::world::potion_effect_type::slowness,
+        mc125::world::potion_effect_type::haste,
+        mc125::world::potion_effect_type::mining_fatigue,
+        mc125::world::potion_effect_type::strength,
+        mc125::world::potion_effect_type::instant_health,
+        mc125::world::potion_effect_type::instant_damage,
+        mc125::world::potion_effect_type::jump_boost,
+        mc125::world::potion_effect_type::nausea,
+        mc125::world::potion_effect_type::regeneration,
+        mc125::world::potion_effect_type::resistance,
+        mc125::world::potion_effect_type::fire_resistance,
+        mc125::world::potion_effect_type::water_breathing,
+        mc125::world::potion_effect_type::invisibility,
+        mc125::world::potion_effect_type::blindness,
+        mc125::world::potion_effect_type::night_vision,
+        mc125::world::potion_effect_type::hunger,
+        mc125::world::potion_effect_type::weakness,
+        mc125::world::potion_effect_type::poison,
+    };
+    EXPECT_EQ(sizeof(pots) / sizeof(pots[0]), 19U);
+}

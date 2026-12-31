@@ -394,6 +394,9 @@ std::optional<std::vector<std::uint8_t>> encode_player_block_placement(
     if (p.item_id >= 0) {
         w.write_i8(p.count);
         w.write_i16_be(p.damage);
+        if (is_nbt_slot_item_125(p.item_id)) {
+            w.write_i16_be(-1);
+        }
     }
     return w.take_data();
 }

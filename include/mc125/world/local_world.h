@@ -42,6 +42,18 @@ struct piston_state {
     float progress{0.0F};
 };
 
+struct record_player_state {
+    std::int32_t record_item_id{0};
+};
+
+struct enchant_table_state {
+    std::int32_t page_flip_seed{0};
+};
+
+struct end_portal_state {
+    std::uint8_t active{1};
+};
+
 struct dispenser_state {
     std::array<item_stack, 9> slots{};
 };
@@ -124,6 +136,12 @@ public:
     [[nodiscard]] std::map<furnace_key, dispenser_state>& dispensers() noexcept { return dispensers_; }
     [[nodiscard]] const std::map<furnace_key, dispenser_state>& dispensers() const noexcept { return dispensers_; }
     [[nodiscard]] std::map<furnace_key, brewing_stand_state>& brewing_stands() noexcept { return brewing_stands_; }
+    [[nodiscard]] std::map<furnace_key, record_player_state>& record_players() noexcept { return record_players_; }
+    [[nodiscard]] const std::map<furnace_key, record_player_state>& record_players() const noexcept { return record_players_; }
+    [[nodiscard]] std::map<furnace_key, enchant_table_state>& enchant_tables() noexcept { return enchant_tables_; }
+    [[nodiscard]] const std::map<furnace_key, enchant_table_state>& enchant_tables() const noexcept { return enchant_tables_; }
+    [[nodiscard]] std::map<furnace_key, end_portal_state>& end_portals() noexcept { return end_portals_; }
+    [[nodiscard]] const std::map<furnace_key, end_portal_state>& end_portals() const noexcept { return end_portals_; }
     [[nodiscard]] const std::map<furnace_key, brewing_stand_state>& brewing_stands() const noexcept { return brewing_stands_; }
     [[nodiscard]] std::map<std::int16_t, std::vector<std::uint8_t>>& map_data() noexcept { return map_data_; }
     [[nodiscard]] const std::map<std::int16_t, std::vector<std::uint8_t>>& map_data() const noexcept { return map_data_; }
@@ -151,6 +169,9 @@ private:
     std::map<furnace_key, piston_state> pistons_;
     std::map<furnace_key, dispenser_state> dispensers_;
     std::map<furnace_key, brewing_stand_state> brewing_stands_;
+    std::map<furnace_key, record_player_state> record_players_;
+    std::map<furnace_key, enchant_table_state> enchant_tables_;
+    std::map<furnace_key, end_portal_state> end_portals_;
     std::map<std::int16_t, std::vector<std::uint8_t>> map_data_;
     world_cache world_;
 };

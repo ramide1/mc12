@@ -13,12 +13,26 @@ namespace mc125::world {
 // Vanilla MC 1.2.5 enchantment IDs.
 enum class enchantment_id : std::int16_t {
     protection = 0,
+    fire_protection = 1,
+    feather_falling = 2,
+    blast_protection = 3,
+    projectile_protection = 4,
+    respiration = 5,
+    aqua_affinity = 6,
     sharpness = 16,
+    smite = 17,
+    bane_of_arthropods = 18,
+    knockback = 19,
+    fire_aspect = 20,
+    looting = 21,
     efficiency = 32,
     silk_touch = 33,
     unbreaking = 34,
     fortune = 35,
     power = 48,
+    punch = 49,
+    flame = 50,
+    infinity = 51,
 };
 
 struct enchantment_entry {
@@ -37,9 +51,21 @@ enum class potion_effect_type : std::uint8_t {
     speed = 1,
     slowness = 2,
     haste = 3,
+    mining_fatigue = 4,
     strength = 5,
+    instant_health = 6,
+    instant_damage = 7,
+    jump_boost = 8,
+    nausea = 9,
     regeneration = 10,
+    resistance = 11,
     fire_resistance = 12,
+    water_breathing = 13,
+    invisibility = 14,
+    blindness = 15,
+    night_vision = 16,
+    hunger = 17,
+    weakness = 18,
     poison = 19,
 };
 

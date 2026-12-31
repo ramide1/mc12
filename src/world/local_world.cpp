@@ -646,6 +646,43 @@ bool local_world::save_chunk_anvil(const std::string& world_dir,
         te["Items"] = nbt::tag{std::move(items)};
         tile_entities.elements.push_back(nbt::tag{std::move(te)});
     }
+    for (const auto& kv : record_players_) {
+        const auto [bx, by, bz] = kv.first;
+        const std::int32_t bcx = bx < 0 ? (bx - 15) / 16 : bx / 16;
+        const std::int32_t bcz = bz < 0 ? (bz - 15) / 16 : bz / 16;
+        if (bcx != chunk_x || bcz != chunk_z) continue;
+        nbt::compound_tag te;
+        te["id"] = nbt::tag{std::string{"RecordPlayer"}};
+        te["x"] = nbt::tag{bx};
+        te["y"] = nbt::tag{by};
+        te["z"] = nbt::tag{bz};
+        te["Record"] = nbt::tag{kv.second.record_item_id};
+        tile_entities.elements.push_back(nbt::tag{std::move(te)});
+    }
+    for (const auto& kv : enchant_tables_) {
+        const auto [bx, by, bz] = kv.first;
+        const std::int32_t bcx = bx < 0 ? (bx - 15) / 16 : bx / 16;
+        const std::int32_t bcz = bz < 0 ? (bz - 15) / 16 : bz / 16;
+        if (bcx != chunk_x || bcz != chunk_z) continue;
+        nbt::compound_tag te;
+        te["id"] = nbt::tag{std::string{"EnchantTable"}};
+        te["x"] = nbt::tag{bx};
+        te["y"] = nbt::tag{by};
+        te["z"] = nbt::tag{bz};
+        tile_entities.elements.push_back(nbt::tag{std::move(te)});
+    }
+    for (const auto& kv : end_portals_) {
+        const auto [bx, by, bz] = kv.first;
+        const std::int32_t bcx = bx < 0 ? (bx - 15) / 16 : bx / 16;
+        const std::int32_t bcz = bz < 0 ? (bz - 15) / 16 : bz / 16;
+        if (bcx != chunk_x || bcz != chunk_z) continue;
+        nbt::compound_tag te;
+        te["id"] = nbt::tag{std::string{"Airportal"}};
+        te["x"] = nbt::tag{bx};
+        te["y"] = nbt::tag{by};
+        te["z"] = nbt::tag{bz};
+        tile_entities.elements.push_back(nbt::tag{std::move(te)});
+    }
     if (!tile_entities.elements.empty()) {
         level["TileEntities"] = nbt::tag{std::move(tile_entities)};
     }
@@ -795,6 +832,21 @@ bool local_world::load_chunk_anvil(const std::string& world_dir,
                         }
                     }
                     dispensers_[furnace_key{*xp, *yp, *zp}] = ds;
+                    continue;
+                }
+                if (*id_str == "RecordPlayer") {
+                    record_player_state rp;
+                    if (const auto* rv = find_in_compound(*te, "Record"))
+                        if (const auto* rptr = std::get_if<std::int32_t>(&rv->value)) rp.record_item_id = *rptr;
+                    record_players_[furnace_key{*xp, *yp, *zp}] = rp;
+                    continue;
+                }
+                if (*id_str == "EnchantTable") {
+                    enchant_tables_[furnace_key{*xp, *yp, *zp}] = enchant_table_state{};
+                    continue;
+                }
+                if (*id_str == "Airportal") {
+                    end_portals_[furnace_key{*xp, *yp, *zp}] = end_portal_state{};
                     continue;
                 }
                 if (*id_str == "Cauldron") {

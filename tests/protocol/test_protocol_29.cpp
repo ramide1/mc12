@@ -448,3 +448,17 @@ TEST(Protocol29Test, EncodesAndDecodesAllV2Codecs) {
     ASSERT_TRUE(st.has_value());
     EXPECT_EQ(st->amount, 5);
 }
+
+TEST(Protocol29Test, BlockPlacement0x0FIncludesNbtMarkerForDamageableItems) {
+    const auto sword = encode_player_block_placement(
+        pkt_player_block_placement{1, 64, 2, 1, 276, 1, 0});
+    ASSERT_TRUE(sword.has_value());
+    ASSERT_EQ(sword->size(), 18U);
+    EXPECT_EQ((*sword)[16], 0xFFU);
+    EXPECT_EQ((*sword)[17], 0xFFU);
+
+    const auto stone = encode_player_block_placement(
+        pkt_player_block_placement{1, 64, 2, 1, 1, 1, 0});
+    ASSERT_TRUE(stone.has_value());
+    EXPECT_EQ(stone->size(), 16U);
+}

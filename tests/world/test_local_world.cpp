@@ -207,3 +207,26 @@ TEST(LocalWorldTest, PersistsExtendedTileEntitiesAndDoubleChest) {
     }
     std::filesystem::remove_all(dir);
 }
+
+TEST(LocalWorldTest, PersistsRecordPlayerEnchantTableAndAirportal) {
+    const std::string dir = "/tmp/mc125_test_all_11_te";
+    std::filesystem::remove_all(dir);
+    std::filesystem::create_directories(dir);
+    {
+        mc125::world::local_world w;
+        w.generate_flat_chunk(0, 0);
+        w.record_players()[std::make_tuple(1, 64, 1)] = mc125::world::record_player_state{2256};
+        w.enchant_tables()[std::make_tuple(2, 64, 1)] = mc125::world::enchant_table_state{};
+        w.end_portals()[std::make_tuple(3, 64, 1)] = mc125::world::end_portal_state{};
+        ASSERT_TRUE(w.save_chunk_anvil(dir, 0, 0));
+    }
+    {
+        mc125::world::local_world r;
+        ASSERT_TRUE(r.load_chunk_anvil(dir, 0, 0));
+        ASSERT_EQ(r.record_players().count(std::make_tuple(1, 64, 1)), 1U);
+        EXPECT_EQ(r.record_players().at(std::make_tuple(1, 64, 1)).record_item_id, 2256);
+        EXPECT_EQ(r.enchant_tables().count(std::make_tuple(2, 64, 1)), 1U);
+        EXPECT_EQ(r.end_portals().count(std::make_tuple(3, 64, 1)), 1U);
+    }
+    std::filesystem::remove_all(dir);
+}
