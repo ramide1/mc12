@@ -47,6 +47,7 @@ struct sky_color {
 // Computes MC 1.2.5 day/night sky RGB from world time ticks (24000 ticks = 1 day).
 [[nodiscard]] sky_color compute_sky_color(std::int64_t world_time) noexcept;
 [[nodiscard]] float compute_celestial_angle(std::int64_t world_time) noexcept;
+[[nodiscard]] chunk_mesh build_sky_celestial_mesh(std::int64_t world_time);
 
 struct hud_state {
     std::size_t selected_slot{0};

@@ -170,4 +170,15 @@ TEST(RendererTest, CelestialAngleAndChestOverlay) {
     EXPECT_EQ(m_chest.indices.size(), m_base.indices.size() + 28U * 6U);
 }
 
+
+TEST(RendererTest, BuildsSunAndMoonCelestialMesh) {
+    const chunk_mesh noon = build_sky_celestial_mesh(6000);
+    const chunk_mesh midnight = build_sky_celestial_mesh(18000);
+    ASSERT_EQ(noon.vertices.size(), 8U);
+    ASSERT_EQ(noon.indices.size(), 12U);
+    // Sun (vertex 0) is above horizon at noon and below at midnight.
+    EXPECT_GT(noon.vertices[0].y, 0.0F);
+    EXPECT_LT(midnight.vertices[0].y, 0.0F);
+}
+
 }  // namespace

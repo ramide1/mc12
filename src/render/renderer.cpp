@@ -647,6 +647,36 @@ float compute_celestial_angle(std::int64_t world_time) noexcept {
     return f < 0.0F ? f + 1.0F : (f > 1.0F ? f - 1.0F : f);
 }
 
+
+chunk_mesh build_sky_celestial_mesh(std::int64_t world_time) {
+    chunk_mesh out;
+    const float angle = compute_celestial_angle(world_time) * 2.0F * pi_f;
+    constexpr float radius = 100.0F;
+    constexpr float sun_half = 12.0F;
+    constexpr float moon_half = 9.0F;
+
+    auto push_celestial = [&](float a, float half_size, std::uint8_t shade) {
+        const float cx = 0.0F;
+        const float cy = std::cos(a) * radius;
+        const float cz = std::sin(a) * radius;
+        const auto base = static_cast<std::uint32_t>(out.vertices.size());
+        out.vertices.push_back(chunk_vertex{cx - half_size, cy, cz - half_size, 0.0F, 0.0F, 0, 15, shade});
+        out.vertices.push_back(chunk_vertex{cx + half_size, cy, cz - half_size, 1.0F, 0.0F, 0, 15, shade});
+        out.vertices.push_back(chunk_vertex{cx + half_size, cy, cz + half_size, 1.0F, 1.0F, 0, 15, shade});
+        out.vertices.push_back(chunk_vertex{cx - half_size, cy, cz + half_size, 0.0F, 1.0F, 0, 15, shade});
+        out.indices.push_back(base + 0U);
+        out.indices.push_back(base + 1U);
+        out.indices.push_back(base + 2U);
+        out.indices.push_back(base + 0U);
+        out.indices.push_back(base + 2U);
+        out.indices.push_back(base + 3U);
+    };
+
+    push_celestial(angle, sun_half, 255U);
+    push_celestial(angle + pi_f, moon_half, 200U);
+    return out;
+}
+
 sky_color compute_sky_color(std::int64_t world_time) noexcept {
     const std::int64_t mod = ((world_time % 24000) + 24000) % 24000;
     const float angle = (static_cast<float>(mod) / 24000.0F) * 2.0F * pi_f;

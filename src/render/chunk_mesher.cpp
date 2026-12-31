@@ -235,19 +235,22 @@ chunk_mesh build_chunk_mesh(
                     const bool is_slab = (id == 44U);
                     const bool is_torch = (id == 50U || id == 75U || id == 76U);
                     const bool is_fluid = (id == 8U || id == 9U || id == 10U || id == 11U);
+                    const bool is_fence = (id == 85U);
+                    const bool is_door = (id == 64U || id == 71U);
+                    const bool is_stairs = (id == 53U || id == 67U);
                     if (info.shape != registries::block_render_shape::full_cube &&
-                        !is_slab && !is_torch && !is_fluid) {
+                        !is_slab && !is_torch && !is_fluid && !is_fence && !is_door && !is_stairs) {
                         continue;
                     }
-                    if (is_slab || is_torch || is_fluid) {
+                    if (is_slab || is_torch || is_fluid || is_fence || is_door || is_stairs) {
                         const std::int32_t wx = world_ox + lx;
                         const std::int32_t wz = world_oz + lz;
-                        const float x0 = static_cast<float>(lx) + (is_torch ? 0.4375F : 0.0F);
-                        const float x1 = static_cast<float>(lx) + (is_torch ? 0.5625F : 1.0F);
+                        const float x0 = static_cast<float>(lx) + (is_torch ? 0.4375F : (is_fence ? 0.375F : 0.0F));
+                        const float x1 = static_cast<float>(lx) + (is_torch ? 0.5625F : (is_fence ? 0.625F : 1.0F));
                         const float y0 = static_cast<float>(wy);
-                        const float y1 = static_cast<float>(wy) + (is_slab ? 0.5F : (is_torch ? 0.625F : 0.875F));
-                        const float z0 = static_cast<float>(lz) + (is_torch ? 0.4375F : 0.0F);
-                        const float z1 = static_cast<float>(lz) + (is_torch ? 0.5625F : 1.0F);
+                        const float y1 = static_cast<float>(wy) + (is_slab ? 0.5F : (is_torch ? 0.625F : (is_fluid ? 0.875F : (is_stairs ? 0.5F : 1.0F))));
+                        const float z0 = static_cast<float>(lz) + (is_torch ? 0.4375F : (is_fence ? 0.375F : 0.0F));
+                        const float z1 = static_cast<float>(lz) + (is_torch ? 0.5625F : (is_fence ? 0.625F : (is_door ? 0.1875F : 1.0F)));
                         const std::uint8_t tile = terrain_tile_index(id, block_face::pos_y);
                         const float u0 = static_cast<float>(tile % 16U) / 16.0F;
                         const float v0 = static_cast<float>(tile / 16U) / 16.0F;
@@ -277,6 +280,32 @@ chunk_mesh build_chunk_mesh(
                             mesh.indices.push_back(base + 0U);
                             mesh.indices.push_back(base + 2U);
                             mesh.indices.push_back(base + 3U);
+                        }
+                        if (is_stairs) {
+                            const float sx0 = static_cast<float>(lx);
+                            const float sx1 = static_cast<float>(lx) + 1.0F;
+                            const float sy0 = static_cast<float>(wy) + 0.5F;
+                            const float sy1 = static_cast<float>(wy) + 1.0F;
+                            const float sz0 = static_cast<float>(lz);
+                            const float sz1 = static_cast<float>(lz) + 0.5F;
+                            for (const auto& f : all_faces) {
+                                const std::uint32_t base = static_cast<std::uint32_t>(mesh.vertices.size());
+                                for (int vi = 0; vi < 4; ++vi) {
+                                    const auto& c = f.corners[static_cast<std::size_t>(vi)];
+                                    const float px = (c[0] == 0) ? sx0 : sx1;
+                                    const float py = (c[1] == 0) ? sy0 : sy1;
+                                    const float pz = (c[2] == 0) ? sz0 : sz1;
+                                    const float u = (vi == 1 || vi == 2) ? u1 : u0;
+                                    const float v = (vi == 2 || vi == 3) ? v0 : v1;
+                                    mesh.vertices.push_back(chunk_vertex{px, py, pz, u, v, bl, sl, f.shade});
+                                }
+                                mesh.indices.push_back(base + 0U);
+                                mesh.indices.push_back(base + 1U);
+                                mesh.indices.push_back(base + 2U);
+                                mesh.indices.push_back(base + 0U);
+                                mesh.indices.push_back(base + 2U);
+                                mesh.indices.push_back(base + 3U);
+                            }
                         }
                         continue;
                     }

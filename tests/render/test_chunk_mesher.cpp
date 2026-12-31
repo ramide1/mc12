@@ -148,4 +148,16 @@ TEST(ChunkMesherTest, RendersSlabTorchAndLoweredFluidShapes) {
     EXPECT_TRUE(found_water_top);
 }
 
+
+TEST(ChunkMesherTest, RendersFenceDoorAndStairsShapes) {
+    mc125::world::world_cache w;
+    w.apply_pre_chunk(mc125::protocol::pkt_pre_chunk{0, 0, true});
+    w.set_block(2, 4, 2, 85U, 0U);  // fence (6 faces)
+    w.set_block(6, 4, 6, 64U, 0U);  // door (6 faces)
+    w.set_block(10, 4, 10, 53U, 0U); // wood stairs (12 faces)
+
+    const auto mesh = mc125::render::build_chunk_mesh(w, 0, 0);
+    EXPECT_EQ(mesh.indices.size(), 24U * 6U);
+}
+
 }  // namespace

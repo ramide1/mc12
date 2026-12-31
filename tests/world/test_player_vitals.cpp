@@ -40,3 +40,18 @@ TEST(PlayerVitalsTest, DrowningDealsTwoDamageAfterAirDepletes) {
     EXPECT_EQ(v.update_air(false), 0);
     EXPECT_EQ(v.air_ticks, player_vitals::max_air_ticks);
 }
+
+TEST(PlayerVitalsTest, ExhaustionDrainsFoodEatingRestoresAndRegenerates) {
+    player_vitals v;
+    v.saturation = 0.0F;
+    v.add_exhaustion(12.0F);  // drains 3 food
+    EXPECT_EQ(v.food, 17);
+
+    v.health = 18;
+    v.eat_food(4, 0.6F);  // food -> 20
+    EXPECT_EQ(v.food, 20);
+    for (int i = 0; i < 80; ++i) {
+        v.tick();
+    }
+    EXPECT_EQ(v.health, 19);
+}

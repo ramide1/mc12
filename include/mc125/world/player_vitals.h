@@ -17,6 +17,8 @@ struct player_vitals {
     int air_ticks{max_air_ticks};
     int hurt_timer_ticks{0};
     float fall_distance{0.0F};
+    float exhaustion{0.0F};
+    int regen_timer_ticks{0};
 
     [[nodiscard]] bool is_dead() const noexcept { return health <= 0; }
 
@@ -32,6 +34,8 @@ struct player_vitals {
     std::int16_t update_air(bool head_submerged) noexcept;
 
     // Ticks cooldowns (call once per game tick at 20 TPS).
+    void add_exhaustion(float amount) noexcept;
+    void eat_food(std::int16_t food_points, float saturation_mod) noexcept;
     void tick() noexcept;
 
     // Restores full health, food, saturation, air, and clears fall state.

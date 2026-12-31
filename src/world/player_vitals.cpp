@@ -23,6 +23,8 @@ std::int16_t player_vitals::update_fall(double dy, bool on_ground) noexcept {
     }
     const float fell = fall_distance;
     fall_distance = 0.0F;
+    exhaustion = 0.0F;
+    regen_timer_ticks = 0;
     if (fell > 3.0F) {
         const auto dmg = static_cast<std::int16_t>(std::floor(fell - 3.0F));
         if (dmg > 0 && apply_damage(dmg)) {
@@ -45,9 +47,39 @@ std::int16_t player_vitals::update_air(bool head_submerged) noexcept {
     return apply_damage(2) ? std::int16_t{2} : std::int16_t{0};
 }
 
+void player_vitals::add_exhaustion(float amount) noexcept {
+    if (amount <= 0.0F || is_dead()) return;
+    exhaustion += amount;
+    while (exhaustion >= 4.0F) {
+        exhaustion -= 4.0F;
+        if (saturation > 0.0F) {
+            saturation = std::max(0.0F, saturation - 1.0F);
+        } else if (food > 0) {
+            --food;
+        }
+    }
+}
+
+void player_vitals::eat_food(std::int16_t food_points, float saturation_mod) noexcept {
+    if (food_points <= 0 || is_dead()) return;
+    food = static_cast<std::int16_t>(std::min<int>(max_food, food + food_points));
+    saturation = std::min(static_cast<float>(food),
+                          saturation + static_cast<float>(food_points) * saturation_mod * 2.0F);
+}
+
 void player_vitals::tick() noexcept {
     if (hurt_timer_ticks > 0) {
         --hurt_timer_ticks;
+    }
+    if (!is_dead() && food >= 18 && health < max_health) {
+        ++regen_timer_ticks;
+        if (regen_timer_ticks >= 80) {
+            regen_timer_ticks = 0;
+            ++health;
+            add_exhaustion(3.0F);
+        }
+    } else {
+        regen_timer_ticks = 0;
     }
 }
 
