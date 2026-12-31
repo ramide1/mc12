@@ -677,6 +677,71 @@ chunk_mesh build_sky_celestial_mesh(std::int64_t world_time) {
     return out;
 }
 
+
+chunk_mesh build_clouds_mesh(std::int64_t world_time) {
+    chunk_mesh out;
+    const float drift = static_cast<float>(world_time % 24000LL) * 0.03F;
+    constexpr float y = 128.0F;
+    constexpr float tile = 12.0F;
+    for (int gz = -2; gz <= 2; ++gz) {
+        for (int gx = -2; gx <= 2; ++gx) {
+            if (((gx * 3 + gz * 5) & 1) != 0) continue;
+            const float x0 = static_cast<float>(gx) * tile * 2.0F + drift;
+            const float z0 = static_cast<float>(gz) * tile * 2.0F;
+            const auto base = static_cast<std::uint32_t>(out.vertices.size());
+            out.vertices.push_back(chunk_vertex{x0, y, z0, 0.0F, 0.0F, 0, 15, 240});
+            out.vertices.push_back(chunk_vertex{x0 + tile, y, z0, 1.0F, 0.0F, 0, 15, 240});
+            out.vertices.push_back(chunk_vertex{x0 + tile, y, z0 + tile, 1.0F, 1.0F, 0, 15, 240});
+            out.vertices.push_back(chunk_vertex{x0, y, z0 + tile, 0.0F, 1.0F, 0, 15, 240});
+            out.indices.push_back(base + 0U);
+            out.indices.push_back(base + 1U);
+            out.indices.push_back(base + 2U);
+            out.indices.push_back(base + 0U);
+            out.indices.push_back(base + 2U);
+            out.indices.push_back(base + 3U);
+        }
+    }
+    return out;
+}
+
+chunk_mesh build_stars_mesh(std::int64_t world_time) {
+    chunk_mesh out;
+    const float angle = compute_celestial_angle(world_time);
+    // Visible during night arc (roughly 0.25..0.75).
+    if (angle < 0.25F || angle > 0.75F) {
+        return out;
+    }
+    std::uint32_t state = 10842U;
+    auto next_f = [&]() {
+        state = state * 1664525U + 1013904223U;
+        return static_cast<float>(state & 0xFFFFU) / 65535.0F;
+    };
+    constexpr float dist = 100.0F;
+    for (int i = 0; i < 64; ++i) {
+        const float dx = next_f() * 2.0F - 1.0F;
+        const float dy = next_f();
+        const float dz = next_f() * 2.0F - 1.0F;
+        const float len = std::sqrt(dx * dx + dy * dy + dz * dz);
+        if (len < 0.01F || len > 1.0F) continue;
+        const float sx = (dx / len) * dist;
+        const float sy = (dy / len) * dist;
+        const float sz = (dz / len) * dist;
+        constexpr float hs = 0.35F;
+        const auto base = static_cast<std::uint32_t>(out.vertices.size());
+        out.vertices.push_back(chunk_vertex{sx - hs, sy, sz - hs, 0.0F, 0.0F, 0, 15, 255});
+        out.vertices.push_back(chunk_vertex{sx + hs, sy, sz - hs, 1.0F, 0.0F, 0, 15, 255});
+        out.vertices.push_back(chunk_vertex{sx + hs, sy, sz + hs, 1.0F, 1.0F, 0, 15, 255});
+        out.vertices.push_back(chunk_vertex{sx - hs, sy, sz + hs, 0.0F, 1.0F, 0, 15, 255});
+        out.indices.push_back(base + 0U);
+        out.indices.push_back(base + 1U);
+        out.indices.push_back(base + 2U);
+        out.indices.push_back(base + 0U);
+        out.indices.push_back(base + 2U);
+        out.indices.push_back(base + 3U);
+    }
+    return out;
+}
+
 sky_color compute_sky_color(std::int64_t world_time) noexcept {
     const std::int64_t mod = ((world_time % 24000) + 24000) % 24000;
     const float angle = (static_cast<float>(mod) / 24000.0F) * 2.0F * pi_f;

@@ -48,6 +48,8 @@ struct sky_color {
 [[nodiscard]] sky_color compute_sky_color(std::int64_t world_time) noexcept;
 [[nodiscard]] float compute_celestial_angle(std::int64_t world_time) noexcept;
 [[nodiscard]] chunk_mesh build_sky_celestial_mesh(std::int64_t world_time);
+[[nodiscard]] chunk_mesh build_clouds_mesh(std::int64_t world_time);
+[[nodiscard]] chunk_mesh build_stars_mesh(std::int64_t world_time);
 
 struct hud_state {
     std::size_t selected_slot{0};

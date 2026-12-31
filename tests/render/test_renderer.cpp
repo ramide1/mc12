@@ -181,4 +181,17 @@ TEST(RendererTest, BuildsSunAndMoonCelestialMesh) {
     EXPECT_LT(midnight.vertices[0].y, 0.0F);
 }
 
+
+TEST(RendererTest, BuildsCloudsAndNightStarsMeshes) {
+    const chunk_mesh clouds0 = build_clouds_mesh(0);
+    const chunk_mesh clouds1 = build_clouds_mesh(1000);
+    ASSERT_FALSE(clouds0.indices.empty());
+    EXPECT_GT(clouds1.vertices[0].x, clouds0.vertices[0].x);
+
+    const chunk_mesh day_stars = build_stars_mesh(6000);
+    const chunk_mesh night_stars = build_stars_mesh(18000);
+    EXPECT_TRUE(day_stars.indices.empty());
+    EXPECT_FALSE(night_stars.indices.empty());
+}
+
 }  // namespace
