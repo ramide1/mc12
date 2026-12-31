@@ -1,0 +1,347 @@
+#include "mc125/protocol/protocol_29.h"
+
+#include "mc125/core/binary_io.h"
+
+namespace mc125::protocol {
+
+namespace {
+
+using mc125::core::binary_reader;
+using mc125::core::binary_writer;
+
+}  // namespace
+
+std::optional<std::vector<std::uint8_t>> encode_keep_alive(const pkt_keep_alive& p) {
+    binary_writer w(5);
+    w.write_u8(static_cast<std::uint8_t>(packet_id::keep_alive));
+    w.write_i32_be(p.keep_alive_id);
+    return w.take_data();
+}
+
+std::optional<pkt_keep_alive> decode_keep_alive(const std::vector<std::uint8_t>& body) {
+    binary_reader r(body);
+    const auto id = r.read_i32_be();
+    if (!id) return std::nullopt;
+    return pkt_keep_alive{*id};
+}
+
+std::optional<std::vector<std::uint8_t>> encode_login_request(const pkt_login_request& p) {
+    binary_writer w;
+    w.write_u8(static_cast<std::uint8_t>(packet_id::login));
+    w.write_i32_be(p.protocol_version);
+    if (!w.write_java_utf16be(p.username, 16)) return std::nullopt;
+    if (!w.write_java_utf16be(p.level_type, 16)) return std::nullopt;
+    w.write_i32_be(p.server_mode);
+    w.write_i32_be(p.dimension);
+    w.write_i8(p.difficulty);
+    w.write_u8(p.world_height);
+    w.write_u8(p.max_players);
+    return w.take_data();
+}
+
+std::optional<pkt_login_request> decode_login_response(const std::vector<std::uint8_t>& body) {
+    binary_reader r(body);
+    pkt_login_request out;
+    const auto entity_id = r.read_i32_be();
+    const auto unused_name = r.read_java_utf16be(16);
+    const auto level_type = r.read_java_utf16be(16);
+    const auto server_mode = r.read_i32_be();
+    const auto dimension = r.read_i32_be();
+    const auto difficulty = r.read_i8();
+    const auto world_height = r.read_u8();
+    const auto max_players = r.read_u8();
+    if (!entity_id || !unused_name || !level_type || !server_mode || !dimension ||
+        !difficulty || !world_height || !max_players) {
+        return std::nullopt;
+    }
+    out.protocol_version = *entity_id;
+    out.username = *unused_name;
+    out.level_type = *level_type;
+    out.server_mode = *server_mode;
+    out.dimension = *dimension;
+    out.difficulty = *difficulty;
+    out.world_height = *world_height;
+    out.max_players = *max_players;
+    return out;
+}
+
+std::optional<std::vector<std::uint8_t>> encode_handshake_c2s(const pkt_handshake_c2s& p) {
+    binary_writer w;
+    w.write_u8(static_cast<std::uint8_t>(packet_id::handshake));
+    if (!w.write_java_utf16be(p.username_and_host, 64)) return std::nullopt;
+    return w.take_data();
+}
+
+std::optional<pkt_handshake_s2c> decode_handshake_s2c(const std::vector<std::uint8_t>& body) {
+    binary_reader r(body);
+    const auto hash = r.read_java_utf16be(64);
+    if (!hash) return std::nullopt;
+    return pkt_handshake_s2c{*hash};
+}
+
+std::optional<std::vector<std::uint8_t>> encode_chat(const pkt_chat& p) {
+    binary_writer w;
+    w.write_u8(static_cast<std::uint8_t>(packet_id::chat));
+    if (!w.write_java_utf16be(p.message, 119)) return std::nullopt;
+    return w.take_data();
+}
+
+std::optional<pkt_chat> decode_chat(const std::vector<std::uint8_t>& body) {
+    binary_reader r(body);
+    const auto msg = r.read_java_utf16be(119);
+    if (!msg) return std::nullopt;
+    return pkt_chat{*msg};
+}
+
+std::optional<pkt_time_update> decode_time_update(const std::vector<std::uint8_t>& body) {
+    binary_reader r(body);
+    const auto time = r.read_i64_be();
+    if (!time) return std::nullopt;
+    return pkt_time_update{*time};
+}
+
+std::optional<pkt_entity_equipment> decode_entity_equipment(const std::vector<std::uint8_t>& body) {
+    binary_reader r(body);
+    const auto eid = r.read_i32_be();
+    const auto slot = r.read_i16_be();
+    const auto item_id = r.read_i16_be();
+    const auto dmg = r.read_i16_be();
+    if (!eid || !slot || !item_id || !dmg) return std::nullopt;
+    return pkt_entity_equipment{*eid, *slot, *item_id, *dmg};
+}
+
+std::optional<pkt_spawn_position> decode_spawn_position(const std::vector<std::uint8_t>& body) {
+    binary_reader r(body);
+    const auto x = r.read_i32_be();
+    const auto y = r.read_i32_be();
+    const auto z = r.read_i32_be();
+    if (!x || !y || !z) return std::nullopt;
+    return pkt_spawn_position{*x, *y, *z};
+}
+
+std::optional<std::vector<std::uint8_t>> encode_respawn(const pkt_respawn& p) {
+    binary_writer w;
+    w.write_u8(static_cast<std::uint8_t>(packet_id::respawn));
+    w.write_i32_be(p.dimension);
+    w.write_i8(p.difficulty);
+    w.write_i8(p.game_mode);
+    w.write_i16_be(p.world_height);
+    if (!w.write_java_utf16be(p.level_type, 16)) return std::nullopt;
+    return w.take_data();
+}
+
+std::optional<pkt_respawn> decode_respawn(const std::vector<std::uint8_t>& body) {
+    binary_reader r(body);
+    const auto dim = r.read_i32_be();
+    const auto diff = r.read_i8();
+    const auto mode = r.read_i8();
+    const auto height = r.read_i16_be();
+    const auto level_type = r.read_java_utf16be(16);
+    if (!dim || !diff || !mode || !height || !level_type) return std::nullopt;
+    return pkt_respawn{*dim, *diff, *mode, *height, *level_type};
+}
+
+std::optional<std::vector<std::uint8_t>> encode_player_grounded(const pkt_player_grounded& p) {
+    binary_writer w(2);
+    w.write_u8(static_cast<std::uint8_t>(packet_id::player_grounded));
+    w.write_bool(p.on_ground);
+    return w.take_data();
+}
+
+std::optional<std::vector<std::uint8_t>> encode_player_position(const pkt_player_position& p) {
+    binary_writer w(34);
+    w.write_u8(static_cast<std::uint8_t>(packet_id::player_position));
+    w.write_f64_be(p.x);
+    w.write_f64_be(p.y);
+    w.write_f64_be(p.stance);
+    w.write_f64_be(p.z);
+    w.write_bool(p.on_ground);
+    return w.take_data();
+}
+
+std::optional<std::vector<std::uint8_t>> encode_player_look(const pkt_player_look& p) {
+    binary_writer w(10);
+    w.write_u8(static_cast<std::uint8_t>(packet_id::player_look));
+    w.write_f32_be(p.yaw);
+    w.write_f32_be(p.pitch);
+    w.write_bool(p.on_ground);
+    return w.take_data();
+}
+
+std::optional<std::vector<std::uint8_t>> encode_player_position_look(
+    const pkt_player_position_look& p) {
+    binary_writer w(42);
+    w.write_u8(static_cast<std::uint8_t>(packet_id::player_position_look));
+    w.write_f64_be(p.x);
+    w.write_f64_be(p.stance);
+    w.write_f64_be(p.y);
+    w.write_f64_be(p.z);
+    w.write_f32_be(p.yaw);
+    w.write_f32_be(p.pitch);
+    w.write_bool(p.on_ground);
+    return w.take_data();
+}
+
+std::optional<pkt_player_position_look> decode_player_position_look(
+    const std::vector<std::uint8_t>& body) {
+    binary_reader r(body);
+    const auto x = r.read_f64_be();
+    const auto stance = r.read_f64_be();
+    const auto y = r.read_f64_be();
+    const auto z = r.read_f64_be();
+    const auto yaw = r.read_f32_be();
+    const auto pitch = r.read_f32_be();
+    const auto on_ground = r.read_bool();
+    if (!x || !stance || !y || !z || !yaw || !pitch || !on_ground) {
+        return std::nullopt;
+    }
+    return pkt_player_position_look{*x, *stance, *y, *z, *yaw, *pitch, *on_ground};
+}
+
+std::optional<std::vector<std::uint8_t>> encode_player_digging(const pkt_player_digging& p) {
+    binary_writer w(12);
+    w.write_u8(static_cast<std::uint8_t>(packet_id::player_digging));
+    w.write_i8(p.status);
+    w.write_i32_be(p.x);
+    w.write_u8(p.y);
+    w.write_i32_be(p.z);
+    w.write_i8(p.face);
+    return w.take_data();
+}
+
+std::optional<std::vector<std::uint8_t>> encode_held_item_change(const pkt_held_item_change& p) {
+    binary_writer w(3);
+    w.write_u8(static_cast<std::uint8_t>(packet_id::held_item_change));
+    w.write_i16_be(p.slot_id);
+    return w.take_data();
+}
+
+std::optional<std::vector<std::uint8_t>> encode_animation(const pkt_animation& p) {
+    binary_writer w(6);
+    w.write_u8(static_cast<std::uint8_t>(packet_id::animation));
+    w.write_i32_be(p.entity_id);
+    w.write_i8(p.animate);
+    return w.take_data();
+}
+
+std::optional<pkt_animation> decode_animation(const std::vector<std::uint8_t>& body) {
+    binary_reader r(body);
+    const auto eid = r.read_i32_be();
+    const auto anim = r.read_i8();
+    if (!eid || !anim) return std::nullopt;
+    return pkt_animation{*eid, *anim};
+}
+
+std::optional<pkt_pre_chunk> decode_pre_chunk(const std::vector<std::uint8_t>& body) {
+    binary_reader r(body);
+    const auto x = r.read_i32_be();
+    const auto z = r.read_i32_be();
+    const auto mode = r.read_bool();
+    if (!x || !z || !mode) return std::nullopt;
+    return pkt_pre_chunk{*x, *z, *mode};
+}
+
+std::optional<pkt_map_chunk> decode_map_chunk(const std::vector<std::uint8_t>& body) {
+    binary_reader r(body);
+    const auto x = r.read_i32_be();
+    const auto z = r.read_i32_be();
+    const auto ground_up = r.read_bool();
+    const auto primary = r.read_u16_be();
+    const auto add = r.read_u16_be();
+    const auto comp_size = r.read_i32_be();
+    const auto unused = r.read_i32_be();
+    if (!x || !z || !ground_up || !primary || !add || !comp_size || !unused || *comp_size < 0) {
+        return std::nullopt;
+    }
+    const auto data = r.read_bytes(static_cast<std::size_t>(*comp_size));
+    if (!data) return std::nullopt;
+    return pkt_map_chunk{*x, *z, *ground_up, *primary, *add, *data};
+}
+
+std::optional<pkt_multi_block_change> decode_multi_block_change(
+    const std::vector<std::uint8_t>& body) {
+    binary_reader r(body);
+    const auto cx = r.read_i32_be();
+    const auto cz = r.read_i32_be();
+    const auto count = r.read_i16_be();
+    const auto data_size = r.read_i32_be();
+    if (!cx || !cz || !count || !data_size || *count < 0 || *data_size < 0) {
+        return std::nullopt;
+    }
+    const auto expected_bytes = static_cast<std::size_t>(*count) * 4U;
+    if (static_cast<std::size_t>(*data_size) != expected_bytes || r.remaining() < expected_bytes) {
+        return std::nullopt;
+    }
+    pkt_multi_block_change out{*cx, *cz, {}};
+    out.records.reserve(static_cast<std::size_t>(*count));
+    for (int i = 0; i < *count; ++i) {
+        const auto raw_i = r.read_i32_be();
+        if (!raw_i) return std::nullopt;
+        const auto raw = static_cast<std::uint32_t>(*raw_i);
+        multi_block_record rec;
+        rec.local_x = static_cast<std::uint8_t>((raw >> 28U) & 0x0FU);
+        rec.local_z = static_cast<std::uint8_t>((raw >> 24U) & 0x0FU);
+        rec.y = static_cast<std::uint8_t>((raw >> 16U) & 0xFFU);
+        rec.block_id = static_cast<std::uint16_t>((raw >> 4U) & 0x0FFFU);
+        rec.metadata = static_cast<std::uint8_t>(raw & 0x0FU);
+        out.records.push_back(rec);
+    }
+    return out;
+}
+
+std::optional<pkt_block_change> decode_block_change(const std::vector<std::uint8_t>& body) {
+    binary_reader r(body);
+    const auto x = r.read_i32_be();
+    const auto y = r.read_i8();
+    const auto z = r.read_i32_be();
+    const auto type = r.read_i8();
+    const auto meta = r.read_i8();
+    if (!x || !y || !z || !type || !meta) return std::nullopt;
+    return pkt_block_change{*x, *y, *z, *type, *meta};
+}
+
+std::optional<pkt_update_sign> decode_update_sign(const std::vector<std::uint8_t>& body) {
+    binary_reader r(body);
+    const auto x = r.read_i32_be();
+    const auto y = r.read_i16_be();
+    const auto z = r.read_i32_be();
+    if (!x || !y || !z) return std::nullopt;
+    pkt_update_sign out{*x, *y, *z, {}};
+    for (int i = 0; i < 4; ++i) {
+        const auto line = r.read_java_utf16be(15);
+        if (!line) return std::nullopt;
+        out.lines[i] = *line;
+    }
+    return out;
+}
+
+std::optional<pkt_plugin_message> decode_plugin_message(
+    const std::vector<std::uint8_t>& body) {
+    binary_reader r(body);
+    const auto channel = r.read_java_utf16be(16);
+    const auto len = r.read_i16_be();
+    if (!channel || !len || *len < 0) return std::nullopt;
+    const auto data = r.read_bytes(static_cast<std::size_t>(*len));
+    if (!data) return std::nullopt;
+    return pkt_plugin_message{*channel, *data};
+}
+
+std::vector<std::uint8_t> encode_server_list_ping() {
+    return {static_cast<std::uint8_t>(packet_id::server_list_ping)};
+}
+
+std::optional<std::vector<std::uint8_t>> encode_disconnect(const pkt_disconnect& p) {
+    binary_writer w;
+    w.write_u8(static_cast<std::uint8_t>(packet_id::disconnect));
+    if (!w.write_java_utf16be(p.reason, 256)) return std::nullopt;
+    return w.take_data();
+}
+
+std::optional<pkt_disconnect> decode_disconnect(const std::vector<std::uint8_t>& body) {
+    binary_reader r(body);
+    const auto reason = r.read_java_utf16be(256);
+    if (!reason) return std::nullopt;
+    return pkt_disconnect{*reason};
+}
+
+}  // namespace mc125::protocol

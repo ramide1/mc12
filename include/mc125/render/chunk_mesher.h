@@ -1,0 +1,47 @@
+#pragma once
+
+#include "mc125/world/chunk.h"
+
+#include <cstdint>
+#include <vector>
+
+namespace mc125::render {
+
+enum class block_face : std::uint8_t {
+    neg_x = 0,
+    pos_x = 1,
+    neg_y = 2,
+    pos_y = 3,
+    neg_z = 4,
+    pos_z = 5
+};
+
+struct chunk_vertex {
+    float x{0.0F};
+    float y{0.0F};
+    float z{0.0F};
+    float u{0.0F};
+    float v{0.0F};
+    std::uint8_t shade{255};  // simple directional face shading (0..255)
+};
+
+struct chunk_mesh {
+    std::vector<chunk_vertex> vertices;
+    std::vector<std::uint32_t> indices;
+
+    [[nodiscard]] std::size_t quad_count() const noexcept {
+        return indices.size() / 6U;
+    }
+};
+
+// Maps vanilla MC 1.2.5 block IDs to 16x16 terrain.png tile index (0..255).
+[[nodiscard]] std::uint8_t terrain_tile_index(std::uint16_t block_id, block_face face) noexcept;
+
+// Generates an indexed triangle mesh with neighbor-aware opaque face culling.
+// Coordinates are in world space relative to chunk origin (chunk_x*16, 0, chunk_z*16).
+[[nodiscard]] chunk_mesh build_chunk_mesh(
+    const world::world_cache& world,
+    std::int32_t chunk_x,
+    std::int32_t chunk_z);
+
+}  // namespace mc125::render

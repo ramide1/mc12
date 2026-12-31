@@ -1,0 +1,178 @@
+cmake_minimum_required(VERSION 3.16)
+project(mc125_client VERSION 0.1.0 LANGUAGES CXX)
+
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+
+option(MC125_SANITIZE "Enable AddressSanitizer and UndefinedBehaviorSanitizer" OFF)
+option(MC125_BUILD_TESTS "Build GoogleTest unit and golden-binary tests" ON)
+option(MC125_ENABLE_GLFW "Enable GLFW windowing, OpenGL context, and keyboard/mouse input" OFF)
+option(MC125_ENABLE_SDL3_GAMEPAD "Enable SDL3 strictly for gamepad/controller compatibility" OFF)
+
+add_library(mc125_compiler_flags INTERFACE)
+target_compile_options(mc125_compiler_flags INTERFACE
+    -Wall -Wextra -Wpedantic -Werror -Wshadow -Wconversion -Wsign-conversion
+)
+
+if(MC125_SANITIZE)
+    target_compile_options(mc125_compiler_flags INTERFACE -fsanitize=address,undefined -fno-omit-frame-pointer)
+    target_link_options(mc125_compiler_flags INTERFACE -fsanitize=address,undefined)
+endif()
+
+find_package(ZLIB REQUIRED)
+
+# Module: core-io
+add_library(mc125_core_io STATIC
+    src/core/binary_io.cpp
+)
+target_include_directories(mc125_core_io PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
+target_link_libraries(mc125_core_io PRIVATE mc125_compiler_flags)
+
+# Module: java-rng
+add_library(mc125_java_rng STATIC
+    src/rng/java_random.cpp
+)
+target_include_directories(mc125_java_rng PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
+target_link_libraries(mc125_java_rng PRIVATE mc125_compiler_flags)
+
+# Module: registries
+add_library(mc125_registries STATIC
+    src/registries/blocks.cpp
+)
+target_include_directories(mc125_registries PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
+target_link_libraries(mc125_registries PRIVATE mc125_compiler_flags)
+
+# Module: assets (single assets.zip reader)
+add_library(mc125_assets STATIC
+    src/assets/zip_reader.cpp
+)
+target_include_directories(mc125_assets PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
+target_link_libraries(mc125_assets
+    PUBLIC ZLIB::ZLIB
+    PRIVATE mc125_compiler_flags
+)
+
+# Module: nbt
+add_library(mc125_nbt STATIC
+    src/nbt/compression.cpp
+    src/nbt/nbt.cpp
+)
+target_include_directories(mc125_nbt PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
+target_link_libraries(mc125_nbt
+    PUBLIC mc125_core_io ZLIB::ZLIB
+    PRIVATE mc125_compiler_flags
+)
+
+# Module: storage-anvil
+add_library(mc125_storage_anvil STATIC
+    src/storage/anvil_region.cpp
+)
+target_include_directories(mc125_storage_anvil PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
+target_link_libraries(mc125_storage_anvil
+    PUBLIC mc125_nbt
+    PRIVATE mc125_compiler_flags
+)
+
+# Module: protocol-29
+add_library(mc125_protocol_29 STATIC
+    src/protocol/protocol_29.cpp
+)
+target_include_directories(mc125_protocol_29 PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
+target_link_libraries(mc125_protocol_29
+    PUBLIC mc125_core_io mc125_nbt
+    PRIVATE mc125_compiler_flags
+)
+
+# Module: world-state
+add_library(mc125_world_state STATIC
+    src/world/chunk.cpp
+)
+target_include_directories(mc125_world_state PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
+target_link_libraries(mc125_world_state
+    PUBLIC mc125_protocol_29 mc125_registries
+    PRIVATE mc125_compiler_flags
+)
+
+# Module: render (headless chunk mesher)
+add_library(mc125_render STATIC
+    src/render/chunk_mesher.cpp
+)
+target_include_directories(mc125_render PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
+target_link_libraries(mc125_render
+    PUBLIC mc125_world_state mc125_registries
+    PRIVATE mc125_compiler_flags
+)
+
+# Module: input & platform (V2 optional GLFW graphics/input + SDL3 gamepad-only)
+add_library(mc125_platform STATIC
+    src/input/gamepad_sdl3.cpp
+    src/platform/glfw_window.cpp
+)
+target_include_directories(mc125_platform PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
+target_link_libraries(mc125_platform PRIVATE mc125_compiler_flags)
+
+if(MC125_ENABLE_GLFW)
+    find_package(glfw3 REQUIRED)
+    target_compile_definitions(mc125_platform PUBLIC MC125_HAVE_GLFW)
+    target_link_libraries(mc125_platform PUBLIC glfw)
+endif()
+
+if(MC125_ENABLE_SDL3_GAMEPAD)
+    find_package(SDL3 REQUIRED)
+    target_compile_definitions(mc125_platform PUBLIC MC125_HAVE_SDL3)
+    target_link_libraries(mc125_platform PUBLIC SDL3::SDL3)
+endif()
+
+# Module: client-net + CLI
+add_library(mc125_client_net STATIC
+    src/client/tcp_client.cpp
+)
+target_include_directories(mc125_client_net PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
+target_link_libraries(mc125_client_net
+    PUBLIC mc125_protocol_29 mc125_nbt mc125_world_state
+    PRIVATE mc125_compiler_flags
+)
+
+add_executable(mc125_client
+    src/client/main.cpp
+)
+target_link_libraries(mc125_client
+    PRIVATE mc125_client_net mc125_compiler_flags
+)
+
+if(MC125_BUILD_TESTS)
+    enable_testing()
+    find_package(GTest REQUIRED)
+
+    add_executable(mc125_tests
+        tests/core/test_binary_io.cpp
+        tests/rng/test_java_random.cpp
+        tests/registries/test_blocks.cpp
+        tests/assets/test_zip_reader.cpp
+        tests/nbt/test_nbt.cpp
+        tests/storage/test_anvil_region.cpp
+        tests/protocol/test_protocol_29.cpp
+        tests/world/test_chunk.cpp
+        tests/render/test_chunk_mesher.cpp
+        tests/input/test_input_state.cpp
+    )
+    target_link_libraries(mc125_tests
+        PRIVATE
+            mc125_core_io
+            mc125_java_rng
+            mc125_registries
+            mc125_assets
+            mc125_nbt
+            mc125_storage_anvil
+            mc125_protocol_29
+            mc125_world_state
+            mc125_render
+            mc125_platform
+            GTest::gtest_main
+            mc125_compiler_flags
+    )
+
+    include(GoogleTest)
+    gtest_discover_tests(mc125_tests)
+endif()

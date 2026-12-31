@@ -1,0 +1,31 @@
+# Reference repository (read-only behavioral reference, never compiled or shipped)
+/reference/
+
+# User-extracted vanilla assets (never commit proprietary Mojang files)
+/assets/
+
+# AI / planning / specification artifacts (not tracked in git per user preference)
+/AGENTS.md
+/spec/
+/tasks/
+/user_uploaded_files/
+.git-credentials
+.gitconfig
+
+# Build outputs
+/build/
+/out/
+/bin/
+*.o
+*.a
+*.so
+
+# Runtime server/test world outputs
+/worlds/
+*.log
+*.tmp
+
+# IDE
+.vscode/
+.idea/
+compile_commands.json

@@ -1,0 +1,80 @@
+#include "mc125/protocol/protocol_29.h"
+
+#include <gtest/gtest.h>
+
+#include <cstdint>
+#include <vector>
+
+namespace {
+
+using namespace mc125::protocol;
+
+TEST(Protocol29Test, HandshakeAndLoginGoldenLayout) {
+    const auto hs = encode_handshake_c2s(pkt_handshake_c2s{"Steve;localhost:25565"});
+    ASSERT_TRUE(hs.has_value());
+    EXPECT_EQ((*hs)[0], 0x02U);
+
+    const auto login = encode_login_request(pkt_login_request{
+        protocol_version_125, "Steve", "", 0, 0, 0, 0, 0});
+    ASSERT_TRUE(login.has_value());
+    EXPECT_EQ((*login)[0], 0x01U);
+    EXPECT_EQ((*login)[1], 0x00U);
+    EXPECT_EQ((*login)[2], 0x00U);
+    EXPECT_EQ((*login)[3], 0x00U);
+    EXPECT_EQ((*login)[4], 0x1DU);
+}
+
+TEST(Protocol29Test, KeepAliveChatAndDisconnectRoundTrip) {
+    const auto ka = encode_keep_alive(pkt_keep_alive{0x12345678});
+    ASSERT_TRUE(ka.has_value());
+    EXPECT_EQ(ka->size(), 5U);
+    const std::vector<std::uint8_t> ka_body(ka->begin() + 1, ka->end());
+    EXPECT_EQ(decode_keep_alive(ka_body)->keep_alive_id, 0x12345678);
+
+    const auto chat = encode_chat(pkt_chat{"hello world"});
+    ASSERT_TRUE(chat.has_value());
+    const std::vector<std::uint8_t> chat_body(chat->begin() + 1, chat->end());
+    EXPECT_EQ(decode_chat(chat_body)->message, "hello world");
+
+    const auto disc = encode_disconnect(pkt_disconnect{"Bye§1"});
+    ASSERT_TRUE(disc.has_value());
+    const std::vector<std::uint8_t> disc_body(disc->begin() + 1, disc->end());
+    EXPECT_EQ(decode_disconnect(disc_body)->reason, "Bye§1");
+}
+
+TEST(Protocol29Test, MultiBlockChange0x34GoldenVector) {
+    // chunk (1, -2), 1 record, 4 bytes: local_x=3, local_z=5, y=64, block_id=20 (glass), meta=7
+    // packed = (3<<28)|(5<<24)|(64<<16)|(20<<4)|7 = 0x35400147
+    const std::vector<std::uint8_t> body{
+        0x00, 0x00, 0x00, 0x01,  // chunk_x = 1
+        0xFF, 0xFF, 0xFF, 0xFE,  // chunk_z = -2
+        0x00, 0x01,              // record_count = 1
+        0x00, 0x00, 0x00, 0x04,  // data_size = 4
+        0x35, 0x40, 0x01, 0x47   // packed record
+    };
+    const auto decoded = decode_multi_block_change(body);
+    ASSERT_TRUE(decoded.has_value());
+    EXPECT_EQ(decoded->chunk_x, 1);
+    EXPECT_EQ(decoded->chunk_z, -2);
+    ASSERT_EQ(decoded->records.size(), 1U);
+    EXPECT_EQ(decoded->records[0].local_x, 3U);
+    EXPECT_EQ(decoded->records[0].local_z, 5U);
+    EXPECT_EQ(decoded->records[0].y, 64U);
+    EXPECT_EQ(decoded->records[0].block_id, 20U);
+    EXPECT_EQ(decoded->records[0].metadata, 7U);
+}
+
+TEST(Protocol29Test, ServerListPingSingleByte) {
+    const auto ping = encode_server_list_ping();
+    ASSERT_EQ(ping.size(), 1U);
+    EXPECT_EQ(ping[0], 0xFEU);
+}
+
+TEST(Protocol29Test, RejectsTruncatedFrames) {
+    EXPECT_FALSE(decode_keep_alive({0x01U, 0x02U}).has_value());
+    EXPECT_FALSE(decode_map_chunk({0x00U, 0x00U, 0x00U}).has_value());
+    EXPECT_FALSE(decode_multi_block_change({0x00U, 0x01U}).has_value());
+    EXPECT_FALSE(decode_block_change({0x00U}).has_value());
+}
+
+}  // namespace

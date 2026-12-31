@@ -1,0 +1,236 @@
+#pragma once
+
+#include <cstdint>
+#include <optional>
+#include <string>
+#include <vector>
+
+namespace mc125::protocol {
+
+constexpr std::int32_t protocol_version_125 = 29;
+
+enum class packet_id : std::uint8_t {
+    keep_alive = 0x00,
+    login = 0x01,
+    handshake = 0x02,
+    chat = 0x03,
+    time_update = 0x04,
+    entity_equipment = 0x05,
+    spawn_position = 0x06,
+    respawn = 0x09,
+    player_grounded = 0x0A,
+    player_position = 0x0B,
+    player_look = 0x0C,
+    player_position_look = 0x0D,
+    player_digging = 0x0E,
+    held_item_change = 0x10,
+    animation = 0x12,
+    pre_chunk = 0x32,
+    map_chunk = 0x33,
+    multi_block_change = 0x34,
+    block_change = 0x35,
+    update_sign = 0x82,
+    plugin_message = 0xFA,
+    server_list_ping = 0xFE,
+    disconnect = 0xFF
+};
+
+struct pkt_keep_alive {
+    std::int32_t keep_alive_id{0};
+};
+
+struct pkt_login_request {
+    std::int32_t protocol_version{protocol_version_125};
+    std::string username;
+    std::string level_type;
+    std::int32_t server_mode{0};
+    std::int32_t dimension{0};
+    std::int8_t difficulty{0};
+    std::uint8_t world_height{0};
+    std::uint8_t max_players{0};
+};
+
+struct pkt_handshake_c2s {
+    std::string username_and_host;
+};
+
+struct pkt_handshake_s2c {
+    std::string connection_hash;
+};
+
+struct pkt_chat {
+    std::string message;
+};
+
+struct pkt_time_update {
+    std::int64_t time{0};
+};
+
+struct pkt_entity_equipment {
+    std::int32_t entity_id{0};
+    std::int16_t slot{0};
+    std::int16_t item_id{-1};
+    std::int16_t damage{0};
+};
+
+struct pkt_spawn_position {
+    std::int32_t x{0};
+    std::int32_t y{0};
+    std::int32_t z{0};
+};
+
+struct pkt_respawn {
+    std::int32_t dimension{0};
+    std::int8_t difficulty{0};
+    std::int8_t game_mode{0};
+    std::int16_t world_height{256};
+    std::string level_type;
+};
+
+struct pkt_player_grounded {
+    bool on_ground{false};
+};
+
+struct pkt_player_position {
+    double x{0.0};
+    double y{0.0};
+    double stance{0.0};
+    double z{0.0};
+    bool on_ground{false};
+};
+
+struct pkt_player_look {
+    float yaw{0.0F};
+    float pitch{0.0F};
+    bool on_ground{false};
+};
+
+struct pkt_player_position_look {
+    double x{0.0};
+    double stance{0.0};
+    double y{0.0};
+    double z{0.0};
+    float yaw{0.0F};
+    float pitch{0.0F};
+    bool on_ground{false};
+};
+
+struct pkt_player_digging {
+    std::int8_t status{0};
+    std::int32_t x{0};
+    std::uint8_t y{0};
+    std::int32_t z{0};
+    std::int8_t face{0};
+};
+
+struct pkt_held_item_change {
+    std::int16_t slot_id{0};
+};
+
+struct pkt_animation {
+    std::int32_t entity_id{0};
+    std::int8_t animate{0};
+};
+
+struct pkt_pre_chunk {
+    std::int32_t x{0};
+    std::int32_t z{0};
+    bool mode{false};
+};
+
+struct pkt_map_chunk {
+    std::int32_t x{0};
+    std::int32_t z{0};
+    bool ground_up_continuous{false};
+    std::uint16_t primary_bitmap{0};
+    std::uint16_t add_bitmap{0};
+    std::vector<std::uint8_t> compressed_data;
+};
+
+struct multi_block_record {
+    std::uint8_t local_x{0};
+    std::uint8_t y{0};
+    std::uint8_t local_z{0};
+    std::uint16_t block_id{0};
+    std::uint8_t metadata{0};
+};
+
+struct pkt_multi_block_change {
+    std::int32_t chunk_x{0};
+    std::int32_t chunk_z{0};
+    std::vector<multi_block_record> records;
+};
+
+struct pkt_block_change {
+    std::int32_t x{0};
+    std::int8_t y{0};
+    std::int32_t z{0};
+    std::int8_t block_type{0};
+    std::int8_t metadata{0};
+};
+
+struct pkt_update_sign {
+    std::int32_t x{0};
+    std::int16_t y{0};
+    std::int32_t z{0};
+    std::string lines[4];
+};
+
+struct pkt_plugin_message {
+    std::string channel;
+    std::vector<std::uint8_t> data;
+};
+
+struct pkt_server_list_ping {};
+
+struct pkt_disconnect {
+    std::string reason;
+};
+
+[[nodiscard]] std::optional<std::vector<std::uint8_t>> encode_keep_alive(const pkt_keep_alive& p);
+[[nodiscard]] std::optional<pkt_keep_alive> decode_keep_alive(const std::vector<std::uint8_t>& body);
+
+[[nodiscard]] std::optional<std::vector<std::uint8_t>> encode_login_request(const pkt_login_request& p);
+[[nodiscard]] std::optional<pkt_login_request> decode_login_response(const std::vector<std::uint8_t>& body);
+
+[[nodiscard]] std::optional<std::vector<std::uint8_t>> encode_handshake_c2s(const pkt_handshake_c2s& p);
+[[nodiscard]] std::optional<pkt_handshake_s2c> decode_handshake_s2c(const std::vector<std::uint8_t>& body);
+
+[[nodiscard]] std::optional<std::vector<std::uint8_t>> encode_chat(const pkt_chat& p);
+[[nodiscard]] std::optional<pkt_chat> decode_chat(const std::vector<std::uint8_t>& body);
+
+[[nodiscard]] std::optional<pkt_time_update> decode_time_update(const std::vector<std::uint8_t>& body);
+[[nodiscard]] std::optional<pkt_entity_equipment> decode_entity_equipment(const std::vector<std::uint8_t>& body);
+[[nodiscard]] std::optional<pkt_spawn_position> decode_spawn_position(const std::vector<std::uint8_t>& body);
+
+[[nodiscard]] std::optional<std::vector<std::uint8_t>> encode_respawn(const pkt_respawn& p);
+[[nodiscard]] std::optional<pkt_respawn> decode_respawn(const std::vector<std::uint8_t>& body);
+
+[[nodiscard]] std::optional<std::vector<std::uint8_t>> encode_player_grounded(const pkt_player_grounded& p);
+[[nodiscard]] std::optional<std::vector<std::uint8_t>> encode_player_position(const pkt_player_position& p);
+[[nodiscard]] std::optional<std::vector<std::uint8_t>> encode_player_look(const pkt_player_look& p);
+[[nodiscard]] std::optional<std::vector<std::uint8_t>> encode_player_position_look(
+    const pkt_player_position_look& p);
+[[nodiscard]] std::optional<pkt_player_position_look> decode_player_position_look(
+    const std::vector<std::uint8_t>& body);
+
+[[nodiscard]] std::optional<std::vector<std::uint8_t>> encode_player_digging(const pkt_player_digging& p);
+[[nodiscard]] std::optional<std::vector<std::uint8_t>> encode_held_item_change(const pkt_held_item_change& p);
+[[nodiscard]] std::optional<std::vector<std::uint8_t>> encode_animation(const pkt_animation& p);
+[[nodiscard]] std::optional<pkt_animation> decode_animation(const std::vector<std::uint8_t>& body);
+
+[[nodiscard]] std::optional<pkt_pre_chunk> decode_pre_chunk(const std::vector<std::uint8_t>& body);
+[[nodiscard]] std::optional<pkt_map_chunk> decode_map_chunk(const std::vector<std::uint8_t>& body);
+[[nodiscard]] std::optional<pkt_multi_block_change> decode_multi_block_change(
+    const std::vector<std::uint8_t>& body);
+[[nodiscard]] std::optional<pkt_block_change> decode_block_change(const std::vector<std::uint8_t>& body);
+[[nodiscard]] std::optional<pkt_update_sign> decode_update_sign(const std::vector<std::uint8_t>& body);
+
+[[nodiscard]] std::optional<pkt_plugin_message> decode_plugin_message(
+    const std::vector<std::uint8_t>& body);
+
+[[nodiscard]] std::vector<std::uint8_t> encode_server_list_ping();
+[[nodiscard]] std::optional<std::vector<std::uint8_t>> encode_disconnect(const pkt_disconnect& p);
+[[nodiscard]] std::optional<pkt_disconnect> decode_disconnect(const std::vector<std::uint8_t>& body);
+
+}  // namespace mc125::protocol
