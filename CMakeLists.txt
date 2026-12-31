@@ -154,7 +154,7 @@ add_executable(mc125_client
     src/client/main.cpp
 )
 target_link_libraries(mc125_client
-    PRIVATE mc125_client_net mc125_compiler_flags
+    PRIVATE mc125_client_net mc125_render mc125_platform mc125_assets mc125_compiler_flags
 )
 
 if(MC125_BUILD_TESTS)
