@@ -334,6 +334,30 @@ std::optional<pkt_set_slot> decode_set_slot(const std::vector<std::uint8_t>& bod
     return out;
 }
 
+std::optional<pkt_set_window_items> decode_set_window_items(
+    const std::vector<std::uint8_t>& body) {
+    binary_reader r(body);
+    const auto wid = r.read_i8();
+    const auto count = r.read_i16_be();
+    if (!wid || !count || *count < 0) return std::nullopt;
+    pkt_set_window_items out{*wid, {}};
+    out.items.reserve(static_cast<std::size_t>(*count));
+    for (std::int16_t i = 0; i < *count; ++i) {
+        const auto item_id = r.read_i16_be();
+        if (!item_id) return std::nullopt;
+        slot_item slot{*item_id, 0, 0};
+        if (*item_id >= 0) {
+            const auto cnt = r.read_i8();
+            const auto dmg = r.read_i16_be();
+            if (!cnt || !dmg) return std::nullopt;
+            slot.count = *cnt;
+            slot.damage = *dmg;
+        }
+        out.items.push_back(slot);
+    }
+    return out;
+}
+
 std::optional<pkt_update_sign> decode_update_sign(const std::vector<std::uint8_t>& body) {
     binary_reader r(body);
     const auto x = r.read_i32_be();

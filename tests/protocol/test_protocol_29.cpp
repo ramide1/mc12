@@ -113,4 +113,21 @@ TEST(Protocol29Test, DecodesSetSlot0x67) {
     EXPECT_EQ(e->item_id, -1);
 }
 
+TEST(Protocol29Test, DecodesSetWindowItems0x68) {
+    // window_id=0, count=2, slot0=empty(-1), slot1=(id=4, count=16, damage=1)
+    const std::vector<std::uint8_t> body{
+        0x00, 0x00, 0x02,
+        0xFF, 0xFF,
+        0x00, 0x04, 0x10, 0x00, 0x01
+    };
+    const auto w = mc125::protocol::decode_set_window_items(body);
+    ASSERT_TRUE(w.has_value());
+    EXPECT_EQ(w->window_id, 0);
+    ASSERT_EQ(w->items.size(), 2U);
+    EXPECT_EQ(w->items[0].item_id, -1);
+    EXPECT_EQ(w->items[1].item_id, 4);
+    EXPECT_EQ(w->items[1].count, 16);
+    EXPECT_EQ(w->items[1].damage, 1);
+}
+
 }  // namespace

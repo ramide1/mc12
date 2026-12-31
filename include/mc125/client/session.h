@@ -2,6 +2,7 @@
 
 #include "mc125/client/tcp_client.h"
 #include "mc125/world/chunk.h"
+#include "mc125/world/inventory.h"
 
 #include <cstdint>
 #include <functional>
@@ -68,12 +69,15 @@ public:
     [[nodiscard]] const player_state& player() const noexcept { return player_; }
     [[nodiscard]] const world::world_cache& world() const noexcept { return world_; }
     [[nodiscard]] world::world_cache& world_mut() noexcept { return world_; }
+    [[nodiscard]] const world::hotbar& hotbar() const noexcept { return hotbar_; }
+    [[nodiscard]] world::hotbar& hotbar_mut() noexcept { return hotbar_; }
     [[nodiscard]] bool is_connected() const noexcept { return tcp_.is_connected(); }
 
 private:
     tcp_client tcp_;
     world::world_cache world_;
     player_state player_;
+    world::hotbar hotbar_;
     session_callbacks callbacks_;
 };
 

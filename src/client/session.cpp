@@ -282,6 +282,65 @@ poll_status client_session::poll_next_packet(std::string& error_out) {
                 static_cast<std::int8_t>(*type), static_cast<std::int8_t>(*meta)});
             return poll_status::ok;
         }
+        case protocol::packet_id::set_slot: {
+            const auto wid = tcp_.recv_u8();
+            const auto slot = tcp_.recv_i16_be();
+            const auto item_id = tcp_.recv_i16_be();
+            if (!wid || !slot || !item_id) {
+                error_out = "Truncated set_slot";
+                return poll_status::error;
+            }
+            std::uint8_t cnt = 0U;
+            std::int16_t dmg = 0;
+            if (*item_id >= 0) {
+                const auto raw_cnt = tcp_.recv_u8();
+                const auto raw_dmg = tcp_.recv_i16_be();
+                if (!raw_cnt || !raw_dmg) {
+                    error_out = "Truncated set_slot item";
+                    return poll_status::error;
+                }
+                cnt = *raw_cnt;
+                dmg = *raw_dmg;
+            }
+            if (static_cast<std::int8_t>(*wid) == 0 && *slot >= 36 && *slot <= 44) {
+                hotbar_.set_slot(static_cast<std::size_t>(*slot - 36),
+                                 world::item_stack{*item_id, cnt, dmg});
+            }
+            return poll_status::ok;
+        }
+        case protocol::packet_id::set_window_items: {
+            const auto wid = tcp_.recv_u8();
+            const auto count = tcp_.recv_i16_be();
+            if (!wid || !count || *count < 0) {
+                error_out = "Malformed set_window_items header";
+                return poll_status::error;
+            }
+            const bool is_player_inv = (static_cast<std::int8_t>(*wid) == 0);
+            for (std::int16_t i = 0; i < *count; ++i) {
+                const auto item_id = tcp_.recv_i16_be();
+                if (!item_id) {
+                    error_out = "Truncated set_window_items slot";
+                    return poll_status::error;
+                }
+                std::uint8_t cnt = 0U;
+                std::int16_t dmg = 0;
+                if (*item_id >= 0) {
+                    const auto raw_cnt = tcp_.recv_u8();
+                    const auto raw_dmg = tcp_.recv_i16_be();
+                    if (!raw_cnt || !raw_dmg) {
+                        error_out = "Truncated set_window_items item";
+                        return poll_status::error;
+                    }
+                    cnt = *raw_cnt;
+                    dmg = *raw_dmg;
+                }
+                if (is_player_inv && i >= 36 && i <= 44) {
+                    hotbar_.set_slot(static_cast<std::size_t>(i - 36),
+                                     world::item_stack{*item_id, cnt, dmg});
+                }
+            }
+            return poll_status::ok;
+        }
         case protocol::packet_id::update_sign: {
             const auto x = tcp_.recv_i32_be();
             const auto y = tcp_.recv_i16_be();

@@ -31,6 +31,7 @@ enum class packet_id : std::uint8_t {
     multi_block_change = 0x34,
     block_change = 0x35,
     set_slot = 0x67,
+    set_window_items = 0x68,
     update_sign = 0x82,
     plugin_message = 0xFA,
     server_list_ping = 0xFE,
@@ -189,6 +190,17 @@ struct pkt_set_slot {
     std::int16_t damage{0};
 };
 
+struct slot_item {
+    std::int16_t item_id{-1};
+    std::int8_t count{0};
+    std::int16_t damage{0};
+};
+
+struct pkt_set_window_items {
+    std::int8_t window_id{0};
+    std::vector<slot_item> items;
+};
+
 struct pkt_update_sign {
     std::int32_t x{0};
     std::int16_t y{0};
@@ -247,6 +259,8 @@ struct pkt_disconnect {
     const std::vector<std::uint8_t>& body);
 [[nodiscard]] std::optional<pkt_block_change> decode_block_change(const std::vector<std::uint8_t>& body);
 [[nodiscard]] std::optional<pkt_set_slot> decode_set_slot(const std::vector<std::uint8_t>& body);
+[[nodiscard]] std::optional<pkt_set_window_items> decode_set_window_items(
+    const std::vector<std::uint8_t>& body);
 [[nodiscard]] std::optional<pkt_update_sign> decode_update_sign(const std::vector<std::uint8_t>& body);
 
 [[nodiscard]] std::optional<pkt_plugin_message> decode_plugin_message(
