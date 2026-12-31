@@ -98,6 +98,16 @@ def handle_client(conn: socket.socket) -> None:
     # Single block change (0x35): override (0, 0, 0) to cobblestone (4) meta 2
     conn.sendall(b"\x35" + struct.pack(">iBiBB", 0, 0, 0, 4, 2))
 
+    # Player list item (0xC9), equipment (0x05), animation (0x12), entity (0x1E), head look (0x23), xp (0x2B), item data (0x83), tile entity (0x84)
+    conn.sendall(b"\xC9" + pack_utf16be("Steve") + struct.pack(">bh", 1, 15))
+    conn.sendall(b"\x05" + struct.pack(">ihhh", 101, 0, 276, 0))
+    conn.sendall(b"\x12" + struct.pack(">ib", 101, 1))
+    conn.sendall(b"\x1E" + struct.pack(">i", 101))
+    conn.sendall(b"\x23" + struct.pack(">ib", 101, 16))
+    conn.sendall(b"\x2B" + struct.pack(">fhh", 0.5, 3, 42))
+    conn.sendall(b"\x83" + struct.pack(">hhB", 358, 0, 2) + b"\x01\x02")
+    conn.sendall(b"\x84" + struct.pack(">ihibiii", 0, 64, 0, 1, 50, 0, 0))
+
     # Plugin message (0xFA)
     conn.sendall(b"\xFA" + pack_utf16be("MC|Brand") + struct.pack(">h", 3) + b"abc")
 

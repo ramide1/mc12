@@ -73,6 +73,10 @@ public:
     [[nodiscard]] bool send_digging(const protocol::pkt_player_digging& pkt);
     [[nodiscard]] bool send_block_placement(const protocol::pkt_player_block_placement& pkt);
     [[nodiscard]] bool send_held_item_change(const protocol::pkt_held_item_change& pkt);
+    [[nodiscard]] bool send_window_click(const protocol::pkt_window_click& pkt);
+    [[nodiscard]] bool send_use_entity(const protocol::pkt_use_entity& pkt);
+    [[nodiscard]] bool send_entity_action(const protocol::pkt_entity_action& pkt);
+    [[nodiscard]] bool send_enchant_item(const protocol::pkt_enchant_item& pkt);
     void disconnect() noexcept { tcp_.close_socket(); }
 
     void set_callbacks(session_callbacks cb) { callbacks_ = std::move(cb); }

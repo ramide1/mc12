@@ -305,3 +305,146 @@ TEST(Protocol29Test, CoversAll68VanillaPacketIds) {
     EXPECT_EQ(static_cast<std::uint8_t>(packet_id::use_entity), 0x07U);
     EXPECT_EQ(static_cast<std::uint8_t>(packet_id::enchant_item), 0x6CU);
 }
+
+TEST(Protocol29Test, EncodesAndDecodesAllV2Codecs) {
+    // 0x07 use_entity
+    const auto ue = encode_use_entity(pkt_use_entity{10, 20, true});
+    ASSERT_TRUE(ue.has_value());
+    EXPECT_EQ((*ue)[0], 0x07U);
+    const auto ue_dec = decode_use_entity({ue->begin() + 1, ue->end()});
+    ASSERT_TRUE(ue_dec.has_value());
+    EXPECT_EQ(ue_dec->user_id, 10);
+    EXPECT_EQ(ue_dec->target_id, 20);
+    EXPECT_TRUE(ue_dec->left_click);
+
+    // 0x11 use_bed
+    const auto bed = decode_use_bed({0, 0, 0, 5, 0, 0, 0, 0, 1, 64, 0, 0, 0, 2});
+    ASSERT_TRUE(bed.has_value());
+    EXPECT_EQ(bed->entity_id, 5);
+    EXPECT_EQ(bed->y, 64);
+
+    // 0x13 entity_action
+    const auto ea = encode_entity_action(pkt_entity_action{7, 1});
+    ASSERT_TRUE(ea.has_value());
+    EXPECT_EQ((*ea)[0], 0x13U);
+    const auto ea_dec = decode_entity_action({ea->begin() + 1, ea->end()});
+    ASSERT_TRUE(ea_dec.has_value());
+    EXPECT_EQ(ea_dec->action, 1);
+
+    // 0x16 collect_item
+    const auto ci = decode_collect_item({0, 0, 0, 9, 0, 0, 0, 3});
+    ASSERT_TRUE(ci.has_value());
+    EXPECT_EQ(ci->collected_id, 9);
+    EXPECT_EQ(ci->collector_id, 3);
+
+    // 0x17 spawn_object (with thrower velocity)
+    const auto so = decode_spawn_object({
+        0, 0, 0, 11, 60,
+        0, 0, 0, 32, 0, 0, 0, 64, 0, 0, 0, 96,
+        0, 0, 0, 1,
+        0, 10, 0, 20, 0, 30
+    });
+    ASSERT_TRUE(so.has_value());
+    EXPECT_EQ(so->type, 60);
+    EXPECT_EQ(so->vx, 10);
+    EXPECT_EQ(so->vz, 30);
+
+    // 0x19 spawn_painting ("Hi")
+    const auto sp = decode_spawn_painting({
+        0, 0, 0, 12,
+        0, 2, 0, 'H', 0, 'i',
+        0, 0, 0, 1, 0, 0, 0, 64, 0, 0, 0, 2, 0, 0, 0, 3
+    });
+    ASSERT_TRUE(sp.has_value());
+    EXPECT_EQ(sp->title, "Hi");
+    EXPECT_EQ(sp->direction, 3);
+
+    // 0x1A spawn_exp_orb
+    const auto orb = decode_spawn_exp_orb({
+        0, 0, 0, 13, 0, 0, 0, 10, 0, 0, 0, 20, 0, 0, 0, 30, 0, 7
+    });
+    ASSERT_TRUE(orb.has_value());
+    EXPECT_EQ(orb->count, 7);
+
+    // 0x1E entity, 0x23 head_look, 0x26 status, 0x27 attach
+    EXPECT_EQ(decode_entity({0, 0, 0, 4})->entity_id, 4);
+    EXPECT_EQ(decode_entity_head_look({0, 0, 0, 4, 64})->head_yaw, 64);
+    EXPECT_EQ(decode_entity_status({0, 0, 0, 4, 2})->status, 2);
+    EXPECT_EQ(decode_attach_entity({0, 0, 0, 4, 0, 0, 0, 9})->vehicle_id, 9);
+
+    // 0x29 entity_effect, 0x2A remove_entity_effect
+    const auto ef = decode_entity_effect({0, 0, 0, 4, 1, 0, 0, 200});
+    ASSERT_TRUE(ef.has_value());
+    EXPECT_EQ(ef->duration, 200);
+    EXPECT_EQ(decode_remove_entity_effect({0, 0, 0, 4, 1})->effect_id, 1);
+
+    // 0x2B set_experience (0.5F, level=3, total=42)
+    const auto xp = decode_set_experience({0x3F, 0x00, 0x00, 0x00, 0x00, 0x03, 0x00, 0x2A});
+    ASSERT_TRUE(xp.has_value());
+    EXPECT_FLOAT_EQ(xp->bar, 0.5F);
+    EXPECT_EQ(xp->level, 3);
+    EXPECT_EQ(xp->total, 42);
+
+    // 0x36 block_action
+    const auto ba = decode_block_action({0, 0, 0, 1, 0, 64, 0, 0, 0, 2, 1, 5});
+    ASSERT_TRUE(ba.has_value());
+    EXPECT_EQ(ba->byte2, 5);
+
+    // 0x3C explosion (1 offset)
+    const auto ex = decode_explosion({
+        0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0,
+        0x40, 0x80, 0x00, 0x00,
+        0, 0, 0, 1,
+        1, 2, 3
+    });
+    ASSERT_TRUE(ex.has_value());
+    EXPECT_FLOAT_EQ(ex->radius, 4.0F);
+    ASSERT_EQ(ex->records.size(), 1U);
+    EXPECT_EQ(ex->records[0].dy, 2);
+
+    // 0x3D sound_effect, 0x47 thunderbolt
+    EXPECT_EQ(decode_sound_effect({0, 0, 0x03, 0xE8, 0, 0, 0, 1, 64, 0, 0, 0, 2, 0, 0, 0, 0})->effect_id, 1000);
+    EXPECT_EQ(decode_thunderbolt({0, 0, 0, 99, 1, 0, 0, 0, 1, 0, 0, 0, 64, 0, 0, 0, 2})->entity_id, 99);
+
+    // 0x6A confirm_transaction
+    const auto ct = encode_confirm_transaction(pkt_confirm_transaction{1, 12, true});
+    ASSERT_TRUE(ct.has_value());
+    EXPECT_EQ((*ct)[0], 0x6AU);
+    const auto ct_dec = decode_confirm_transaction({ct->begin() + 1, ct->end()});
+    ASSERT_TRUE(ct_dec.has_value());
+    EXPECT_TRUE(ct_dec->accepted);
+
+    // 0x6B creative_inventory_action
+    const auto cia = encode_creative_inventory_action(
+        pkt_creative_inventory_action{36, slot_item{1, 64, 0, {}}});
+    ASSERT_TRUE(cia.has_value());
+    EXPECT_EQ((*cia)[0], 0x6BU);
+    const auto cia_dec = decode_creative_inventory_action({cia->begin() + 1, cia->end()});
+    ASSERT_TRUE(cia_dec.has_value());
+    EXPECT_EQ(cia_dec->slot, 36);
+    EXPECT_EQ(cia_dec->item.item_id, 1);
+
+    // 0x6C enchant_item
+    const auto ei = encode_enchant_item(pkt_enchant_item{2, 1});
+    ASSERT_TRUE(ei.has_value());
+    EXPECT_EQ((*ei)[0], 0x6CU);
+    const auto ei_dec = decode_enchant_item({ei->begin() + 1, ei->end()});
+    ASSERT_TRUE(ei_dec.has_value());
+    EXPECT_EQ(ei_dec->enchantment, 1);
+
+    // 0x83 item_data, 0x84 update_tile_entity, 0xC8 increment_statistic
+    const auto id = decode_item_data({0x01, 0x66, 0x00, 0x03, 0x02, 0xAA, 0xBB});
+    ASSERT_TRUE(id.has_value());
+    EXPECT_EQ(id->data.size(), 2U);
+    const auto ute = decode_update_tile_entity({
+        0, 0, 0, 1, 0, 64, 0, 0, 0, 2, 1,
+        0, 0, 0, 50, 0, 0, 0, 0, 0, 0, 0, 0
+    });
+    ASSERT_TRUE(ute.has_value());
+    EXPECT_EQ(ute->custom1, 50);
+    const auto st = decode_increment_statistic({0, 0, 0x03, 0xE8, 5});
+    ASSERT_TRUE(st.has_value());
+    EXPECT_EQ(st->amount, 5);
+}

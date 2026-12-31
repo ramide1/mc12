@@ -623,4 +623,332 @@ std::optional<std::vector<std::uint8_t>> encode_window_click(const pkt_window_cl
     return w.take_data();
 }
 
+
+std::optional<std::vector<std::uint8_t>> encode_use_entity(const pkt_use_entity& p) {
+    binary_writer w(10);
+    w.write_u8(static_cast<std::uint8_t>(packet_id::use_entity));
+    w.write_i32_be(p.user_id);
+    w.write_i32_be(p.target_id);
+    w.write_bool(p.left_click);
+    return w.take_data();
+}
+
+std::optional<pkt_use_entity> decode_use_entity(const std::vector<std::uint8_t>& body) {
+    binary_reader r(body);
+    const auto user_id = r.read_i32_be();
+    const auto target_id = r.read_i32_be();
+    const auto left_click = r.read_bool();
+    if (!user_id || !target_id || !left_click) return std::nullopt;
+    return pkt_use_entity{*user_id, *target_id, *left_click};
+}
+
+std::optional<pkt_use_bed> decode_use_bed(const std::vector<std::uint8_t>& body) {
+    binary_reader r(body);
+    const auto eid = r.read_i32_be();
+    const auto in_bed = r.read_i8();
+    const auto x = r.read_i32_be();
+    const auto y = r.read_i8();
+    const auto z = r.read_i32_be();
+    if (!eid || !in_bed || !x || !y || !z) return std::nullopt;
+    return pkt_use_bed{*eid, *in_bed, *x, *y, *z};
+}
+
+std::optional<std::vector<std::uint8_t>> encode_entity_action(const pkt_entity_action& p) {
+    binary_writer w(6);
+    w.write_u8(static_cast<std::uint8_t>(packet_id::entity_action));
+    w.write_i32_be(p.entity_id);
+    w.write_i8(p.action);
+    return w.take_data();
+}
+
+std::optional<pkt_entity_action> decode_entity_action(const std::vector<std::uint8_t>& body) {
+    binary_reader r(body);
+    const auto eid = r.read_i32_be();
+    const auto action = r.read_i8();
+    if (!eid || !action) return std::nullopt;
+    return pkt_entity_action{*eid, *action};
+}
+
+std::optional<pkt_collect_item> decode_collect_item(const std::vector<std::uint8_t>& body) {
+    binary_reader r(body);
+    const auto collected = r.read_i32_be();
+    const auto collector = r.read_i32_be();
+    if (!collected || !collector) return std::nullopt;
+    return pkt_collect_item{*collected, *collector};
+}
+
+std::optional<pkt_spawn_object> decode_spawn_object(const std::vector<std::uint8_t>& body) {
+    binary_reader r(body);
+    const auto eid = r.read_i32_be();
+    const auto type = r.read_i8();
+    const auto x = r.read_i32_be();
+    const auto y = r.read_i32_be();
+    const auto z = r.read_i32_be();
+    const auto thrower = r.read_i32_be();
+    if (!eid || !type || !x || !y || !z || !thrower) return std::nullopt;
+    pkt_spawn_object out{*eid, *type, *x, *y, *z, *thrower, 0, 0, 0};
+    if (*thrower > 0) {
+        const auto vx = r.read_i16_be();
+        const auto vy = r.read_i16_be();
+        const auto vz = r.read_i16_be();
+        if (!vx || !vy || !vz) return std::nullopt;
+        out.vx = *vx;
+        out.vy = *vy;
+        out.vz = *vz;
+    }
+    return out;
+}
+
+std::optional<pkt_spawn_painting> decode_spawn_painting(const std::vector<std::uint8_t>& body) {
+    binary_reader r(body);
+    const auto eid = r.read_i32_be();
+    const auto title = r.read_java_utf16be(32);
+    const auto x = r.read_i32_be();
+    const auto y = r.read_i32_be();
+    const auto z = r.read_i32_be();
+    const auto dir = r.read_i32_be();
+    if (!eid || !title || !x || !y || !z || !dir) return std::nullopt;
+    return pkt_spawn_painting{*eid, *title, *x, *y, *z, *dir};
+}
+
+std::optional<pkt_spawn_exp_orb> decode_spawn_exp_orb(const std::vector<std::uint8_t>& body) {
+    binary_reader r(body);
+    const auto eid = r.read_i32_be();
+    const auto x = r.read_i32_be();
+    const auto y = r.read_i32_be();
+    const auto z = r.read_i32_be();
+    const auto count = r.read_i16_be();
+    if (!eid || !x || !y || !z || !count) return std::nullopt;
+    return pkt_spawn_exp_orb{*eid, *x, *y, *z, *count};
+}
+
+std::optional<pkt_entity> decode_entity(const std::vector<std::uint8_t>& body) {
+    binary_reader r(body);
+    const auto eid = r.read_i32_be();
+    if (!eid) return std::nullopt;
+    return pkt_entity{*eid};
+}
+
+std::optional<pkt_entity_head_look> decode_entity_head_look(const std::vector<std::uint8_t>& body) {
+    binary_reader r(body);
+    const auto eid = r.read_i32_be();
+    const auto yaw = r.read_i8();
+    if (!eid || !yaw) return std::nullopt;
+    return pkt_entity_head_look{*eid, *yaw};
+}
+
+std::optional<pkt_entity_status> decode_entity_status(const std::vector<std::uint8_t>& body) {
+    binary_reader r(body);
+    const auto eid = r.read_i32_be();
+    const auto status = r.read_i8();
+    if (!eid || !status) return std::nullopt;
+    return pkt_entity_status{*eid, *status};
+}
+
+std::optional<pkt_attach_entity> decode_attach_entity(const std::vector<std::uint8_t>& body) {
+    binary_reader r(body);
+    const auto eid = r.read_i32_be();
+    const auto vid = r.read_i32_be();
+    if (!eid || !vid) return std::nullopt;
+    return pkt_attach_entity{*eid, *vid};
+}
+
+std::optional<pkt_entity_effect> decode_entity_effect(const std::vector<std::uint8_t>& body) {
+    binary_reader r(body);
+    const auto eid = r.read_i32_be();
+    const auto effect_id = r.read_i8();
+    const auto amp = r.read_i8();
+    const auto dur = r.read_i16_be();
+    if (!eid || !effect_id || !amp || !dur) return std::nullopt;
+    return pkt_entity_effect{*eid, *effect_id, *amp, *dur};
+}
+
+std::optional<pkt_remove_entity_effect> decode_remove_entity_effect(const std::vector<std::uint8_t>& body) {
+    binary_reader r(body);
+    const auto eid = r.read_i32_be();
+    const auto effect_id = r.read_i8();
+    if (!eid || !effect_id) return std::nullopt;
+    return pkt_remove_entity_effect{*eid, *effect_id};
+}
+
+std::optional<pkt_set_experience> decode_set_experience(const std::vector<std::uint8_t>& body) {
+    binary_reader r(body);
+    const auto bar = r.read_f32_be();
+    const auto level = r.read_i16_be();
+    const auto total = r.read_i16_be();
+    if (!bar || !level || !total) return std::nullopt;
+    return pkt_set_experience{*bar, *level, *total};
+}
+
+std::optional<pkt_block_action> decode_block_action(const std::vector<std::uint8_t>& body) {
+    binary_reader r(body);
+    const auto x = r.read_i32_be();
+    const auto y = r.read_i16_be();
+    const auto z = r.read_i32_be();
+    const auto b1 = r.read_i8();
+    const auto b2 = r.read_i8();
+    if (!x || !y || !z || !b1 || !b2) return std::nullopt;
+    return pkt_block_action{*x, *y, *z, *b1, *b2};
+}
+
+std::optional<pkt_explosion> decode_explosion(const std::vector<std::uint8_t>& body) {
+    binary_reader r(body);
+    const auto x = r.read_f64_be();
+    const auto y = r.read_f64_be();
+    const auto z = r.read_f64_be();
+    const auto radius = r.read_f32_be();
+    const auto count = r.read_i32_be();
+    if (!x || !y || !z || !radius || !count || *count < 0) return std::nullopt;
+    pkt_explosion out{*x, *y, *z, *radius, {}};
+    out.records.reserve(static_cast<std::size_t>(*count));
+    for (std::int32_t i = 0; i < *count; ++i) {
+        const auto dx = r.read_i8();
+        const auto dy = r.read_i8();
+        const auto dz = r.read_i8();
+        if (!dx || !dy || !dz) return std::nullopt;
+        out.records.push_back(explosion_offset{*dx, *dy, *dz});
+    }
+    return out;
+}
+
+std::optional<pkt_sound_effect> decode_sound_effect(const std::vector<std::uint8_t>& body) {
+    binary_reader r(body);
+    const auto eid = r.read_i32_be();
+    const auto x = r.read_i32_be();
+    const auto y = r.read_i8();
+    const auto z = r.read_i32_be();
+    const auto data = r.read_i32_be();
+    if (!eid || !x || !y || !z || !data) return std::nullopt;
+    return pkt_sound_effect{*eid, *x, *y, *z, *data};
+}
+
+std::optional<pkt_thunderbolt> decode_thunderbolt(const std::vector<std::uint8_t>& body) {
+    binary_reader r(body);
+    const auto eid = r.read_i32_be();
+    const auto unknown = r.read_i8();
+    const auto x = r.read_i32_be();
+    const auto y = r.read_i32_be();
+    const auto z = r.read_i32_be();
+    if (!eid || !unknown || !x || !y || !z) return std::nullopt;
+    return pkt_thunderbolt{*eid, *unknown, *x, *y, *z};
+}
+
+std::optional<std::vector<std::uint8_t>> encode_confirm_transaction(const pkt_confirm_transaction& p) {
+    binary_writer w(5);
+    w.write_u8(static_cast<std::uint8_t>(packet_id::confirm_transaction));
+    w.write_i8(p.window_id);
+    w.write_i16_be(p.action_number);
+    w.write_bool(p.accepted);
+    return w.take_data();
+}
+
+std::optional<pkt_confirm_transaction> decode_confirm_transaction(const std::vector<std::uint8_t>& body) {
+    binary_reader r(body);
+    const auto wid = r.read_i8();
+    const auto action = r.read_i16_be();
+    const auto accepted = r.read_bool();
+    if (!wid || !action || !accepted) return std::nullopt;
+    return pkt_confirm_transaction{*wid, *action, *accepted};
+}
+
+std::optional<std::vector<std::uint8_t>> encode_creative_inventory_action(
+    const pkt_creative_inventory_action& p) {
+    binary_writer w;
+    w.write_u8(static_cast<std::uint8_t>(packet_id::creative_inventory_action));
+    w.write_i16_be(p.slot);
+    w.write_i16_be(p.item.item_id);
+    if (p.item.item_id >= 0) {
+        w.write_i8(p.item.count);
+        w.write_i16_be(p.item.damage);
+        if (is_nbt_slot_item_125(p.item.item_id)) {
+            if (p.item.nbt_data.empty()) {
+                w.write_i16_be(-1);
+            } else {
+                w.write_i16_be(static_cast<std::int16_t>(p.item.nbt_data.size()));
+                w.write_bytes(p.item.nbt_data.data(), p.item.nbt_data.size());
+            }
+        }
+    }
+    return w.take_data();
+}
+
+std::optional<pkt_creative_inventory_action> decode_creative_inventory_action(
+    const std::vector<std::uint8_t>& body) {
+    binary_reader r(body);
+    const auto slot = r.read_i16_be();
+    const auto item_id = r.read_i16_be();
+    if (!slot || !item_id) return std::nullopt;
+    pkt_creative_inventory_action out{*slot, {}};
+    out.item.item_id = *item_id;
+    if (*item_id >= 0) {
+        const auto cnt = r.read_i8();
+        const auto dmg = r.read_i16_be();
+        if (!cnt || !dmg) return std::nullopt;
+        out.item.count = *cnt;
+        out.item.damage = *dmg;
+        if (is_nbt_slot_item_125(*item_id)) {
+            const auto nbt_len = r.read_i16_be();
+            if (!nbt_len) return std::nullopt;
+            if (*nbt_len > 0) {
+                const auto blob = r.read_bytes(static_cast<std::size_t>(*nbt_len));
+                if (!blob) return std::nullopt;
+                out.item.nbt_data = *blob;
+            }
+        }
+    }
+    return out;
+}
+
+std::optional<std::vector<std::uint8_t>> encode_enchant_item(const pkt_enchant_item& p) {
+    binary_writer w(3);
+    w.write_u8(static_cast<std::uint8_t>(packet_id::enchant_item));
+    w.write_i8(p.window_id);
+    w.write_i8(p.enchantment);
+    return w.take_data();
+}
+
+std::optional<pkt_enchant_item> decode_enchant_item(const std::vector<std::uint8_t>& body) {
+    binary_reader r(body);
+    const auto wid = r.read_i8();
+    const auto ench = r.read_i8();
+    if (!wid || !ench) return std::nullopt;
+    return pkt_enchant_item{*wid, *ench};
+}
+
+std::optional<pkt_item_data> decode_item_data(const std::vector<std::uint8_t>& body) {
+    binary_reader r(body);
+    const auto type = r.read_i16_be();
+    const auto id = r.read_i16_be();
+    const auto len = r.read_u8();
+    if (!type || !id || !len) return std::nullopt;
+    pkt_item_data out{*type, *id, {}};
+    if (*len > 0U) {
+        const auto data = r.read_bytes(static_cast<std::size_t>(*len));
+        if (!data) return std::nullopt;
+        out.data = *data;
+    }
+    return out;
+}
+
+std::optional<pkt_update_tile_entity> decode_update_tile_entity(const std::vector<std::uint8_t>& body) {
+    binary_reader r(body);
+    const auto x = r.read_i32_be();
+    const auto y = r.read_i16_be();
+    const auto z = r.read_i32_be();
+    const auto action = r.read_i8();
+    const auto c1 = r.read_i32_be();
+    const auto c2 = r.read_i32_be();
+    const auto c3 = r.read_i32_be();
+    if (!x || !y || !z || !action || !c1 || !c2 || !c3) return std::nullopt;
+    return pkt_update_tile_entity{*x, *y, *z, *action, *c1, *c2, *c3};
+}
+
+std::optional<pkt_increment_statistic> decode_increment_statistic(const std::vector<std::uint8_t>& body) {
+    binary_reader r(body);
+    const auto stat_id = r.read_i32_be();
+    const auto amount = r.read_i8();
+    if (!stat_id || !amount) return std::nullopt;
+    return pkt_increment_statistic{*stat_id, *amount};
+}
+
 }  // namespace mc125::protocol

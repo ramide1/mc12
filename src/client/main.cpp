@@ -7,6 +7,7 @@
 #include "mc125/render/mob_models.h"
 #include "mc125/render/renderer.h"
 #include "mc125/render/ui_mesh.h"
+#include "mc125/ui/ui_controller.h"
 #include "mc125/world/block_ticks.h"
 #include "mc125/world/enchant_potion.h"
 #include "mc125/world/minecart.h"
@@ -228,6 +229,11 @@ int run_play(const std::string& host, std::uint16_t port, const std::string& use
     double cam_z = session.player().z;
     float cam_yaw = session.player().yaw;
     float cam_pitch = session.player().pitch;
+    mc125::ui::game_options game_opts;
+    (void)mc125::ui::load_options_txt("options.txt", game_opts);
+    bool station_open = false;
+    bool prev_toggle_crafting_mp = false;
+    std::int16_t next_mp_action = 1;
     bool prev_primary = false;
     bool prev_secondary = false;
     auto last_time = std::chrono::steady_clock::now();
@@ -276,6 +282,24 @@ int run_play(const std::string& host, std::uint16_t port, const std::string& use
                     static_cast<std::int16_t>(session.hotbar().selected_index())});
             }
         }
+
+        const bool toggle_craft_mp = input.toggle_crafting && !prev_toggle_crafting_mp;
+        prev_toggle_crafting_mp = input.toggle_crafting;
+        if (toggle_craft_mp) {
+            station_open = !station_open;
+        }
+        if (station_open && (input.ui_click || input.ui_right_click) && session.is_connected()) {
+            const float grid_x = (static_cast<float>(opts.width) - 9.0F * 36.0F) * 0.5F;
+            const float grid_y = (static_cast<float>(opts.height) - 4.0F * 36.0F) * 0.5F;
+            if (const auto slot = mc125::ui::hit_test_inventory_slot(
+                    input.cursor_x, input.cursor_y, grid_x, grid_y)) {
+                const auto pkt = mc125::ui::build_window_click_packet(
+                    0, *slot, input.ui_right_click, input.shift_held,
+                    next_mp_action++, -1, 0, 0);
+                (void)session.send_window_click(pkt);
+            }
+        }
+        window.set_cursor_captured(!station_open);
 
         const bool break_edge = input.primary_action && !prev_primary;
         const bool place_edge = input.secondary_action && !prev_secondary;
@@ -342,6 +366,7 @@ int run_play(const std::string& host, std::uint16_t port, const std::string& use
         ++frames;
     }
 
+    (void)mc125::ui::save_options_txt("options.txt", game_opts);
     session.disconnect();
     return 0;
 }
@@ -428,7 +453,10 @@ int run_singleplayer(const std::string& world_dir, const play_options& opts) {
     mc125::ui::screen_manager screens(mc125::ui::screen_kind::playing);
     mc125::ui::chat_manager chat_log;
     mc125::ui::chat_input chat_in;
+    mc125::ui::game_options sp_opts;
+    (void)mc125::ui::load_options_txt("options.txt", sp_opts);
     mc125::audio::sound_engine sound;
+    sound.set_master_volume(sp_opts.sound);
     sound.set_backend(mc125::audio::create_default_audio_backend());
     if (const auto asset_zip = mc125::assets::zip_reader::open_file("assets/assets.zip"); asset_zip.has_value()) {
         auto bank = std::make_shared<mc125::audio::sound_bank>();
@@ -879,6 +907,7 @@ int run_singleplayer(const std::string& world_dir, const play_options& opts) {
         (void)lw.save_chunk_anvil(world_dir, key.first, key.second);
     }
 
+    (void)mc125::ui::save_options_txt("options.txt", sp_opts);
     lw.set_player_pos(player.x, player.y, player.z);
     (void)lw.save_level_dat(world_dir);
     return 0;

@@ -431,6 +431,201 @@ struct pkt_disconnect {
 [[nodiscard]] std::optional<pkt_multi_block_change> decode_multi_block_change(
     const std::vector<std::uint8_t>& body);
 [[nodiscard]] std::optional<pkt_block_change> decode_block_change(const std::vector<std::uint8_t>& body);
+struct pkt_use_entity {
+    std::int32_t user_id{0};
+    std::int32_t target_id{0};
+    bool left_click{false};
+};
+
+struct pkt_use_bed {
+    std::int32_t entity_id{0};
+    std::int8_t in_bed{0};
+    std::int32_t x{0};
+    std::int8_t y{0};
+    std::int32_t z{0};
+};
+
+struct pkt_entity_action {
+    std::int32_t entity_id{0};
+    std::int8_t action{0};
+};
+
+struct pkt_collect_item {
+    std::int32_t collected_id{0};
+    std::int32_t collector_id{0};
+};
+
+struct pkt_spawn_object {
+    std::int32_t entity_id{0};
+    std::int8_t type{0};
+    std::int32_t x{0};
+    std::int32_t y{0};
+    std::int32_t z{0};
+    std::int32_t thrower_id{0};
+    std::int16_t vx{0};
+    std::int16_t vy{0};
+    std::int16_t vz{0};
+};
+
+struct pkt_spawn_painting {
+    std::int32_t entity_id{0};
+    std::string title;
+    std::int32_t x{0};
+    std::int32_t y{0};
+    std::int32_t z{0};
+    std::int32_t direction{0};
+};
+
+struct pkt_spawn_exp_orb {
+    std::int32_t entity_id{0};
+    std::int32_t x{0};
+    std::int32_t y{0};
+    std::int32_t z{0};
+    std::int16_t count{0};
+};
+
+struct pkt_entity {
+    std::int32_t entity_id{0};
+};
+
+struct pkt_entity_head_look {
+    std::int32_t entity_id{0};
+    std::int8_t head_yaw{0};
+};
+
+struct pkt_entity_status {
+    std::int32_t entity_id{0};
+    std::int8_t status{0};
+};
+
+struct pkt_attach_entity {
+    std::int32_t entity_id{0};
+    std::int32_t vehicle_id{0};
+};
+
+struct pkt_entity_effect {
+    std::int32_t entity_id{0};
+    std::int8_t effect_id{0};
+    std::int8_t amplifier{0};
+    std::int16_t duration{0};
+};
+
+struct pkt_remove_entity_effect {
+    std::int32_t entity_id{0};
+    std::int8_t effect_id{0};
+};
+
+struct pkt_set_experience {
+    float bar{0.0F};
+    std::int16_t level{0};
+    std::int16_t total{0};
+};
+
+struct pkt_block_action {
+    std::int32_t x{0};
+    std::int16_t y{0};
+    std::int32_t z{0};
+    std::int8_t byte1{0};
+    std::int8_t byte2{0};
+};
+
+struct explosion_offset {
+    std::int8_t dx{0};
+    std::int8_t dy{0};
+    std::int8_t dz{0};
+};
+
+struct pkt_explosion {
+    double x{0.0};
+    double y{0.0};
+    double z{0.0};
+    float radius{0.0F};
+    std::vector<explosion_offset> records;
+};
+
+struct pkt_sound_effect {
+    std::int32_t effect_id{0};
+    std::int32_t x{0};
+    std::int8_t y{0};
+    std::int32_t z{0};
+    std::int32_t data{0};
+};
+
+struct pkt_thunderbolt {
+    std::int32_t entity_id{0};
+    std::int8_t unknown{0};
+    std::int32_t x{0};
+    std::int32_t y{0};
+    std::int32_t z{0};
+};
+
+struct pkt_confirm_transaction {
+    std::int8_t window_id{0};
+    std::int16_t action_number{0};
+    bool accepted{false};
+};
+
+struct pkt_creative_inventory_action {
+    std::int16_t slot{0};
+    slot_item item;
+};
+
+struct pkt_enchant_item {
+    std::int8_t window_id{0};
+    std::int8_t enchantment{0};
+};
+
+struct pkt_item_data {
+    std::int16_t item_type{0};
+    std::int16_t item_id{0};
+    std::vector<std::uint8_t> data;
+};
+
+struct pkt_update_tile_entity {
+    std::int32_t x{0};
+    std::int16_t y{0};
+    std::int32_t z{0};
+    std::int8_t action{0};
+    std::int32_t custom1{0};
+    std::int32_t custom2{0};
+    std::int32_t custom3{0};
+};
+
+struct pkt_increment_statistic {
+    std::int32_t statistic_id{0};
+    std::int8_t amount{0};
+};
+
+[[nodiscard]] std::optional<std::vector<std::uint8_t>> encode_use_entity(const pkt_use_entity& p);
+[[nodiscard]] std::optional<pkt_use_entity> decode_use_entity(const std::vector<std::uint8_t>& body);
+[[nodiscard]] std::optional<pkt_use_bed> decode_use_bed(const std::vector<std::uint8_t>& body);
+[[nodiscard]] std::optional<std::vector<std::uint8_t>> encode_entity_action(const pkt_entity_action& p);
+[[nodiscard]] std::optional<pkt_entity_action> decode_entity_action(const std::vector<std::uint8_t>& body);
+[[nodiscard]] std::optional<pkt_collect_item> decode_collect_item(const std::vector<std::uint8_t>& body);
+[[nodiscard]] std::optional<pkt_spawn_object> decode_spawn_object(const std::vector<std::uint8_t>& body);
+[[nodiscard]] std::optional<pkt_spawn_painting> decode_spawn_painting(const std::vector<std::uint8_t>& body);
+[[nodiscard]] std::optional<pkt_spawn_exp_orb> decode_spawn_exp_orb(const std::vector<std::uint8_t>& body);
+[[nodiscard]] std::optional<pkt_entity> decode_entity(const std::vector<std::uint8_t>& body);
+[[nodiscard]] std::optional<pkt_entity_head_look> decode_entity_head_look(const std::vector<std::uint8_t>& body);
+[[nodiscard]] std::optional<pkt_entity_status> decode_entity_status(const std::vector<std::uint8_t>& body);
+[[nodiscard]] std::optional<pkt_attach_entity> decode_attach_entity(const std::vector<std::uint8_t>& body);
+[[nodiscard]] std::optional<pkt_entity_effect> decode_entity_effect(const std::vector<std::uint8_t>& body);
+[[nodiscard]] std::optional<pkt_remove_entity_effect> decode_remove_entity_effect(const std::vector<std::uint8_t>& body);
+[[nodiscard]] std::optional<pkt_set_experience> decode_set_experience(const std::vector<std::uint8_t>& body);
+[[nodiscard]] std::optional<pkt_block_action> decode_block_action(const std::vector<std::uint8_t>& body);
+[[nodiscard]] std::optional<pkt_explosion> decode_explosion(const std::vector<std::uint8_t>& body);
+[[nodiscard]] std::optional<pkt_sound_effect> decode_sound_effect(const std::vector<std::uint8_t>& body);
+[[nodiscard]] std::optional<pkt_thunderbolt> decode_thunderbolt(const std::vector<std::uint8_t>& body);
+[[nodiscard]] std::optional<std::vector<std::uint8_t>> encode_confirm_transaction(const pkt_confirm_transaction& p);
+[[nodiscard]] std::optional<pkt_confirm_transaction> decode_confirm_transaction(const std::vector<std::uint8_t>& body);
+[[nodiscard]] std::optional<std::vector<std::uint8_t>> encode_creative_inventory_action(const pkt_creative_inventory_action& p);
+[[nodiscard]] std::optional<pkt_creative_inventory_action> decode_creative_inventory_action(const std::vector<std::uint8_t>& body);
+[[nodiscard]] std::optional<std::vector<std::uint8_t>> encode_enchant_item(const pkt_enchant_item& p);
+[[nodiscard]] std::optional<pkt_enchant_item> decode_enchant_item(const std::vector<std::uint8_t>& body);
+[[nodiscard]] std::optional<pkt_item_data> decode_item_data(const std::vector<std::uint8_t>& body);
+[[nodiscard]] std::optional<pkt_update_tile_entity> decode_update_tile_entity(const std::vector<std::uint8_t>& body);
+[[nodiscard]] std::optional<pkt_increment_statistic> decode_increment_statistic(const std::vector<std::uint8_t>& body);
+
 [[nodiscard]] std::optional<std::vector<std::uint8_t>> encode_window_click(const pkt_window_click& p);
 [[nodiscard]] std::optional<pkt_set_slot> decode_set_slot(const std::vector<std::uint8_t>& body);
 [[nodiscard]] std::optional<pkt_set_window_items> decode_set_window_items(

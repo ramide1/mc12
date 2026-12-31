@@ -783,4 +783,24 @@ bool client_session::send_held_item_change(const protocol::pkt_held_item_change&
     return frame.has_value() && tcp_.send_all(*frame);
 }
 
+bool client_session::send_window_click(const protocol::pkt_window_click& pkt) {
+    const auto frame = protocol::encode_window_click(pkt);
+    return frame.has_value() && tcp_.send_all(*frame);
+}
+
+bool client_session::send_use_entity(const protocol::pkt_use_entity& pkt) {
+    const auto frame = protocol::encode_use_entity(pkt);
+    return frame.has_value() && tcp_.send_all(*frame);
+}
+
+bool client_session::send_entity_action(const protocol::pkt_entity_action& pkt) {
+    const auto frame = protocol::encode_entity_action(pkt);
+    return frame.has_value() && tcp_.send_all(*frame);
+}
+
+bool client_session::send_enchant_item(const protocol::pkt_enchant_item& pkt) {
+    const auto frame = protocol::encode_enchant_item(pkt);
+    return frame.has_value() && tcp_.send_all(*frame);
+}
+
 }  // namespace mc125::client

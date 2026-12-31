@@ -9,9 +9,9 @@ Clean-room C++17 implementation of **vanilla Minecraft 1.2.5** (MCP 6.2, network
 - **Gamepad / controller compatibility only**: **SDL3** (`-DMC125_ENABLE_SDL3_GAMEPAD=ON`).
 - **Audio backends**: `null` (default headless) and optional **OpenAL** (`-DMC125_ENABLE_OPENAL=ON`) + **libvorbisfile** OGG decoder (`-DMC125_ENABLE_VORBIS=ON`).
 - Assets are loaded from a single user-packaged `assets/assets.zip` archive (gitignored, not included in this repository).
-- CI matrix (`.github/workflows/ci.yml`): **Linux x64, Linux arm64, Windows x64, Windows arm64** (planned switch from MSVC to MSYS2 GCC `UCRT64` / `CLANGARM64`).
+- CI matrix (`.github/workflows/ci.yml`): **Linux x64, Linux arm64, Windows x64 (MSYS2 `UCRT64` GCC), Windows arm64 (MSYS2 `CLANGARM64`)**.
 
-## Implemented Modules (`f09f2a5` + local `0xC9`, 124/124 tests passing)
+## Implemented Modules (V2 parity complete, 135/135 tests passing)
 
 - **`mc125_core_io`**: big-endian binary reader/writer, Modified UTF-8 (`0xC0 0x80` null), Java UTF-16BE with surrogate pairs.
 - **`mc125_java_rng`**: exact 48-bit `java.util.Random` LCG (`0x5DEECE66DULL`, `0xBULL`).
@@ -19,7 +19,7 @@ Clean-room C++17 implementation of **vanilla Minecraft 1.2.5** (MCP 6.2, network
 - **`mc125_assets`**: clean-room ZIP reader (Stored `0` / Deflate `8` + CRC32), clean-room PNG decoder (8-bit non-interlaced, color types `0/2/3/4/6`, `PLTE` + `tRNS`, scanline filters `0..4`, `zlib`), and `texture_loader` (`load_png_from_zip`, `load_terrain_atlas`).
 - **`mc125_nbt`**: NBT tags `0–11` (including `TAG_Int_Array`) with gzip/zlib compression.
 - **`mc125_storage_anvil`**: `.mca` 32×32 chunk region reader/writer (2×4 KiB header sectors, timestamps, zlib/gzip).
-- **`mc125_protocol_29`**: binary codecs for `44/68` vanilla packet IDs (`0x00`, `0x01`, `0x02`, `0x03`, `0x04`, `0x05`, `0x06`, `0x08`, `0x09`, `0x0A`, `0x0B`, `0x0C`, `0x0D`, `0x0E`, `0x0F`, `0x10`, `0x12`, `0x14`, `0x15`, `0x18`, `0x1C`, `0x1D`, `0x1F`, `0x20`, `0x21`, `0x22`, `0x28`, `0x32`, `0x33`, `0x34`, `0x35`, `0x46`, `0x64`, `0x65`, `0x66`, `0x67`, `0x68`, `0x69`, `0x82`, `0xC9` local, `0xCA`, `0xFA`, `0xFE`, `0xFF`).
+- **`mc125_protocol_29`**: binary codecs and safe `client_session` handlers for all `68/68` vanilla packet IDs (`0x00`, `0x01`, `0x02`, `0x03`, `0x04`, `0x05`, `0x06`, `0x08`, `0x09`, `0x0A`, `0x0B`, `0x0C`, `0x0D`, `0x0E`, `0x0F`, `0x10`, `0x12`, `0x14`, `0x15`, `0x18`, `0x1C`, `0x1D`, `0x1F`, `0x20`, `0x21`, `0x22`, `0x28`, `0x32`, `0x33`, `0x34`, `0x35`, `0x46`, `0x64`, `0x65`, `0x66`, `0x67`, `0x68`, `0x69`, `0x82`, `0xC9` local, `0xCA`, `0xFA`, `0xFE`, `0xFF`).
 - **`mc125_audio`**: RIFF WAV decoder (PCM 8/16/24-bit + IEEE 32-bit float), optional OGG Vorbis decoder, `sound_bank::load_from_zip`, material-based block break/step sounds, 3D `play_key_at`, `null_audio_backend`, and RAII `openal_audio_backend` (32 sources).
 - **`mc125_world_state`**:
   - `chunk_section`, `chunk_column`, `world_cache` (`block_light`/`sky_light` + 2-phase BFS `relight_block`).
@@ -54,7 +54,7 @@ python3 scripts/run_compat_tests.py
 python3 scripts/verify_clean_room.py
 ```
 
-Optional backends:
+Optional backends (Debian/Ubuntu packages: `libopenal-dev`, `libvorbis-dev`):
 
 ```bash
 cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release \
