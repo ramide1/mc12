@@ -475,6 +475,49 @@ int run_singleplayer(const std::string& world_dir, const play_options& opts) {
         mc125::input::input_state input{};
         window.poll_events(input);
 
+        if (input.toggle_pause) {
+            if (chat_in.is_open()) {
+                chat_in.close();
+            } else {
+                screens.toggle_pause();
+            }
+        }
+        if (input.open_chat && screens.current() == mc125::ui::screen_kind::playing && !chat_in.is_open()) {
+            chat_in.open();
+        } else if (chat_in.is_open()) {
+            for (const char ch : input.typed_chars) {
+                chat_in.type_char(ch);
+            }
+            if (input.chat_backspace) {
+                chat_in.backspace();
+            }
+            if (input.chat_submit) {
+                (void)chat_in.submit(chat_log);
+            }
+        }
+        if (!screens.captures_cursor() && input.ui_click) {
+            const auto btns = mc125::ui::layout_screen_buttons(
+                screens.current(), static_cast<float>(opts.width), static_cast<float>(opts.height));
+            for (const auto& btn : btns) {
+                if (btn.hit_test(input.cursor_x, input.cursor_y)) {
+                    mc125::ui::apply_menu_action(screens, btn.action);
+                    break;
+                }
+            }
+        }
+        if (station_mode != 0U && (input.ui_click || input.ui_right_click)) {
+            const float grid_x = (static_cast<float>(opts.width) - 9.0F * 36.0F) * 0.5F;
+            const float grid_y = (static_cast<float>(opts.height) - 4.0F * 36.0F) * 0.5F;
+            if (const auto slot = mc125::ui::hit_test_inventory_slot(
+                    input.cursor_x, input.cursor_y, grid_x, grid_y)) {
+                static std::int16_t next_click_action = 1;
+                (void)mc125::ui::build_window_click_packet(
+                    0, *slot, input.ui_right_click, input.shift_held,
+                    next_click_action++, -1, 0, 0);
+            }
+        }
+        window.set_cursor_captured(screens.captures_cursor() && !chat_in.is_open() && station_mode == 0U);
+
         if (input.hotbar_slot >= 0 &&
             input.hotbar_slot < static_cast<std::int8_t>(mc125::world::hotbar::slot_count)) {
             hotbar.select(static_cast<std::size_t>(input.hotbar_slot));

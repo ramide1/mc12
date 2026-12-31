@@ -22,6 +22,7 @@ public:
     [[nodiscard]] bool should_close() const noexcept;
     void poll_events(input::input_state& state) noexcept;
     void swap_buffers() noexcept;
+    void set_cursor_captured(bool captured) noexcept;
 
     [[nodiscard]] int gl_major() const noexcept { return gl_major_; }
     [[nodiscard]] int gl_minor() const noexcept { return gl_minor_; }
@@ -39,6 +40,13 @@ private:
     double last_cursor_y_{0.0};
     double pending_look_dx_{0.0};
     double pending_look_dy_{0.0};
+    bool pending_toggle_pause_{false};
+    bool pending_open_chat_{false};
+    bool pending_chat_submit_{false};
+    bool pending_chat_backspace_{false};
+    bool pending_ui_click_{false};
+    bool pending_ui_right_click_{false};
+    std::string pending_chars_;
 };
 
 }  // namespace mc125::platform

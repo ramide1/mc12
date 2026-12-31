@@ -68,7 +68,13 @@ bool glfw_window::create(int width, int height, const std::string& title) noexce
     });
     glfwSetCursorPosCallback(win, [](GLFWwindow* w, double xpos, double ypos) {
         auto* self = static_cast<glfw_window*>(glfwGetWindowUserPointer(w));
-        if (!self || !self->cursor_captured_) return;
+        if (!self) return;
+        self->last_cursor_x_ = xpos;
+        self->last_cursor_y_ = ypos;
+        if (!self->cursor_captured_) {
+            self->has_last_cursor_ = false;
+            return;
+        }
         if (!self->has_last_cursor_) {
             self->last_cursor_x_ = xpos;
             self->last_cursor_y_ = ypos;
@@ -79,6 +85,35 @@ bool glfw_window::create(int width, int height, const std::string& title) noexce
         self->pending_look_dy_ += ypos - self->last_cursor_y_;
         self->last_cursor_x_ = xpos;
         self->last_cursor_y_ = ypos;
+    });
+    glfwSetCharCallback(win, [](GLFWwindow* w, unsigned int codepoint) {
+        auto* self = static_cast<glfw_window*>(glfwGetWindowUserPointer(w));
+        if (!self) return;
+        if (codepoint >= 32U && codepoint <= 126U && self->pending_chars_.size() < 64U) {
+            self->pending_chars_.push_back(static_cast<char>(codepoint));
+        }
+    });
+    glfwSetKeyCallback(win, [](GLFWwindow* w, int key, int /*scancode*/, int action, int /*mods*/) {
+        auto* self = static_cast<glfw_window*>(glfwGetWindowUserPointer(w));
+        if (!self || (action != GLFW_PRESS && action != GLFW_REPEAT)) return;
+        if (key == GLFW_KEY_ESCAPE && action == GLFW_PRESS) {
+            self->pending_toggle_pause_ = true;
+        } else if (key == GLFW_KEY_T && action == GLFW_PRESS) {
+            self->pending_open_chat_ = true;
+        } else if (key == GLFW_KEY_ENTER && action == GLFW_PRESS) {
+            self->pending_chat_submit_ = true;
+        } else if (key == GLFW_KEY_BACKSPACE) {
+            self->pending_chat_backspace_ = true;
+        }
+    });
+    glfwSetMouseButtonCallback(win, [](GLFWwindow* w, int button, int action, int /*mods*/) {
+        auto* self = static_cast<glfw_window*>(glfwGetWindowUserPointer(w));
+        if (!self || action != GLFW_PRESS || self->cursor_captured_) return;
+        if (button == GLFW_MOUSE_BUTTON_LEFT) {
+            self->pending_ui_click_ = true;
+        } else if (button == GLFW_MOUSE_BUTTON_RIGHT) {
+            self->pending_ui_right_click_ = true;
+        }
     });
     if (glfwRawMouseMotionSupported()) {
         glfwSetInputMode(win, GLFW_RAW_MOUSE_MOTION, GLFW_TRUE);
@@ -117,6 +152,13 @@ void glfw_window::destroy() noexcept {
     last_cursor_y_ = 0.0;
     pending_look_dx_ = 0.0;
     pending_look_dy_ = 0.0;
+    pending_toggle_pause_ = false;
+    pending_open_chat_ = false;
+    pending_chat_submit_ = false;
+    pending_chat_backspace_ = false;
+    pending_ui_click_ = false;
+    pending_ui_right_click_ = false;
+    pending_chars_.clear();
 }
 
 bool glfw_window::should_close() const noexcept {
@@ -165,6 +207,24 @@ void glfw_window::poll_events(input::input_state& state) noexcept {
     state.look_pitch_delta += static_cast<float>(-pending_look_dy_ * mouse_sensitivity);
     pending_look_dx_ = 0.0;
     pending_look_dy_ = 0.0;
+    state.toggle_pause = pending_toggle_pause_;
+    state.open_chat = pending_open_chat_;
+    state.chat_submit = pending_chat_submit_;
+    state.chat_backspace = pending_chat_backspace_;
+    state.ui_click = pending_ui_click_;
+    state.ui_right_click = pending_ui_right_click_;
+    state.shift_held = (glfwGetKey(win, GLFW_KEY_LEFT_SHIFT) == GLFW_PRESS ||
+                        glfwGetKey(win, GLFW_KEY_RIGHT_SHIFT) == GLFW_PRESS);
+    state.cursor_x = static_cast<float>(last_cursor_x_);
+    state.cursor_y = static_cast<float>(last_cursor_y_);
+    state.typed_chars = std::move(pending_chars_);
+    pending_chars_.clear();
+    pending_toggle_pause_ = false;
+    pending_open_chat_ = false;
+    pending_chat_submit_ = false;
+    pending_chat_backspace_ = false;
+    pending_ui_click_ = false;
+    pending_ui_right_click_ = false;
 #else
     (void)state;
 #endif
@@ -174,6 +234,20 @@ void glfw_window::swap_buffers() noexcept {
 #ifdef MC125_HAVE_GLFW
     if (window_) {
         glfwSwapBuffers(static_cast<GLFWwindow*>(window_));
+    }
+#endif
+}
+
+void glfw_window::set_cursor_captured(bool captured) noexcept {
+    if (cursor_captured_ == captured) {
+        return;
+    }
+    cursor_captured_ = captured;
+    has_last_cursor_ = false;
+#ifdef MC125_HAVE_GLFW
+    if (window_) {
+        glfwSetInputMode(static_cast<GLFWwindow*>(window_), GLFW_CURSOR,
+                         captured ? GLFW_CURSOR_DISABLED : GLFW_CURSOR_NORMAL);
     }
 #endif
 }

@@ -2,6 +2,7 @@
 
 #include <cmath>
 #include <cstdint>
+#include <string>
 
 namespace mc125::input {
 
@@ -22,6 +23,18 @@ struct input_state {
     bool craft_action{false};      // F: craft recipe from active station
     std::int8_t hotbar_slot{-1};   // 0..8 when selected this frame, -1 = unchanged
     int hotbar_scroll{0};          // wheel delta for hotbar slot cycling
+
+    // UI / menu / chat bindings (edge-triggered per frame)
+    bool toggle_pause{false};      // Escape
+    bool open_chat{false};         // T
+    bool chat_submit{false};       // Enter
+    bool chat_backspace{false};    // Backspace
+    std::string typed_chars;       // printable ASCII queued this frame
+    bool ui_click{false};          // left click while cursor uncaptured
+    bool ui_right_click{false};    // right click while cursor uncaptured
+    bool shift_held{false};        // Shift modifier for 0x66 window clicks
+    float cursor_x{0.0F};
+    float cursor_y{0.0F};
 
     static float apply_deadzone(float axis, float deadzone = 0.15F) noexcept {
         if (std::fabs(axis) < deadzone) {
