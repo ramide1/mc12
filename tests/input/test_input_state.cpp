@@ -20,4 +20,12 @@ TEST(InputStateTest, DeadzoneAndMergeClampCorrectly) {
     EXPECT_TRUE(state.secondary_action);
 }
 
+TEST(InputStateTest, HotbarDefaultsUnchanged) {
+    input_state state;
+    EXPECT_EQ(state.hotbar_slot, -1);
+    EXPECT_EQ(state.hotbar_scroll, 0);
+    EXPECT_FLOAT_EQ(state.look_yaw_delta, 0.0F);
+    EXPECT_FLOAT_EQ(state.look_pitch_delta, 0.0F);
+}
+
 }  // namespace

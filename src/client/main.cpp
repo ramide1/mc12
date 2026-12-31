@@ -198,6 +198,8 @@ int run_play(const std::string& host, std::uint16_t port, const std::string& use
     double cam_z = session.player().z;
     float cam_yaw = session.player().yaw;
     float cam_pitch = session.player().pitch;
+    bool prev_primary = false;
+    bool prev_secondary = false;
     auto last_time = std::chrono::steady_clock::now();
     std::size_t frames = 0;
 
@@ -245,7 +247,12 @@ int run_play(const std::string& host, std::uint16_t port, const std::string& use
             }
         }
 
-        if ((input.primary_action || input.secondary_action) && session.is_connected()) {
+        const bool break_edge = input.primary_action && !prev_primary;
+        const bool place_edge = input.secondary_action && !prev_secondary;
+        prev_primary = input.primary_action;
+        prev_secondary = input.secondary_action;
+
+        if ((break_edge || place_edge) && session.is_connected()) {
             const double yaw_r = static_cast<double>(cam_yaw) * (static_cast<double>(pi_f) / 180.0);
             const double pitch_r = static_cast<double>(cam_pitch) * (static_cast<double>(pi_f) / 180.0);
             const double cos_p = std::cos(pitch_r);
@@ -253,7 +260,7 @@ int run_play(const std::string& host, std::uint16_t port, const std::string& use
                     session.world(), cam_x, cam_y, cam_z,
                     -std::sin(yaw_r) * cos_p, std::sin(pitch_r), std::cos(yaw_r) * cos_p, 5.0)) {
                 const auto face = face_from_normal(hit->nx, hit->ny, hit->nz);
-                if (input.primary_action) {
+                if (break_edge) {
                     (void)session.send_digging(mc125::protocol::pkt_player_digging{
                         0, hit->x, static_cast<std::uint8_t>(hit->y), hit->z, face});
                     (void)session.send_digging(mc125::protocol::pkt_player_digging{

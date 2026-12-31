@@ -66,6 +66,26 @@ bool glfw_window::create(int width, int height, const std::string& title) noexce
             self->pending_scroll_ += 1;
         }
     });
+    glfwSetCursorPosCallback(win, [](GLFWwindow* w, double xpos, double ypos) {
+        auto* self = static_cast<glfw_window*>(glfwGetWindowUserPointer(w));
+        if (!self || !self->cursor_captured_) return;
+        if (!self->has_last_cursor_) {
+            self->last_cursor_x_ = xpos;
+            self->last_cursor_y_ = ypos;
+            self->has_last_cursor_ = true;
+            return;
+        }
+        self->pending_look_dx_ += xpos - self->last_cursor_x_;
+        self->pending_look_dy_ += ypos - self->last_cursor_y_;
+        self->last_cursor_x_ = xpos;
+        self->last_cursor_y_ = ypos;
+    });
+    if (glfwRawMouseMotionSupported()) {
+        glfwSetInputMode(win, GLFW_RAW_MOUSE_MOTION, GLFW_TRUE);
+    }
+    glfwSetInputMode(win, GLFW_CURSOR, GLFW_CURSOR_DISABLED);
+    cursor_captured_ = true;
+    has_last_cursor_ = false;
     glfwMakeContextCurrent(win);
     glfwSwapInterval(1);
     return true;
@@ -91,6 +111,12 @@ void glfw_window::destroy() noexcept {
     gl_major_ = 0;
     gl_minor_ = 0;
     pending_scroll_ = 0;
+    cursor_captured_ = false;
+    has_last_cursor_ = false;
+    last_cursor_x_ = 0.0;
+    last_cursor_y_ = 0.0;
+    pending_look_dx_ = 0.0;
+    pending_look_dy_ = 0.0;
 }
 
 bool glfw_window::should_close() const noexcept {
@@ -127,6 +153,16 @@ void glfw_window::poll_events(input::input_state& state) noexcept {
     }
     state.hotbar_scroll = pending_scroll_;
     pending_scroll_ = 0;
+    if (glfwGetKey(win, GLFW_KEY_ESCAPE) == GLFW_PRESS && cursor_captured_) {
+        glfwSetInputMode(win, GLFW_CURSOR, GLFW_CURSOR_NORMAL);
+        cursor_captured_ = false;
+        has_last_cursor_ = false;
+    }
+    constexpr double mouse_sensitivity = 0.02;
+    state.look_yaw_delta += static_cast<float>(pending_look_dx_ * mouse_sensitivity);
+    state.look_pitch_delta += static_cast<float>(-pending_look_dy_ * mouse_sensitivity);
+    pending_look_dx_ = 0.0;
+    pending_look_dy_ = 0.0;
 #else
     (void)state;
 #endif

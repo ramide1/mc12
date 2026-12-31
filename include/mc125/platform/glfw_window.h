@@ -33,6 +33,12 @@ private:
     int gl_major_{0};
     int gl_minor_{0};
     int pending_scroll_{0};
+    bool cursor_captured_{false};
+    bool has_last_cursor_{false};
+    double last_cursor_x_{0.0};
+    double last_cursor_y_{0.0};
+    double pending_look_dx_{0.0};
+    double pending_look_dy_{0.0};
 };
 
 }  // namespace mc125::platform
