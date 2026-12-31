@@ -22,12 +22,18 @@ bool glfw_window::create(int width, int height, const std::string& title) noexce
         int minor;
         int profile;
     };
-    // Try OpenGL 4.x -> 3.x Core first; fall back down to OpenGL 1.0 compatibility
+    // Try OpenGL 4.x -> 3.x Core -> 3.0 -> 2.x -> 1.x -> 1.0 compatibility
     constexpr gl_attempt attempts[] = {
         {4, 6, GLFW_OPENGL_CORE_PROFILE},
         {4, 1, GLFW_OPENGL_CORE_PROFILE},
         {3, 3, GLFW_OPENGL_CORE_PROFILE},
         {3, 0, GLFW_OPENGL_ANY_PROFILE},
+        {2, 1, GLFW_OPENGL_ANY_PROFILE},
+        {2, 0, GLFW_OPENGL_ANY_PROFILE},
+        {1, 5, GLFW_OPENGL_ANY_PROFILE},
+        {1, 4, GLFW_OPENGL_ANY_PROFILE},
+        {1, 2, GLFW_OPENGL_ANY_PROFILE},
+        {1, 1, GLFW_OPENGL_ANY_PROFILE},
         {1, 0, GLFW_OPENGL_ANY_PROFILE},
     };
 

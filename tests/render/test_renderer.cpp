@@ -1,0 +1,48 @@
+#include "mc125/render/renderer.h"
+
+#include <gtest/gtest.h>
+
+#include <vector>
+
+namespace {
+
+using namespace mc125::render;
+
+TEST(RendererTest, SelectsCorrectBackendAcrossAllOpenGlVersions) {
+    EXPECT_EQ(select_gl_backend(0, 9), gl_backend::none);
+    EXPECT_EQ(select_gl_backend(1, 0), gl_backend::gl_1x_fixed);
+    EXPECT_EQ(select_gl_backend(1, 5), gl_backend::gl_1x_fixed);
+    EXPECT_EQ(select_gl_backend(2, 0), gl_backend::gl_2x_compat);
+    EXPECT_EQ(select_gl_backend(2, 1), gl_backend::gl_2x_compat);
+    EXPECT_EQ(select_gl_backend(2, 2), gl_backend::gl_2x_compat);
+    EXPECT_EQ(select_gl_backend(3, 0), gl_backend::gl_3x_4x_core);
+    EXPECT_EQ(select_gl_backend(3, 3), gl_backend::gl_3x_4x_core);
+    EXPECT_EQ(select_gl_backend(4, 6), gl_backend::gl_3x_4x_core);
+}
+
+TEST(RendererTest, PerspectiveAndViewMatricesAreValid) {
+    const auto proj = make_perspective(70.0F, 16.0F / 9.0F, 0.05F, 256.0F);
+    EXPECT_GT(proj[0], 0.0F);
+    EXPECT_GT(proj[5], 0.0F);
+    EXPECT_FLOAT_EQ(proj[11], -1.0F);
+
+    const camera cam{10.0F, 64.0F, -5.0F, 0.0F, 0.0F, 70.0F, 0.05F, 256.0F};
+    const auto view = make_view_matrix(cam);
+    EXPECT_FLOAT_EQ(view[12], -10.0F);
+    EXPECT_FLOAT_EQ(view[13], -64.0F);
+    EXPECT_FLOAT_EQ(view[14], 5.0F);
+}
+
+TEST(RendererTest, RenderFrameCountsIndexedVerticesHeadlessly) {
+    renderer r;
+    ASSERT_TRUE(r.init(1, 0));
+    EXPECT_EQ(r.active_backend(), gl_backend::gl_1x_fixed);
+
+    chunk_mesh mesh;
+    mesh.vertices.resize(4);
+    mesh.indices = {0, 1, 2, 0, 2, 3};
+    r.render_frame(1280, 720, camera{}, {mesh});
+    EXPECT_EQ(r.last_draw_vertices(), 6U);
+}
+
+}  // namespace

@@ -100,9 +100,10 @@ target_link_libraries(mc125_world_state
     PRIVATE mc125_compiler_flags
 )
 
-# Module: render (headless chunk mesher)
+# Module: render (headless chunk mesher + OpenGL 1.0-4.x renderer)
 add_library(mc125_render STATIC
     src/render/chunk_mesher.cpp
+    src/render/renderer.cpp
 )
 target_include_directories(mc125_render PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
 target_link_libraries(mc125_render
@@ -120,8 +121,11 @@ target_link_libraries(mc125_platform PRIVATE mc125_compiler_flags)
 
 if(MC125_ENABLE_GLFW)
     find_package(glfw3 REQUIRED)
+    find_package(OpenGL REQUIRED)
     target_compile_definitions(mc125_platform PUBLIC MC125_HAVE_GLFW)
-    target_link_libraries(mc125_platform PUBLIC glfw)
+    target_link_libraries(mc125_platform PUBLIC glfw OpenGL::GL)
+    target_compile_definitions(mc125_render PUBLIC MC125_HAVE_GLFW)
+    target_link_libraries(mc125_render PUBLIC glfw OpenGL::GL)
 endif()
 
 if(MC125_ENABLE_SDL3_GAMEPAD)
@@ -165,6 +169,7 @@ if(MC125_BUILD_TESTS)
         tests/protocol/test_protocol_29.cpp
         tests/world/test_chunk.cpp
         tests/render/test_chunk_mesher.cpp
+        tests/render/test_renderer.cpp
         tests/input/test_input_state.cpp
     )
     target_link_libraries(mc125_tests
