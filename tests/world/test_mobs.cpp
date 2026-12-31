@@ -1,0 +1,39 @@
+#include "mc125/world/mobs.h"
+#include "mc125/world/local_world.h"
+
+#include <gtest/gtest.h>
+
+using namespace mc125::world;
+
+TEST(MobsTest, PassiveMobWandersDeterministicallyAndLandsOnGround) {
+    local_world lw;
+    lw.generate_flat_chunk(0, 0);
+
+    mob_manager a(12345LL);
+    mob_manager b(12345LL);
+    (void)a.spawn(mob_type::pig, 8.5, 6.0, 8.5);
+    (void)b.spawn(mob_type::pig, 8.5, 6.0, 8.5);
+
+    for (int i = 0; i < 80; ++i) {
+        a.tick(lw.world());
+        b.tick(lw.world());
+    }
+
+    ASSERT_EQ(a.size(), 1U);
+    EXPECT_DOUBLE_EQ(a.all()[0].x, b.all()[0].x);
+    EXPECT_DOUBLE_EQ(a.all()[0].y, 4.0);
+    EXPECT_DOUBLE_EQ(a.all()[0].z, b.all()[0].z);
+
+    entity_tracker tracker;
+    a.sync_to_tracker(tracker);
+    EXPECT_EQ(tracker.size(), 1U);
+}
+
+TEST(MobsTest, DamageRemovesMobWhenHealthDepleted) {
+    mob_manager mobs(7LL);
+    const auto id = mobs.spawn(mob_type::chicken, 0.0, 4.0, 0.0);  // health=4
+    EXPECT_FALSE(mobs.damage(id, 2));
+    EXPECT_EQ(mobs.size(), 1U);
+    EXPECT_TRUE(mobs.damage(id, 2));
+    EXPECT_TRUE(mobs.empty());
+}

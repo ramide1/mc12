@@ -99,6 +99,8 @@ add_library(mc125_world_state STATIC
     src/world/crafting.cpp
     src/world/furnace.cpp
     src/world/block_ticks.cpp
+    src/world/item_drops.cpp
+    src/world/mobs.cpp
     src/world/local_world.cpp
     src/world/physics.cpp
     src/world/raycast.cpp
@@ -188,6 +190,8 @@ if(MC125_BUILD_TESTS)
         tests/world/test_crafting.cpp
         tests/world/test_furnace.cpp
         tests/world/test_block_ticks.cpp
+        tests/world/test_item_drops.cpp
+        tests/world/test_mobs.cpp
         tests/render/test_chunk_mesher.cpp
         tests/render/test_renderer.cpp
         tests/input/test_input_state.cpp

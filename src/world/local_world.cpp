@@ -451,6 +451,27 @@ bool local_world::save_chunk_anvil(const std::string& world_dir,
         te["Items"] = nbt::tag{std::move(items)};
         tile_entities.elements.push_back(nbt::tag{std::move(te)});
     }
+    for (const auto& kv : chests_) {
+        const auto [cx, cy, cz] = kv.first;
+        const auto ccx = cx >= 0 ? cx / 16 : (cx - 15) / 16;
+        const auto ccz = cz >= 0 ? cz / 16 : (cz - 15) / 16;
+        if (ccx != chunk_x || ccz != chunk_z) continue;
+        const auto& cs = kv.second;
+        nbt::compound_tag te;
+        te["id"] = nbt::tag{std::string{"Chest"}};
+        te["x"] = nbt::tag{cx};
+        te["y"] = nbt::tag{cy};
+        te["z"] = nbt::tag{cz};
+        nbt::list_tag items;
+        items.element_type = nbt::tag_type::compound;
+        for (std::size_t slot = 0; slot < cs.slots.size(); ++slot) {
+            if (!cs.slots[slot].empty()) {
+                items.elements.push_back(make_slot_tag(static_cast<std::int8_t>(slot), cs.slots[slot]));
+            }
+        }
+        te["Items"] = nbt::tag{std::move(items)};
+        tile_entities.elements.push_back(nbt::tag{std::move(te)});
+    }
     if (!tile_entities.elements.empty()) {
         level["TileEntities"] = nbt::tag{std::move(tile_entities)};
     }
@@ -516,7 +537,7 @@ bool local_world::load_chunk_anvil(const std::string& world_dir,
                 if (!te) continue;
                 const auto* id_val = find_in_compound(*te, "id");
                 const auto* id_str = id_val ? std::get_if<std::string>(&id_val->value) : nullptr;
-                if (!id_str || *id_str != "Furnace") continue;
+                if (!id_str || (*id_str != "Furnace" && *id_str != "Chest")) continue;
                 const auto* xv = find_in_compound(*te, "x");
                 const auto* yv = find_in_compound(*te, "y");
                 const auto* zv = find_in_compound(*te, "z");
@@ -524,6 +545,30 @@ bool local_world::load_chunk_anvil(const std::string& world_dir,
                 const auto* yp = yv ? std::get_if<std::int32_t>(&yv->value) : nullptr;
                 const auto* zp = zv ? std::get_if<std::int32_t>(&zv->value) : nullptr;
                 if (!xp || !yp || !zp) continue;
+                if (*id_str == "Chest") {
+                    chest_state cs;
+                    if (const auto* items_val = find_in_compound(*te, "Items")) {
+                        if (const auto* items = std::get_if<nbt::list_tag>(&items_val->value)) {
+                            for (const auto& ielem : items->elements) {
+                                const auto* it = std::get_if<nbt::compound_tag>(&ielem.value);
+                                if (!it) continue;
+                                const auto* sv = find_in_compound(*it, "Slot");
+                                const auto* iiv = find_in_compound(*it, "id");
+                                const auto* cnv = find_in_compound(*it, "Count");
+                                const auto* dmv = find_in_compound(*it, "Damage");
+                                const auto* sp = sv ? std::get_if<std::int8_t>(&sv->value) : nullptr;
+                                const auto* iip = iiv ? std::get_if<std::int16_t>(&iiv->value) : nullptr;
+                                const auto* cnp = cnv ? std::get_if<std::int8_t>(&cnv->value) : nullptr;
+                                const auto* dmp = dmv ? std::get_if<std::int16_t>(&dmv->value) : nullptr;
+                                if (!sp || !iip || !cnp || *cnp <= 0 || *sp < 0 || *sp >= 27) continue;
+                                cs.slots[static_cast<std::size_t>(*sp)] = item_stack{
+                                    *iip, static_cast<std::uint8_t>(*cnp), dmp ? *dmp : std::int16_t{0}};
+                            }
+                        }
+                    }
+                    chests_[std::make_tuple(*xp, *yp, *zp)] = cs;
+                    continue;
+                }
                 furnace_state fs;
                 if (const auto* bv = find_in_compound(*te, "BurnTime")) {
                     if (const auto* bp = std::get_if<std::int16_t>(&bv->value)) {

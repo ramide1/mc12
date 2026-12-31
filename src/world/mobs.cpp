@@ -1,0 +1,109 @@
+#include "mc125/world/mobs.h"
+
+#include <algorithm>
+#include <cmath>
+
+namespace mc125::world {
+
+namespace {
+
+constexpr double k_pi = 3.14159265358979323846;
+constexpr double k_gravity = 0.08;
+constexpr double k_wander_speed = 0.05;
+
+bool is_solid_block(const world_cache& world, double x, double y, double z) noexcept {
+    const auto bx = static_cast<std::int32_t>(std::floor(x));
+    const auto by = static_cast<std::int32_t>(std::floor(y));
+    const auto bz = static_cast<std::int32_t>(std::floor(z));
+    if (by < 0 || by >= 256) return false;
+    const auto id = world.get_block_id(bx, by, bz);
+    return id != 0U && id != 8U && id != 9U && id != 10U && id != 11U;
+}
+
+}  // namespace
+
+std::int32_t mob_manager::spawn(mob_type type, double x, double y, double z) {
+    passive_mob m;
+    m.entity_id = next_id_++;
+    m.type = type;
+    m.x = x;
+    m.y = y;
+    m.z = z;
+    m.health = (type == mob_type::chicken) ? std::int16_t{4}
+               : (type == mob_type::sheep) ? std::int16_t{8}
+                                           : std::int16_t{10};
+    m.wander_ticks_left = 20;
+    mobs_.push_back(m);
+    return m.entity_id;
+}
+
+void mob_manager::tick(const world_cache& world) {
+    for (auto& m : mobs_) {
+        if (m.wander_ticks_left <= 0) {
+            m.wander_ticks_left = 40 + rng_.next_int(60);
+            if (rng_.next_int(3) == 0) {
+                m.vx = 0.0;
+                m.vz = 0.0;
+            } else {
+                m.yaw_deg = rng_.next_float() * 360.0F;
+                const double rad = static_cast<double>(m.yaw_deg) * (k_pi / 180.0);
+                m.vx = -std::sin(rad) * k_wander_speed;
+                m.vz = std::cos(rad) * k_wander_speed;
+            }
+        } else {
+            --m.wander_ticks_left;
+        }
+
+        const double nx = m.x + m.vx;
+        const double nz = m.z + m.vz;
+        if (!is_solid_block(world, nx, m.y + 0.1, m.z)) {
+            m.x = nx;
+        } else {
+            m.vx = 0.0;
+        }
+        if (!is_solid_block(world, m.x, m.y + 0.1, nz)) {
+            m.z = nz;
+        } else {
+            m.vz = 0.0;
+        }
+
+        m.vy -= k_gravity;
+        const double ny = m.y + m.vy;
+        if (m.vy < 0.0 && is_solid_block(world, m.x, ny, m.z)) {
+            m.y = std::floor(ny) + 1.0;
+            m.vy = 0.0;
+        } else {
+            m.y = ny;
+        }
+    }
+}
+
+bool mob_manager::damage(std::int32_t entity_id, std::int16_t amount) {
+    if (amount <= 0) return false;
+    for (auto it = mobs_.begin(); it != mobs_.end(); ++it) {
+        if (it->entity_id == entity_id) {
+            it->health = static_cast<std::int16_t>(it->health - amount);
+            if (it->health <= 0) {
+                mobs_.erase(it);
+                return true;
+            }
+            return false;
+        }
+    }
+    return false;
+}
+
+void mob_manager::sync_to_tracker(entity_tracker& tracker) const {
+    for (const auto& m : mobs_) {
+        tracked_entity te;
+        te.entity_id = m.entity_id;
+        te.kind = entity_kind::mob;
+        te.mob_type = static_cast<std::int8_t>(m.type);
+        te.raw_x = static_cast<std::int32_t>(std::llround(m.x * 32.0));
+        te.raw_y = static_cast<std::int32_t>(std::llround(m.y * 32.0));
+        te.raw_z = static_cast<std::int32_t>(std::llround(m.z * 32.0));
+        tracker.upsert(te);
+    }
+}
+
+}  // namespace mc125::world

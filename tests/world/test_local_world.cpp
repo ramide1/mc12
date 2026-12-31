@@ -115,4 +115,35 @@ TEST(LocalWorldTest, PersistsFurnaceTileEntityInAnvil) {
     std::filesystem::remove_all(tmp_dir, ec);
 }
 
+
+TEST(LocalWorldTest, PersistsChestTileEntityInAnvil) {
+    const auto tmp_dir = std::filesystem::temp_directory_path() / "mc125_test_chest_te";
+    std::error_code ec;
+    std::filesystem::remove_all(tmp_dir, ec);
+
+    {
+        mc125::world::local_world lw;
+        lw.generate_flat_chunk(0, 0);
+        lw.world().set_block(6, 4, 6, 54U, 0U);
+        mc125::world::chest_state cs;
+        cs.slots[0] = {264, 5, 0};   // diamond
+        cs.slots[26] = {50, 32, 0};  // torch
+        lw.chests()[std::make_tuple(6, 4, 6)] = cs;
+        ASSERT_TRUE(lw.save_chunk_anvil(tmp_dir.string(), 0, 0));
+    }
+
+    {
+        mc125::world::local_world loaded;
+        ASSERT_TRUE(loaded.load_chunk_anvil(tmp_dir.string(), 0, 0));
+        const auto it = loaded.chests().find(std::make_tuple(6, 4, 6));
+        ASSERT_NE(it, loaded.chests().end());
+        EXPECT_EQ(it->second.slots[0].item_id, 264);
+        EXPECT_EQ(it->second.slots[0].count, 5U);
+        EXPECT_EQ(it->second.slots[26].item_id, 50);
+        EXPECT_EQ(it->second.slots[26].count, 32U);
+    }
+
+    std::filesystem::remove_all(tmp_dir, ec);
+}
+
 }  // namespace

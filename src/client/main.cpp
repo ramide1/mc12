@@ -8,6 +8,8 @@
 #include "mc125/world/block_ticks.h"
 #include "mc125/world/crafting.h"
 #include "mc125/world/furnace.h"
+#include "mc125/world/item_drops.h"
+#include "mc125/world/mobs.h"
 #include "mc125/world/inventory.h"
 #include "mc125/world/local_world.h"
 #include "mc125/world/physics.h"
@@ -406,6 +408,11 @@ int run_singleplayer(const std::string& world_dir, const play_options& opts) {
     std::uint8_t station_mode = 0;  // 0=none, 2=2x2 crafting, 3=3x3 table, 4=furnace
     std::tuple<std::int32_t, std::int32_t, std::int32_t> active_furnace_pos{0, 0, 0};
     auto& furnaces = lw.furnaces();
+    mc125::world::item_drop_manager item_drops;
+    mc125::world::entity_tracker drop_tracker;
+    mc125::world::mob_manager mobs(lw.seed());
+    (void)mobs.spawn(mc125::world::mob_type::pig, player.x + 4.0, player.y, player.z + 4.0);
+    (void)mobs.spawn(mc125::world::mob_type::sheep, player.x - 4.0, player.y, player.z + 3.0);
     auto schedule_block_updates = [&](std::int32_t bx, std::int32_t by, std::int32_t bz) {
         constexpr std::int32_t k_dirs[7][3] = {
             {0, 0, 0}, {1, 0, 0}, {-1, 0, 0}, {0, 1, 0}, {0, -1, 0}, {0, 0, 1}, {0, 0, -1}
@@ -522,7 +529,11 @@ int run_singleplayer(const std::string& world_dir, const play_options& opts) {
                 if (break_edge) {
                     const std::uint16_t broken = lw.world().get_block_id(hit->x, hit->y, hit->z);
                     if (broken > 0U && broken <= 255U) {
-                        (void)hotbar.add_item(static_cast<std::int16_t>(broken), 1U);
+                        (void)item_drops.spawn(
+                            static_cast<double>(hit->x) + 0.5,
+                            static_cast<double>(hit->y) + 0.5,
+                            static_cast<double>(hit->z) + 0.5,
+                            static_cast<std::int16_t>(broken), 1U);
                     }
                     lw.world().set_block(hit->x, hit->y, hit->z, 0, 0);
                     lw.world().relight_block(hit->x, hit->y, hit->z);
@@ -587,6 +598,11 @@ int run_singleplayer(const std::string& world_dir, const play_options& opts) {
         cam.yaw_deg = cam_yaw;
         cam.pitch_deg = cam_pitch;
 
+        if (!item_drops.empty() || !mobs.empty()) {
+            item_drops.sync_to_tracker(drop_tracker);
+            mobs.sync_to_tracker(drop_tracker);
+            frame_meshes.push_back(mc125::render::build_entity_mesh(drop_tracker));
+        }
         r.set_world_time(lw.time());
         r.render_frame(opts.width, opts.height, cam, frame_meshes);
         auto hud_st = make_hud_state(hotbar);
@@ -609,6 +625,9 @@ int run_singleplayer(const std::string& world_dir, const play_options& opts) {
             std::size_t executed_ticks = 0U;
             for (int t = 0; t < ticks; ++t) {
                 executed_ticks += tick_scheduler.tick(lw.world());
+                item_drops.tick(lw.world());
+                mobs.tick(lw.world());
+                (void)item_drops.collect_near(player.x, player.y + 0.5, player.z, 1.5, hotbar);
                 for (auto& kv : furnaces) {
                     const bool was_burning = kv.second.is_burning();
                     kv.second.tick();

@@ -4,12 +4,18 @@
 #include "mc125/world/furnace.h"
 #include "mc125/world/inventory.h"
 
+#include <array>
 #include <cstdint>
 #include <map>
 #include <string>
 #include <tuple>
 
 namespace mc125::world {
+
+// Vanilla MC 1.2.5 single chest container (27 slots).
+struct chest_state {
+    std::array<item_stack, 27> slots{};
+};
 
 // Minimal clean-room single-player world manager for vanilla MC 1.2.5 (Anvil 19133).
 class local_world {
@@ -65,6 +71,8 @@ public:
     using furnace_key = std::tuple<std::int32_t, std::int32_t, std::int32_t>;
     [[nodiscard]] std::map<furnace_key, furnace_state>& furnaces() noexcept { return furnaces_; }
     [[nodiscard]] const std::map<furnace_key, furnace_state>& furnaces() const noexcept { return furnaces_; }
+    [[nodiscard]] std::map<furnace_key, chest_state>& chests() noexcept { return chests_; }
+    [[nodiscard]] const std::map<furnace_key, chest_state>& chests() const noexcept { return chests_; }
 
     [[nodiscard]] world_cache& world() noexcept { return world_; }
     [[nodiscard]] const world_cache& world() const noexcept { return world_; }
@@ -82,6 +90,7 @@ private:
     bool has_player_pos_{false};
     hotbar hotbar_;
     std::map<furnace_key, furnace_state> furnaces_;
+    std::map<furnace_key, chest_state> chests_;
     world_cache world_;
 };
 
