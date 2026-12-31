@@ -5,6 +5,7 @@
 #include "mc125/platform/glfw_window.h"
 #include "mc125/render/chunk_mesher.h"
 #include "mc125/render/renderer.h"
+#include "mc125/world/inventory.h"
 #include "mc125/world/local_world.h"
 #include "mc125/world/physics.h"
 #include "mc125/world/raycast.h"
@@ -331,6 +332,10 @@ int run_singleplayer(const std::string& world_dir, const play_options& opts) {
     };
 
     std::vector<mc125::render::chunk_mesh> frame_meshes;
+    mc125::world::hotbar hotbar;
+    (void)hotbar.add_item(4, 64);   // cobblestone
+    (void)hotbar.add_item(3, 64);   // dirt
+    (void)hotbar.add_item(89, 16);  // glowstone
     mc125::world::player_body player{};
     player.x = static_cast<double>(lw.spawn_x()) + 0.5;
     player.y = static_cast<double>(lw.spawn_y());
@@ -406,15 +411,22 @@ int run_singleplayer(const std::string& world_dir, const play_options& opts) {
             if (const auto hit = mc125::world::raycast_blocks(
                     lw.world(), cam_x, cam_y, cam_z, dir_x, dir_y, dir_z, 5.0)) {
                 if (break_edge) {
+                    const std::uint16_t broken = lw.world().get_block_id(hit->x, hit->y, hit->z);
+                    if (broken > 0U && broken <= 255U) {
+                        (void)hotbar.add_item(static_cast<std::int16_t>(broken), 1U);
+                    }
                     lw.world().apply_block_change(
                         mc125::protocol::pkt_block_change{hit->x, static_cast<std::int8_t>(hit->y), hit->z, 0, 0});
                     lw.world().relight_block(hit->x, hit->y, hit->z);
                     mark_block_dirty(hit->x, hit->z);
-                } else if (hit->place_y >= 0 && hit->place_y < 256) {
-                    lw.world().apply_block_change(
-                        mc125::protocol::pkt_block_change{hit->place_x, static_cast<std::int8_t>(hit->place_y), hit->place_z, 4, 0});
-                    lw.world().relight_block(hit->place_x, hit->place_y, hit->place_z);
-                    mark_block_dirty(hit->place_x, hit->place_z);
+                } else if (hit->place_y >= 0 && hit->place_y < 256 && !hotbar.selected().empty()) {
+                    const auto place_id = static_cast<std::int8_t>(hotbar.selected().item_id);
+                    if (hotbar.consume_selected()) {
+                        lw.world().apply_block_change(
+                            mc125::protocol::pkt_block_change{hit->place_x, static_cast<std::int8_t>(hit->place_y), hit->place_z, place_id, 0});
+                        lw.world().relight_block(hit->place_x, hit->place_y, hit->place_z);
+                        mark_block_dirty(hit->place_x, hit->place_z);
+                    }
                 }
             }
         }

@@ -95,6 +95,7 @@ target_link_libraries(mc125_protocol_29
 # Module: world-state
 add_library(mc125_world_state STATIC
     src/world/chunk.cpp
+    src/world/inventory.cpp
     src/world/local_world.cpp
     src/world/physics.cpp
     src/world/raycast.cpp
@@ -175,6 +176,7 @@ if(MC125_BUILD_TESTS)
         tests/storage/test_anvil_region.cpp
         tests/protocol/test_protocol_29.cpp
         tests/world/test_chunk.cpp
+        tests/world/test_inventory.cpp
         tests/world/test_local_world.cpp
         tests/world/test_physics.cpp
         tests/world/test_raycast.cpp
