@@ -136,6 +136,7 @@ add_library(mc125_world_state STATIC
     src/world/player_vitals.cpp
     src/ui/screens.cpp
     src/ui/chat.cpp
+    src/ui/ui_controller.cpp
     src/world/weather.cpp
     src/world/local_world.cpp
     src/world/physics.cpp
@@ -239,6 +240,7 @@ if(MC125_BUILD_TESTS)
         tests/audio/test_sound_engine.cpp
         tests/ui/test_screens.cpp
         tests/ui/test_chat.cpp
+        tests/ui/test_ui_controller.cpp
         tests/world/test_weather.cpp
         tests/render/test_chunk_mesher.cpp
         tests/render/test_renderer.cpp
