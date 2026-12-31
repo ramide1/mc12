@@ -27,12 +27,16 @@ enum class packet_id : std::uint8_t {
     player_block_placement = 0x0F,
     held_item_change = 0x10,
     animation = 0x12,
+    named_entity_spawn = 0x14,
+    pickup_spawn = 0x15,
+    mob_spawn = 0x18,
     entity_velocity = 0x1C,
     destroy_entity = 0x1D,
     entity_relative_move = 0x1F,
     entity_look = 0x20,
     entity_look_move = 0x21,
     entity_teleport = 0x22,
+    entity_metadata = 0x28,
     pre_chunk = 0x32,
     map_chunk = 0x33,
     multi_block_change = 0x34,
@@ -140,6 +144,30 @@ struct pkt_entity_teleport {
     std::int32_t z{0};
     std::int8_t yaw{0};
     std::int8_t pitch{0};
+};
+
+struct pkt_named_entity_spawn {
+    std::int32_t entity_id{0};
+    std::string username;
+    std::int32_t x{0};
+    std::int32_t y{0};
+    std::int32_t z{0};
+    std::int8_t yaw{0};
+    std::int8_t pitch{0};
+    std::int16_t current_item{0};
+};
+
+struct pkt_pickup_spawn {
+    std::int32_t entity_id{0};
+    std::int16_t item_id{0};
+    std::int8_t count{0};
+    std::int16_t damage{0};
+    std::int32_t x{0};
+    std::int32_t y{0};
+    std::int32_t z{0};
+    std::int8_t yaw{0};
+    std::int8_t pitch{0};
+    std::int8_t roll{0};
 };
 
 struct pkt_new_invalid_state {
@@ -334,6 +362,9 @@ struct pkt_disconnect {
 [[nodiscard]] std::optional<pkt_entity_look> decode_entity_look(const std::vector<std::uint8_t>& body);
 [[nodiscard]] std::optional<pkt_entity_look_move> decode_entity_look_move(const std::vector<std::uint8_t>& body);
 [[nodiscard]] std::optional<pkt_entity_teleport> decode_entity_teleport(const std::vector<std::uint8_t>& body);
+[[nodiscard]] std::optional<pkt_named_entity_spawn> decode_named_entity_spawn(const std::vector<std::uint8_t>& body);
+[[nodiscard]] std::optional<pkt_pickup_spawn> decode_pickup_spawn(const std::vector<std::uint8_t>& body);
+[[nodiscard]] bool skip_entity_metadata_bytes(const std::vector<std::uint8_t>& body, std::size_t start_offset);
 [[nodiscard]] std::optional<pkt_new_invalid_state> decode_new_invalid_state(const std::vector<std::uint8_t>& body);
 [[nodiscard]] std::optional<pkt_open_window> decode_open_window(const std::vector<std::uint8_t>& body);
 [[nodiscard]] std::optional<pkt_close_window> decode_close_window(const std::vector<std::uint8_t>& body);

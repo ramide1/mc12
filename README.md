@@ -18,7 +18,7 @@ Clean-room C++17 implementation of **vanilla Minecraft 1.2.5** (MCP 6.2, network
 - **`mc125_assets`**: clean-room ZIP reader (Stored `0` / Deflate `8` + CRC32), clean-room PNG decoder (8-bit non-interlaced, color types `0/2/3/4/6`, `PLTE` + `tRNS`, scanline filters `0..4`, `zlib`), and `texture_loader` (`load_png_from_zip`, `load_terrain_atlas`).
 - **`mc125_nbt`**: NBT tags `0–11` (including `TAG_Int_Array`) with gzip/zlib compression.
 - **`mc125_storage_anvil`**: `.mca` 32×32 chunk region reader/writer (2×4 KiB header sectors, timestamps, zlib/gzip).
-- **`mc125_protocol_29`**: binary codecs for `0x00`, `0x01`, `0x02`, `0x03`, `0x04`, `0x05`, `0x06`, `0x08`, `0x09`, `0x0A`, `0x0B`, `0x0C`, `0x0D`, `0x0E`, `0x0F`, `0x10`, `0x12`, `0x1D`, `0x32`, `0x33`, `0x34`, `0x35`, `0x46`, `0x65`, `0x67`, `0x68`, `0x82`, `0xCA`, `0xFA`, `0xFE`, `0xFF`.
+- **`mc125_protocol_29`**: binary codecs for `0x00`, `0x01`, `0x02`, `0x03`, `0x04`, `0x05`, `0x06`, `0x08`, `0x09`, `0x0A`, `0x0B`, `0x0C`, `0x0D`, `0x0E`, `0x0F`, `0x10`, `0x12`, `0x14`, `0x15`, `0x18`, `0x1C`, `0x1D`, `0x1F`, `0x20`, `0x21`, `0x22`, `0x28`, `0x32`, `0x33`, `0x34`, `0x35`, `0x46`, `0x64`, `0x65`, `0x67`, `0x68`, `0x69`, `0x82`, `0xCA`, `0xFA`, `0xFE`, `0xFF`.
 - **`mc125_world_state`**:
   - `chunk_section`, `chunk_column`, `world_cache` (`block_light`/`sky_light` accessors + 2-phase BFS `relight_block`).
   - `inventory`: 9-slot `hotbar` and `item_stack` (max 64 per stack) used by both singleplayer and multiplayer.

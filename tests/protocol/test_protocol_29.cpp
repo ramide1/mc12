@@ -227,4 +227,30 @@ TEST(Protocol29Test, DecodesEntityMovementAndWindowPackets) {
     EXPECT_EQ(bar->value, 200);
 }
 
+TEST(Protocol29Test, DecodesEntitySpawnsAndSkipsMetadata) {
+    // 0x15: pickup spawn (eid=5, item_id=4, count=1, dmg=0, x=32, y=64, z=-32, yaw=1, pitch=2, roll=3)
+    const auto p = mc125::protocol::decode_pickup_spawn({
+        0x00, 0x00, 0x00, 0x05,
+        0x00, 0x04, 0x01, 0x00, 0x00,
+        0x00, 0x00, 0x00, 0x20,
+        0x00, 0x00, 0x00, 0x40,
+        0xFF, 0xFF, 0xFF, 0xE0,
+        0x01, 0x02, 0x03
+    });
+    ASSERT_TRUE(p.has_value());
+    EXPECT_EQ(p->entity_id, 5);
+    EXPECT_EQ(p->item_id, 4);
+    EXPECT_EQ(p->z, -32);
+    EXPECT_EQ(p->roll, 3);
+
+    // Metadata: type 0 (byte, idx 0, val 0), type 1 (short, idx 1, val 300), terminator 0x7F
+    const std::vector<std::uint8_t> meta{
+        0x00, 0x00,
+        0x21, 0x01, 0x2C,
+        0x7F
+    };
+    EXPECT_TRUE(mc125::protocol::skip_entity_metadata_bytes(meta, 0U));
+    EXPECT_FALSE(mc125::protocol::skip_entity_metadata_bytes({0x00, 0x00}, 0U));
+}
+
 }  // namespace

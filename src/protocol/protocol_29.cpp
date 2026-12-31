@@ -188,6 +188,65 @@ std::optional<pkt_entity_teleport> decode_entity_teleport(const std::vector<std:
     return pkt_entity_teleport{*eid, *x, *y, *z, *yaw, *pitch};
 }
 
+std::optional<pkt_named_entity_spawn> decode_named_entity_spawn(const std::vector<std::uint8_t>& body) {
+    binary_reader r(body);
+    const auto eid = r.read_i32_be();
+    const auto name = r.read_java_utf16be(16);
+    const auto x = r.read_i32_be();
+    const auto y = r.read_i32_be();
+    const auto z = r.read_i32_be();
+    const auto yaw = r.read_i8();
+    const auto pitch = r.read_i8();
+    const auto item = r.read_i16_be();
+    if (!eid || !name || !x || !y || !z || !yaw || !pitch || !item) return std::nullopt;
+    return pkt_named_entity_spawn{*eid, *name, *x, *y, *z, *yaw, *pitch, *item};
+}
+
+std::optional<pkt_pickup_spawn> decode_pickup_spawn(const std::vector<std::uint8_t>& body) {
+    binary_reader r(body);
+    const auto eid = r.read_i32_be();
+    const auto item_id = r.read_i16_be();
+    const auto count = r.read_i8();
+    const auto damage = r.read_i16_be();
+    const auto x = r.read_i32_be();
+    const auto y = r.read_i32_be();
+    const auto z = r.read_i32_be();
+    const auto yaw = r.read_i8();
+    const auto pitch = r.read_i8();
+    const auto roll = r.read_i8();
+    if (!eid || !item_id || !count || !damage || !x || !y || !z || !yaw || !pitch || !roll) {
+        return std::nullopt;
+    }
+    return pkt_pickup_spawn{*eid, *item_id, *count, *damage, *x, *y, *z, *yaw, *pitch, *roll};
+}
+
+bool skip_entity_metadata_bytes(const std::vector<std::uint8_t>& body, std::size_t start_offset) {
+    if (start_offset > body.size()) return false;
+    binary_reader r(body);
+    if (!r.read_bytes(start_offset)) return false;
+    for (std::size_t guard = 0; guard < 128U; ++guard) {
+        const auto header = r.read_u8();
+        if (!header) return false;
+        if (*header == 0x7FU) return true;
+        const std::uint8_t type = static_cast<std::uint8_t>((*header >> 5U) & 0x07U);
+        switch (type) {
+            case 0: if (!r.read_u8()) return false; break;
+            case 1: if (!r.read_i16_be()) return false; break;
+            case 2: if (!r.read_i32_be()) return false; break;
+            case 3: if (!r.read_f32_be()) return false; break;
+            case 4: if (!r.read_java_utf16be(64)) return false; break;
+            case 5:
+                if (!r.read_i16_be() || !r.read_u8() || !r.read_i16_be()) return false;
+                break;
+            case 6:
+                if (!r.read_i32_be() || !r.read_i32_be() || !r.read_i32_be()) return false;
+                break;
+            default: return false;
+        }
+    }
+    return false;
+}
+
 std::optional<pkt_new_invalid_state> decode_new_invalid_state(const std::vector<std::uint8_t>& body) {
     binary_reader r(body);
     const auto reason = r.read_i8();

@@ -16,6 +16,30 @@ bool recv_fixed_body(const tcp_client& tcp, std::size_t size, std::vector<std::u
     return size == 0U || tcp.recv_exact(out.data(), size);
 }
 
+bool recv_skip_metadata(const tcp_client& tcp) {
+    for (std::size_t guard = 0; guard < 128U; ++guard) {
+        const auto header = tcp.recv_u8();
+        if (!header) return false;
+        if (*header == 0x7FU) return true;
+        const std::uint8_t type = static_cast<std::uint8_t>((*header >> 5U) & 0x07U);
+        switch (type) {
+            case 0: if (!tcp.recv_u8()) return false; break;
+            case 1: if (!tcp.recv_i16_be()) return false; break;
+            case 2: if (!tcp.recv_i32_be()) return false; break;
+            case 3: if (!tcp.recv_i32_be()) return false; break;
+            case 4: if (!tcp.recv_java_utf16be(64)) return false; break;
+            case 5:
+                if (!tcp.recv_i16_be() || !tcp.recv_u8() || !tcp.recv_i16_be()) return false;
+                break;
+            case 6:
+                if (!tcp.recv_i32_be() || !tcp.recv_i32_be() || !tcp.recv_i32_be()) return false;
+                break;
+            default: return false;
+        }
+    }
+    return false;
+}
+
 }  // namespace
 
 bool client_session::connect_and_login(const std::string& host,
@@ -295,6 +319,36 @@ poll_status client_session::poll_next_packet(std::string& error_out) {
             player_.health = pkt->health;
             player_.food = pkt->food;
             player_.food_saturation = pkt->food_saturation;
+            return poll_status::ok;
+        }
+        case protocol::packet_id::named_entity_spawn: {
+            const auto eid = tcp_.recv_i32_be();
+            const auto name = tcp_.recv_java_utf16be(16);
+            if (!eid || !name || !recv_fixed_body(tcp_, 16U, body)) {
+                error_out = "Truncated named_entity_spawn";
+                return poll_status::error;
+            }
+            return poll_status::ok;
+        }
+        case protocol::packet_id::pickup_spawn: {
+            if (!recv_fixed_body(tcp_, 24U, body)) {
+                error_out = "Truncated pickup_spawn";
+                return poll_status::error;
+            }
+            return poll_status::ok;
+        }
+        case protocol::packet_id::mob_spawn: {
+            if (!recv_fixed_body(tcp_, 20U, body) || !recv_skip_metadata(tcp_)) {
+                error_out = "Truncated mob_spawn";
+                return poll_status::error;
+            }
+            return poll_status::ok;
+        }
+        case protocol::packet_id::entity_metadata: {
+            if (!tcp_.recv_i32_be() || !recv_skip_metadata(tcp_)) {
+                error_out = "Truncated entity_metadata";
+                return poll_status::error;
+            }
             return poll_status::ok;
         }
         case protocol::packet_id::entity_velocity: {
