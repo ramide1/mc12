@@ -3,6 +3,7 @@
 #include "mc125/assets/texture_loader.h"
 
 #include <cmath>
+#include <cstddef>
 #include <limits>
 #include <utility>
 
@@ -20,21 +21,6 @@ constexpr float deg_to_rad(float deg) noexcept {
     return deg * (pi_f / 180.0F);
 }
 
-mat4 mul_mat4(const mat4& a, const mat4& b) noexcept {
-    mat4 r{};
-    for (int col = 0; col < 4; ++col) {
-        for (int row = 0; row < 4; ++row) {
-            float sum = 0.0F;
-            for (int k = 0; k < 4; ++k) {
-                sum += a[static_cast<std::size_t>(k * 4 + row)] *
-                       b[static_cast<std::size_t>(col * 4 + k)];
-            }
-            r[static_cast<std::size_t>(col * 4 + row)] = sum;
-        }
-    }
-    return r;
-}
-
 mat4 make_identity() noexcept {
     return mat4{
         1.0F, 0.0F, 0.0F, 0.0F,
@@ -42,6 +28,162 @@ mat4 make_identity() noexcept {
         0.0F, 0.0F, 1.0F, 0.0F,
         0.0F, 0.0F, 0.0F, 1.0F};
 }
+
+std::string glsl_version_directive(int gl_major, int gl_minor) {
+    if (gl_major > 3 || (gl_major == 3 && gl_minor >= 3)) {
+        return "#version 330 core\n";
+    }
+    if (gl_major == 3 && gl_minor == 2) {
+        return "#version 150 core\n";
+    }
+    if (gl_major == 3 && gl_minor == 1) {
+        return "#version 140\n";
+    }
+    return "#version 130\n";
+}
+
+#ifdef MC125_HAVE_GLFW
+#ifndef GL_VERTEX_SHADER
+#define GL_VERTEX_SHADER 0x8B31
+#endif
+#ifndef GL_FRAGMENT_SHADER
+#define GL_FRAGMENT_SHADER 0x8B30
+#endif
+#ifndef GL_COMPILE_STATUS
+#define GL_COMPILE_STATUS 0x8B81
+#endif
+#ifndef GL_LINK_STATUS
+#define GL_LINK_STATUS 0x8B82
+#endif
+#ifndef GL_ARRAY_BUFFER
+#define GL_ARRAY_BUFFER 0x8892
+#endif
+#ifndef GL_ELEMENT_ARRAY_BUFFER
+#define GL_ELEMENT_ARRAY_BUFFER 0x8893
+#endif
+#ifndef GL_DYNAMIC_DRAW
+#define GL_DYNAMIC_DRAW 0x88E8
+#endif
+#ifndef GL_TEXTURE0
+#define GL_TEXTURE0 0x84C0
+#endif
+
+using pfn_create_shader = GLuint (*)(GLenum);
+using pfn_shader_source = void (*)(GLuint, GLsizei, const char* const*, const GLint*);
+using pfn_compile_shader = void (*)(GLuint);
+using pfn_get_shader_iv = void (*)(GLuint, GLenum, GLint*);
+using pfn_create_program = GLuint (*)();
+using pfn_attach_shader = void (*)(GLuint, GLuint);
+using pfn_link_program = void (*)(GLuint);
+using pfn_get_program_iv = void (*)(GLuint, GLenum, GLint*);
+using pfn_delete_shader = void (*)(GLuint);
+using pfn_delete_program = void (*)(GLuint);
+using pfn_use_program = void (*)(GLuint);
+using pfn_bind_attrib_loc = void (*)(GLuint, GLuint, const char*);
+using pfn_get_uniform_loc = GLint (*)(GLuint, const char*);
+using pfn_uniform_mat4 = void (*)(GLint, GLsizei, GLboolean, const GLfloat*);
+using pfn_uniform_1i = void (*)(GLint, GLint);
+using pfn_gen_vertex_arrays = void (*)(GLsizei, GLuint*);
+using pfn_bind_vertex_array = void (*)(GLuint);
+using pfn_delete_vertex_arrays = void (*)(GLsizei, const GLuint*);
+using pfn_gen_buffers = void (*)(GLsizei, GLuint*);
+using pfn_bind_buffer = void (*)(GLenum, GLuint);
+using pfn_buffer_data = void (*)(GLenum, std::ptrdiff_t, const void*, GLenum);
+using pfn_delete_buffers = void (*)(GLsizei, const GLuint*);
+using pfn_enable_vertex_attrib = void (*)(GLuint);
+using pfn_vertex_attrib_ptr = void (*)(GLuint, GLint, GLenum, GLboolean, GLsizei, const void*);
+using pfn_active_texture = void (*)(GLenum);
+
+struct core_gl_procs {
+    pfn_create_shader create_shader{nullptr};
+    pfn_shader_source shader_source{nullptr};
+    pfn_compile_shader compile_shader{nullptr};
+    pfn_get_shader_iv get_shader_iv{nullptr};
+    pfn_create_program create_program{nullptr};
+    pfn_attach_shader attach_shader{nullptr};
+    pfn_link_program link_program{nullptr};
+    pfn_get_program_iv get_program_iv{nullptr};
+    pfn_delete_shader delete_shader{nullptr};
+    pfn_delete_program delete_program{nullptr};
+    pfn_use_program use_program{nullptr};
+    pfn_bind_attrib_loc bind_attrib_loc{nullptr};
+    pfn_get_uniform_loc get_uniform_loc{nullptr};
+    pfn_uniform_mat4 uniform_mat4{nullptr};
+    pfn_uniform_1i uniform_1i{nullptr};
+    pfn_gen_vertex_arrays gen_vertex_arrays{nullptr};
+    pfn_bind_vertex_array bind_vertex_array{nullptr};
+    pfn_delete_vertex_arrays delete_vertex_arrays{nullptr};
+    pfn_gen_buffers gen_buffers{nullptr};
+    pfn_bind_buffer bind_buffer{nullptr};
+    pfn_buffer_data buffer_data{nullptr};
+    pfn_delete_buffers delete_buffers{nullptr};
+    pfn_enable_vertex_attrib enable_vertex_attrib{nullptr};
+    pfn_vertex_attrib_ptr vertex_attrib_ptr{nullptr};
+    pfn_active_texture active_texture{nullptr};
+
+    template <typename T>
+    static T load_fn(const char* name) noexcept {
+        return reinterpret_cast<T>(glfwGetProcAddress(name));
+    }
+
+    bool load_all() noexcept {
+        create_shader = load_fn<pfn_create_shader>("glCreateShader");
+        shader_source = load_fn<pfn_shader_source>("glShaderSource");
+        compile_shader = load_fn<pfn_compile_shader>("glCompileShader");
+        get_shader_iv = load_fn<pfn_get_shader_iv>("glGetShaderiv");
+        create_program = load_fn<pfn_create_program>("glCreateProgram");
+        attach_shader = load_fn<pfn_attach_shader>("glAttachShader");
+        link_program = load_fn<pfn_link_program>("glLinkProgram");
+        get_program_iv = load_fn<pfn_get_program_iv>("glGetProgramiv");
+        delete_shader = load_fn<pfn_delete_shader>("glDeleteShader");
+        delete_program = load_fn<pfn_delete_program>("glDeleteProgram");
+        use_program = load_fn<pfn_use_program>("glUseProgram");
+        bind_attrib_loc = load_fn<pfn_bind_attrib_loc>("glBindAttribLocation");
+        get_uniform_loc = load_fn<pfn_get_uniform_loc>("glGetUniformLocation");
+        uniform_mat4 = load_fn<pfn_uniform_mat4>("glUniformMatrix4fv");
+        uniform_1i = load_fn<pfn_uniform_1i>("glUniform1i");
+        gen_vertex_arrays = load_fn<pfn_gen_vertex_arrays>("glGenVertexArrays");
+        bind_vertex_array = load_fn<pfn_bind_vertex_array>("glBindVertexArray");
+        delete_vertex_arrays = load_fn<pfn_delete_vertex_arrays>("glDeleteVertexArrays");
+        gen_buffers = load_fn<pfn_gen_buffers>("glGenBuffers");
+        bind_buffer = load_fn<pfn_bind_buffer>("glBindBuffer");
+        buffer_data = load_fn<pfn_buffer_data>("glBufferData");
+        delete_buffers = load_fn<pfn_delete_buffers>("glDeleteBuffers");
+        enable_vertex_attrib = load_fn<pfn_enable_vertex_attrib>("glEnableVertexAttribArray");
+        vertex_attrib_ptr = load_fn<pfn_vertex_attrib_ptr>("glVertexAttribPointer");
+        active_texture = load_fn<pfn_active_texture>("glActiveTexture");
+
+        return create_shader && shader_source && compile_shader && get_shader_iv &&
+               create_program && attach_shader && link_program && get_program_iv &&
+               delete_shader && delete_program && use_program && bind_attrib_loc &&
+               get_uniform_loc && uniform_mat4 && uniform_1i && gen_vertex_arrays &&
+               bind_vertex_array && delete_vertex_arrays && gen_buffers && bind_buffer &&
+               buffer_data && delete_buffers && enable_vertex_attrib && vertex_attrib_ptr &&
+               active_texture;
+    }
+};
+
+core_gl_procs& get_core_procs() noexcept {
+    static core_gl_procs procs{};
+    return procs;
+}
+
+GLuint compile_shader(core_gl_procs& gl, GLenum type, const char* src) noexcept {
+    const GLuint sh = gl.create_shader(type);
+    if (sh == 0U) {
+        return 0U;
+    }
+    gl.shader_source(sh, 1, &src, nullptr);
+    gl.compile_shader(sh);
+    GLint ok = 0;
+    gl.get_shader_iv(sh, GL_COMPILE_STATUS, &ok);
+    if (ok == 0) {
+        gl.delete_shader(sh);
+        return 0U;
+    }
+    return sh;
+}
+#endif
 
 }  // namespace
 
@@ -66,6 +208,21 @@ std::string_view backend_name(gl_backend backend) noexcept {
         case gl_backend::none:          return "None";
     }
     return "None";
+}
+
+mat4 multiply_mat4(const mat4& a, const mat4& b) noexcept {
+    mat4 r{};
+    for (int col = 0; col < 4; ++col) {
+        for (int row = 0; row < 4; ++row) {
+            float sum = 0.0F;
+            for (int k = 0; k < 4; ++k) {
+                sum += a[static_cast<std::size_t>(k * 4 + row)] *
+                       b[static_cast<std::size_t>(col * 4 + k)];
+            }
+            r[static_cast<std::size_t>(col * 4 + row)] = sum;
+        }
+    }
+    return r;
 }
 
 mat4 make_perspective(float fov_deg, float aspect, float near_p, float far_p) noexcept {
@@ -107,11 +264,39 @@ mat4 make_view_matrix(const camera& cam) noexcept {
     trans[13] = -cam.y;
     trans[14] = -cam.z;
 
-    return mul_mat4(mul_mat4(rot_x, rot_y), trans);
+    return multiply_mat4(multiply_mat4(rot_x, rot_y), trans);
+}
+
+core_shader_source make_core_shader_source(int gl_major, int gl_minor) {
+    const std::string ver = glsl_version_directive(gl_major, gl_minor);
+    core_shader_source src;
+    src.vertex = ver +
+        "in vec3 a_pos;\n"
+        "in vec2 a_uv;\n"
+        "in float a_shade;\n"
+        "uniform mat4 u_mvp;\n"
+        "out vec2 v_uv;\n"
+        "out float v_shade;\n"
+        "void main() {\n"
+        "    v_uv = a_uv;\n"
+        "    v_shade = a_shade;\n"
+        "    gl_Position = u_mvp * vec4(a_pos, 1.0);\n"
+        "}\n";
+    src.fragment = ver +
+        "in vec2 v_uv;\n"
+        "in float v_shade;\n"
+        "uniform sampler2D u_tex;\n"
+        "uniform int u_has_tex;\n"
+        "out vec4 o_color;\n"
+        "void main() {\n"
+        "    vec4 base = (u_has_tex != 0) ? texture(u_tex, v_uv) : vec4(1.0);\n"
+        "    o_color = vec4(base.rgb * v_shade, base.a);\n"
+        "}\n";
+    return src;
 }
 
 renderer::~renderer() noexcept {
-    release_textures();
+    release_resources();
 }
 
 renderer::renderer(renderer&& other) noexcept
@@ -122,7 +307,15 @@ renderer::renderer(renderer&& other) noexcept
       has_terrain_texture_(other.has_terrain_texture_),
       terrain_width_(other.terrain_width_),
       terrain_height_(other.terrain_height_),
-      terrain_tex_id_(std::exchange(other.terrain_tex_id_, 0U)) {
+      terrain_tex_id_(std::exchange(other.terrain_tex_id_, 0U)),
+      core_program_id_(std::exchange(other.core_program_id_, 0U)),
+      core_vao_id_(std::exchange(other.core_vao_id_, 0U)),
+      core_vbo_id_(std::exchange(other.core_vbo_id_, 0U)),
+      core_ebo_id_(std::exchange(other.core_ebo_id_, 0U)),
+      u_mvp_loc_(std::exchange(other.u_mvp_loc_, -1)),
+      u_tex_loc_(std::exchange(other.u_tex_loc_, -1)),
+      u_has_tex_loc_(std::exchange(other.u_has_tex_loc_, -1)),
+      core_pipeline_ready_(std::exchange(other.core_pipeline_ready_, false)) {
     other.has_terrain_texture_ = false;
     other.terrain_width_ = 0U;
     other.terrain_height_ = 0U;
@@ -130,7 +323,7 @@ renderer::renderer(renderer&& other) noexcept
 
 renderer& renderer::operator=(renderer&& other) noexcept {
     if (this != &other) {
-        release_textures();
+        release_resources();
         backend_ = other.backend_;
         gl_major_ = other.gl_major_;
         gl_minor_ = other.gl_minor_;
@@ -139,6 +332,14 @@ renderer& renderer::operator=(renderer&& other) noexcept {
         terrain_width_ = other.terrain_width_;
         terrain_height_ = other.terrain_height_;
         terrain_tex_id_ = std::exchange(other.terrain_tex_id_, 0U);
+        core_program_id_ = std::exchange(other.core_program_id_, 0U);
+        core_vao_id_ = std::exchange(other.core_vao_id_, 0U);
+        core_vbo_id_ = std::exchange(other.core_vbo_id_, 0U);
+        core_ebo_id_ = std::exchange(other.core_ebo_id_, 0U);
+        u_mvp_loc_ = std::exchange(other.u_mvp_loc_, -1);
+        u_tex_loc_ = std::exchange(other.u_tex_loc_, -1);
+        u_has_tex_loc_ = std::exchange(other.u_has_tex_loc_, -1);
+        core_pipeline_ready_ = std::exchange(other.core_pipeline_ready_, false);
         other.has_terrain_texture_ = false;
         other.terrain_width_ = 0U;
         other.terrain_height_ = 0U;
@@ -146,13 +347,105 @@ renderer& renderer::operator=(renderer&& other) noexcept {
     return *this;
 }
 
+bool renderer::init_core_pipeline() noexcept {
+#ifdef MC125_HAVE_GLFW
+    auto& gl = get_core_procs();
+    if (!gl.load_all()) {
+        return false;
+    }
+
+    core_shader_source src;
+    try {
+        src = make_core_shader_source(gl_major_, gl_minor_);
+    } catch (...) {
+        return false;
+    }
+
+    const GLuint vs = compile_shader(gl, GL_VERTEX_SHADER, src.vertex.c_str());
+    const GLuint fs = compile_shader(gl, GL_FRAGMENT_SHADER, src.fragment.c_str());
+    if (vs == 0U || fs == 0U) {
+        if (vs != 0U) gl.delete_shader(vs);
+        if (fs != 0U) gl.delete_shader(fs);
+        return false;
+    }
+
+    const GLuint prog = gl.create_program();
+    if (prog == 0U) {
+        gl.delete_shader(vs);
+        gl.delete_shader(fs);
+        return false;
+    }
+    gl.attach_shader(prog, vs);
+    gl.attach_shader(prog, fs);
+    gl.bind_attrib_loc(prog, 0U, "a_pos");
+    gl.bind_attrib_loc(prog, 1U, "a_uv");
+    gl.bind_attrib_loc(prog, 2U, "a_shade");
+    gl.link_program(prog);
+    gl.delete_shader(vs);
+    gl.delete_shader(fs);
+
+    GLint linked = 0;
+    gl.get_program_iv(prog, GL_LINK_STATUS, &linked);
+    if (linked == 0) {
+        gl.delete_program(prog);
+        return false;
+    }
+
+    GLuint vao = 0U;
+    GLuint vbo = 0U;
+    GLuint ebo = 0U;
+    gl.gen_vertex_arrays(1, &vao);
+    gl.gen_buffers(1, &vbo);
+    gl.gen_buffers(1, &ebo);
+    if (vao == 0U || vbo == 0U || ebo == 0U) {
+        if (vao != 0U) gl.delete_vertex_arrays(1, &vao);
+        if (vbo != 0U) gl.delete_buffers(1, &vbo);
+        if (ebo != 0U) gl.delete_buffers(1, &ebo);
+        gl.delete_program(prog);
+        return false;
+    }
+
+    gl.bind_vertex_array(vao);
+    gl.bind_buffer(GL_ARRAY_BUFFER, vbo);
+    gl.bind_buffer(GL_ELEMENT_ARRAY_BUFFER, ebo);
+
+    constexpr auto stride = static_cast<GLsizei>(sizeof(chunk_vertex));
+    gl.enable_vertex_attrib(0U);
+    gl.vertex_attrib_ptr(0U, 3, GL_FLOAT, GL_FALSE, stride,
+                         reinterpret_cast<const void*>(offsetof(chunk_vertex, x)));
+    gl.enable_vertex_attrib(1U);
+    gl.vertex_attrib_ptr(1U, 2, GL_FLOAT, GL_FALSE, stride,
+                         reinterpret_cast<const void*>(offsetof(chunk_vertex, u)));
+    gl.enable_vertex_attrib(2U);
+    gl.vertex_attrib_ptr(2U, 1, GL_UNSIGNED_BYTE, GL_TRUE, stride,
+                         reinterpret_cast<const void*>(offsetof(chunk_vertex, shade)));
+    gl.bind_vertex_array(0U);
+
+    core_program_id_ = static_cast<std::uint32_t>(prog);
+    core_vao_id_ = static_cast<std::uint32_t>(vao);
+    core_vbo_id_ = static_cast<std::uint32_t>(vbo);
+    core_ebo_id_ = static_cast<std::uint32_t>(ebo);
+    u_mvp_loc_ = gl.get_uniform_loc(prog, "u_mvp");
+    u_tex_loc_ = gl.get_uniform_loc(prog, "u_tex");
+    u_has_tex_loc_ = gl.get_uniform_loc(prog, "u_has_tex");
+    core_pipeline_ready_ = true;
+    return true;
+#else
+    return false;
+#endif
+}
+
 bool renderer::init(int gl_major, int gl_minor) noexcept {
+    release_resources();
     backend_ = select_gl_backend(gl_major, gl_minor);
     if (backend_ == gl_backend::none) {
         return false;
     }
     gl_major_ = gl_major;
     gl_minor_ = gl_minor;
+    if (backend_ == gl_backend::gl_3x_4x_core) {
+        (void)init_core_pipeline();
+    }
     return true;
 }
 
@@ -217,6 +510,36 @@ void renderer::release_textures() noexcept {
     terrain_height_ = 0U;
 }
 
+void renderer::release_resources() noexcept {
+    release_textures();
+#ifdef MC125_HAVE_GLFW
+    auto& gl = get_core_procs();
+    if (core_vao_id_ != 0U && gl.delete_vertex_arrays) {
+        const auto vao = static_cast<GLuint>(core_vao_id_);
+        gl.delete_vertex_arrays(1, &vao);
+        core_vao_id_ = 0U;
+    }
+    if (core_vbo_id_ != 0U && gl.delete_buffers) {
+        const auto vbo = static_cast<GLuint>(core_vbo_id_);
+        gl.delete_buffers(1, &vbo);
+        core_vbo_id_ = 0U;
+    }
+    if (core_ebo_id_ != 0U && gl.delete_buffers) {
+        const auto ebo = static_cast<GLuint>(core_ebo_id_);
+        gl.delete_buffers(1, &ebo);
+        core_ebo_id_ = 0U;
+    }
+    if (core_program_id_ != 0U && gl.delete_program) {
+        gl.delete_program(static_cast<GLuint>(core_program_id_));
+        core_program_id_ = 0U;
+    }
+#endif
+    u_mvp_loc_ = -1;
+    u_tex_loc_ = -1;
+    u_has_tex_loc_ = -1;
+    core_pipeline_ready_ = false;
+}
+
 void renderer::render_frame(int width, int height, const camera& cam,
                             const std::vector<chunk_mesh>& meshes) noexcept {
     last_draw_vertices_ = 0U;
@@ -234,11 +557,57 @@ void renderer::render_frame(int width, int height, const camera& cam,
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
     glEnable(GL_DEPTH_TEST);
 
-    if (backend_ == gl_backend::gl_1x_fixed || backend_ == gl_backend::gl_2x_compat) {
-        const float aspect = static_cast<float>(width) / static_cast<float>(height);
-        const mat4 proj = make_perspective(cam.fov_deg, aspect, cam.near_plane, cam.far_plane);
-        const mat4 view = make_view_matrix(cam);
+    const float aspect = static_cast<float>(width) / static_cast<float>(height);
+    const mat4 proj = make_perspective(cam.fov_deg, aspect, cam.near_plane, cam.far_plane);
+    const mat4 view = make_view_matrix(cam);
 
+    if (backend_ == gl_backend::gl_3x_4x_core && core_pipeline_ready_) {
+        auto& gl = get_core_procs();
+        const mat4 mvp = multiply_mat4(proj, view);
+        gl.use_program(static_cast<GLuint>(core_program_id_));
+        if (u_mvp_loc_ >= 0) {
+            gl.uniform_mat4(u_mvp_loc_, 1, GL_FALSE, mvp.data());
+        }
+        const bool bind_tex = has_terrain_texture_ && terrain_tex_id_ != 0U;
+        if (u_has_tex_loc_ >= 0) {
+            gl.uniform_1i(u_has_tex_loc_, bind_tex ? 1 : 0);
+        }
+        if (bind_tex) {
+            gl.active_texture(GL_TEXTURE0);
+            glBindTexture(GL_TEXTURE_2D, static_cast<GLuint>(terrain_tex_id_));
+            if (u_tex_loc_ >= 0) {
+                gl.uniform_1i(u_tex_loc_, 0);
+            }
+        }
+
+        gl.bind_vertex_array(static_cast<GLuint>(core_vao_id_));
+        for (const auto& mesh : meshes) {
+            if (mesh.vertices.empty() || mesh.indices.empty()) {
+                continue;
+            }
+            gl.bind_buffer(GL_ARRAY_BUFFER, static_cast<GLuint>(core_vbo_id_));
+            gl.buffer_data(
+                GL_ARRAY_BUFFER,
+                static_cast<std::ptrdiff_t>(mesh.vertices.size() * sizeof(chunk_vertex)),
+                mesh.vertices.data(),
+                GL_DYNAMIC_DRAW);
+            gl.bind_buffer(GL_ELEMENT_ARRAY_BUFFER, static_cast<GLuint>(core_ebo_id_));
+            gl.buffer_data(
+                GL_ELEMENT_ARRAY_BUFFER,
+                static_cast<std::ptrdiff_t>(mesh.indices.size() * sizeof(std::uint32_t)),
+                mesh.indices.data(),
+                GL_DYNAMIC_DRAW);
+            glDrawElements(GL_TRIANGLES,
+                           static_cast<GLsizei>(mesh.indices.size()),
+                           GL_UNSIGNED_INT,
+                           nullptr);
+        }
+        gl.bind_vertex_array(0U);
+        gl.use_program(0U);
+        return;
+    }
+
+    if (backend_ == gl_backend::gl_1x_fixed || backend_ == gl_backend::gl_2x_compat) {
         glMatrixMode(GL_PROJECTION);
         glLoadMatrixf(proj.data());
         glMatrixMode(GL_MODELVIEW);

@@ -6,6 +6,7 @@
 
 #include <array>
 #include <cstdint>
+#include <string>
 #include <string_view>
 #include <vector>
 
@@ -31,11 +32,20 @@ struct camera {
     float far_plane{256.0F};
 };
 
+struct core_shader_source {
+    std::string vertex;
+    std::string fragment;
+};
+
 [[nodiscard]] gl_backend select_gl_backend(int major, int minor) noexcept;
 [[nodiscard]] std::string_view backend_name(gl_backend backend) noexcept;
 
 [[nodiscard]] mat4 make_perspective(float fov_deg, float aspect, float near_p, float far_p) noexcept;
 [[nodiscard]] mat4 make_view_matrix(const camera& cam) noexcept;
+[[nodiscard]] mat4 multiply_mat4(const mat4& a, const mat4& b) noexcept;
+
+// Generates GLSL shader pair tailored to the negotiated OpenGL 3.x/4.x version.
+[[nodiscard]] core_shader_source make_core_shader_source(int gl_major, int gl_minor);
 
 class renderer {
 public:
@@ -51,6 +61,7 @@ public:
     [[nodiscard]] bool upload_terrain_texture(const assets::image_rgba8& image) noexcept;
     [[nodiscard]] bool load_terrain_from_zip(const assets::zip_reader& archive);
     void release_textures() noexcept;
+    void release_resources() noexcept;
 
     void render_frame(int width, int height, const camera& cam,
                       const std::vector<chunk_mesh>& meshes) noexcept;
@@ -60,8 +71,11 @@ public:
     [[nodiscard]] bool has_terrain_texture() const noexcept { return has_terrain_texture_; }
     [[nodiscard]] std::uint32_t terrain_width() const noexcept { return terrain_width_; }
     [[nodiscard]] std::uint32_t terrain_height() const noexcept { return terrain_height_; }
+    [[nodiscard]] bool core_pipeline_ready() const noexcept { return core_pipeline_ready_; }
 
 private:
+    [[nodiscard]] bool init_core_pipeline() noexcept;
+
     gl_backend backend_{gl_backend::none};
     int gl_major_{0};
     int gl_minor_{0};
@@ -70,6 +84,14 @@ private:
     std::uint32_t terrain_width_{0};
     std::uint32_t terrain_height_{0};
     std::uint32_t terrain_tex_id_{0};
+    std::uint32_t core_program_id_{0};
+    std::uint32_t core_vao_id_{0};
+    std::uint32_t core_vbo_id_{0};
+    std::uint32_t core_ebo_id_{0};
+    std::int32_t u_mvp_loc_{-1};
+    std::int32_t u_tex_loc_{-1};
+    std::int32_t u_has_tex_loc_{-1};
+    bool core_pipeline_ready_{false};
 };
 
 }  // namespace mc125::render

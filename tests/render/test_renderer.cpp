@@ -33,6 +33,27 @@ TEST(RendererTest, PerspectiveAndViewMatricesAreValid) {
     EXPECT_FLOAT_EQ(view[14], 5.0F);
 }
 
+TEST(RendererTest, GeneratesVersionMatchedCoreShaders) {
+    const auto s30 = make_core_shader_source(3, 0);
+    EXPECT_NE(s30.vertex.find("#version 130"), std::string::npos);
+    EXPECT_NE(s30.fragment.find("#version 130"), std::string::npos);
+
+    const auto s31 = make_core_shader_source(3, 1);
+    EXPECT_NE(s31.vertex.find("#version 140"), std::string::npos);
+
+    const auto s32 = make_core_shader_source(3, 2);
+    EXPECT_NE(s32.vertex.find("#version 150 core"), std::string::npos);
+
+    const auto s33 = make_core_shader_source(3, 3);
+    EXPECT_NE(s33.vertex.find("#version 330 core"), std::string::npos);
+    EXPECT_NE(s33.vertex.find("u_mvp"), std::string::npos);
+    EXPECT_NE(s33.fragment.find("u_tex"), std::string::npos);
+    EXPECT_NE(s33.fragment.find("u_has_tex"), std::string::npos);
+
+    const auto s46 = make_core_shader_source(4, 6);
+    EXPECT_NE(s46.vertex.find("#version 330 core"), std::string::npos);
+}
+
 TEST(RendererTest, RenderFrameCountsIndexedVerticesHeadlessly) {
     renderer r;
     ASSERT_TRUE(r.init(1, 0));
@@ -41,6 +62,11 @@ TEST(RendererTest, RenderFrameCountsIndexedVerticesHeadlessly) {
     chunk_mesh mesh;
     mesh.vertices.resize(4);
     mesh.indices = {0, 1, 2, 0, 2, 3};
+    r.render_frame(1280, 720, camera{}, {mesh});
+    EXPECT_EQ(r.last_draw_vertices(), 6U);
+
+    ASSERT_TRUE(r.init(3, 3));
+    EXPECT_EQ(r.active_backend(), gl_backend::gl_3x_4x_core);
     r.render_frame(1280, 720, camera{}, {mesh});
     EXPECT_EQ(r.last_draw_vertices(), 6U);
 }
