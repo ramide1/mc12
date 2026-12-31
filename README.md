@@ -24,6 +24,7 @@ Clean-room C++17 implementation of **vanilla Minecraft 1.2.5** (MCP 6.2, network
   - `inventory`: 9-slot `hotbar`, 36-slot `player_inventory` (+ 4 armor & cursor click/split/merge), and `item_stack` (max 64).
   - `crafting` & `furnace`: 36 vanilla MC 1.2.5 shaped recipes (basics, wood/stone/iron/diamond tools, iron armor, bow/arrows/rails) plus smelting recipes, 200-tick furnace simulation, and interactive singleplayer overlays (`E`/`F`, crafting table `58`, furnace `61`/`62`).
   - `entity_tracker`: multiplayer entity state (`player`, `mob`, `pickup`) with fixed-point positions, velocity, and 3D box rendering.
+  - `weather`: `0x46` rain state machine with smooth `rain_strength` ramp and sky darkening.
   - `tick_clock`: fixed-timestep 20 TPS (50 ms/tick) accumulator for singleplayer simulation.
   - `block_ticks`: FIFO `block_tick_scheduler` for water/lava flow, decay, obsidian/cobblestone reactions, and basic redstone wire/torch/repeater (`93`/`94`) propagation wired into the singleplayer loop.
   - `item_drops`: singleplayer dropped item physics (gravity, floor collision, pickup delay, 6000-tick despawn), hotbar pickup, and 3D entity box rendering.
@@ -33,6 +34,7 @@ Clean-room C++17 implementation of **vanilla Minecraft 1.2.5** (MCP 6.2, network
   - `local_world`: single-player superflat and deterministic procedural terrain generation (`java_random`), gzipped NBT `level.dat` (`version = 19133`, with `Player.Pos` and `Player.Inventory` persistence), and Anvil `.mca` save/load (including `Furnace` and `Chest` `TileEntities` persistence).
   - `raycast`: 3D voxel DDA (`raycast_blocks`) for breaking/placing blocks with normal and adjacent coordinates.
   - `physics`: `player_body` (`0.6 × 1.8`, eye `1.62`) with gravity, jump, and axis-separated AABB world collision.
+- **`mc125_ui`** (inside `mc125_world_state`): `screen_manager` state machine (`title`, `world_select`, `server_list`, `playing`, `paused`, `options`, `dead`).
 - **`mc125_audio`** (inside `mc125_world_state`): headless-safe `sound_engine` event queue with vanilla asset keys (`dig.stone`, `random.pop`, `damage.hit`, etc.), volume clamping, and mute control.
 - **`mc125_render`**: `chunk_mesher` (opaque face culling, 16×16 `terrain.png` UV atlas, `block_light`/`sky_light` sampling, smooth shading + vertex AO + quad diagonal flip) and multi-backend `renderer` (`gl_1x_fixed`, `gl_2x_compat`, `gl_3x_4x_core`, `terrain.png` texture upload from `assets.zip`, 2D crosshair + 9-slot hotbar HUD overlay with textured icons and stack counts).
 - **`mc125_platform`**: `input_state` (deadzone + clamping), `glfw_window` (GL version fallback `4.6 → 1.0`, relative mouse-look, keys `1–9` and scroll wheel hotbar selection), `sdl3_gamepad` (gamepad-only).
