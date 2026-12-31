@@ -6,14 +6,27 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-CLIENT = ROOT / "build" / "mc125_client"
 MOCK = ROOT / "scripts" / "mock_server_p29.py"
 PORT = 25579
 
 
+def find_client_binary() -> Path | None:
+    candidates = (
+        ROOT / "build" / "mc125_client",
+        ROOT / "build" / "mc125_client.exe",
+        ROOT / "build" / "Debug" / "mc125_client.exe",
+        ROOT / "build" / "Release" / "mc125_client.exe",
+    )
+    for c in candidates:
+        if c.is_file():
+            return c
+    return None
+
+
 def main() -> int:
-    if not CLIENT.exists():
-        print(f"Missing client binary: {CLIENT}", file=sys.stderr)
+    client = find_client_binary()
+    if client is None:
+        print(f"Missing client binary under {ROOT / 'build'}", file=sys.stderr)
         return 1
 
     srv = subprocess.Popen(
@@ -28,7 +41,7 @@ def main() -> int:
             raise RuntimeError(f"Mock server failed to start: {ready!r}")
 
         ping = subprocess.run(
-            [str(CLIENT), "ping", "127.0.0.1", str(PORT)],
+            [str(client), "ping", "127.0.0.1", str(PORT)],
             capture_output=True,
             text=True,
             check=True,
@@ -39,7 +52,7 @@ def main() -> int:
         assert "Players: 1/20" in ping.stdout
 
         conn = subprocess.run(
-            [str(CLIENT), "connect", "127.0.0.1", str(PORT), "Steve"],
+            [str(client), "connect", "127.0.0.1", str(PORT), "Steve"],
             capture_output=True,
             text=True,
             check=True,

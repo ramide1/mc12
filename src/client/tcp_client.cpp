@@ -3,40 +3,81 @@
 #include "mc125/core/binary_io.h"
 #include "mc125/protocol/protocol_29.h"
 
+#ifdef _WIN32
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#include <winsock2.h>
+#include <ws2tcpip.h>
+#else
 #include <arpa/inet.h>
 #include <netdb.h>
 #include <sys/socket.h>
 #include <unistd.h>
+#endif
 
 #include <cstring>
 #include <utility>
 
 namespace mc125::client {
 
+namespace {
+
+#ifdef _WIN32
+struct winsock_guard {
+    winsock_guard() noexcept {
+        WSADATA wsa{};
+        ok = (WSAStartup(MAKEWORD(2, 2), &wsa) == 0);
+    }
+    ~winsock_guard() {
+        if (ok) {
+            WSACleanup();
+        }
+    }
+    bool ok{false};
+};
+
+bool ensure_winsock() noexcept {
+    static const winsock_guard guard;
+    return guard.ok;
+}
+#endif
+
+}  // namespace
+
 tcp_client::~tcp_client() {
     close_socket();
 }
 
 tcp_client::tcp_client(tcp_client&& other) noexcept
-    : fd_(std::exchange(other.fd_, -1)) {}
+    : fd_(std::exchange(other.fd_, invalid_socket_)) {}
 
 tcp_client& tcp_client::operator=(tcp_client&& other) noexcept {
     if (this != &other) {
         close_socket();
-        fd_ = std::exchange(other.fd_, -1);
+        fd_ = std::exchange(other.fd_, invalid_socket_);
     }
     return *this;
 }
 
 void tcp_client::close_socket() noexcept {
-    if (fd_ >= 0) {
+    if (fd_ != invalid_socket_) {
+#ifdef _WIN32
+        ::closesocket(static_cast<SOCKET>(fd_));
+#else
         ::close(fd_);
-        fd_ = -1;
+#endif
+        fd_ = invalid_socket_;
     }
 }
 
 bool tcp_client::connect_to(const std::string& host, std::uint16_t port) {
     close_socket();
+#ifdef _WIN32
+    if (!ensure_winsock()) {
+        return false;
+    }
+#endif
 
     struct addrinfo hints{};
     hints.ai_family = AF_UNSPEC;
@@ -48,8 +89,17 @@ bool tcp_client::connect_to(const std::string& host, std::uint16_t port) {
         return false;
     }
 
-    int connected_fd = -1;
+    socket_handle_t connected_fd = invalid_socket_;
     for (const auto* p = res; p != nullptr; p = p->ai_next) {
+#ifdef _WIN32
+        const SOCKET sock = ::socket(p->ai_family, p->ai_socktype, p->ai_protocol);
+        if (sock == INVALID_SOCKET) continue;
+        if (::connect(sock, p->ai_addr, static_cast<int>(p->ai_addrlen)) == 0) {
+            connected_fd = static_cast<socket_handle_t>(sock);
+            break;
+        }
+        ::closesocket(sock);
+#else
         const int sock = ::socket(p->ai_family, p->ai_socktype, p->ai_protocol);
         if (sock < 0) continue;
         if (::connect(sock, p->ai_addr, p->ai_addrlen) == 0) {
@@ -57,10 +107,11 @@ bool tcp_client::connect_to(const std::string& host, std::uint16_t port) {
             break;
         }
         ::close(sock);
+#endif
     }
     ::freeaddrinfo(res);
 
-    if (connected_fd < 0) {
+    if (connected_fd == invalid_socket_) {
         return false;
     }
     fd_ = connected_fd;
@@ -68,10 +119,18 @@ bool tcp_client::connect_to(const std::string& host, std::uint16_t port) {
 }
 
 bool tcp_client::send_all(const std::vector<std::uint8_t>& bytes) const {
-    if (fd_ < 0) return false;
+    if (fd_ == invalid_socket_) return false;
     std::size_t sent = 0;
     while (sent < bytes.size()) {
+#ifdef _WIN32
+        const int n = ::send(
+            static_cast<SOCKET>(fd_),
+            reinterpret_cast<const char*>(bytes.data() + sent),
+            static_cast<int>(bytes.size() - sent),
+            0);
+#else
         const ssize_t n = ::send(fd_, bytes.data() + sent, bytes.size() - sent, MSG_NOSIGNAL);
+#endif
         if (n <= 0) return false;
         sent += static_cast<std::size_t>(n);
     }
@@ -79,10 +138,18 @@ bool tcp_client::send_all(const std::vector<std::uint8_t>& bytes) const {
 }
 
 bool tcp_client::recv_exact(std::uint8_t* dst, std::size_t count) const {
-    if (fd_ < 0) return false;
+    if (fd_ == invalid_socket_) return false;
     std::size_t received = 0;
     while (received < count) {
+#ifdef _WIN32
+        const int n = ::recv(
+            static_cast<SOCKET>(fd_),
+            reinterpret_cast<char*>(dst + received),
+            static_cast<int>(count - received),
+            0);
+#else
         const ssize_t n = ::recv(fd_, dst + received, count - received, 0);
+#endif
         if (n <= 0) return false;
         received += static_cast<std::size_t>(n);
     }

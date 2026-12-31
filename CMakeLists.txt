@@ -11,11 +11,17 @@ option(MC125_ENABLE_GLFW "Enable GLFW windowing, OpenGL context, and keyboard/mo
 option(MC125_ENABLE_SDL3_GAMEPAD "Enable SDL3 strictly for gamepad/controller compatibility" OFF)
 
 add_library(mc125_compiler_flags INTERFACE)
-target_compile_options(mc125_compiler_flags INTERFACE
-    -Wall -Wextra -Wpedantic -Werror -Wshadow -Wconversion -Wsign-conversion
-)
+if(MSVC)
+    target_compile_options(mc125_compiler_flags INTERFACE
+        /W4 /WX /permissive- /utf-8
+    )
+else()
+    target_compile_options(mc125_compiler_flags INTERFACE
+        -Wall -Wextra -Wpedantic -Werror -Wshadow -Wconversion -Wsign-conversion
+    )
+endif()
 
-if(MC125_SANITIZE)
+if(MC125_SANITIZE AND NOT MSVC)
     target_compile_options(mc125_compiler_flags INTERFACE -fsanitize=address,undefined -fno-omit-frame-pointer)
     target_link_options(mc125_compiler_flags INTERFACE -fsanitize=address,undefined)
 endif()
@@ -133,6 +139,9 @@ target_link_libraries(mc125_client_net
     PUBLIC mc125_protocol_29 mc125_nbt mc125_world_state
     PRIVATE mc125_compiler_flags
 )
+if(WIN32)
+    target_link_libraries(mc125_client_net PUBLIC ws2_32)
+endif()
 
 add_executable(mc125_client
     src/client/main.cpp

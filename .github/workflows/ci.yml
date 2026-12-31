@@ -7,8 +7,17 @@ on:
     branches: [ main ]
 
 jobs:
-  build-and-test:
-    runs-on: ubuntu-latest
+  linux:
+    name: Linux (${{ matrix.arch }})
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x64
+            runner: ubuntu-latest
+          - arch: arm64
+            runner: ubuntu-24.04-arm
 
     steps:
       - name: Checkout repository
@@ -33,3 +42,62 @@ jobs:
 
       - name: Run clean-room check
         run: python3 scripts/verify_clean_room.py
+
+  windows:
+    name: Windows (${{ matrix.arch }})
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x64
+            runner: windows-latest
+            vcpkg_triplet: x64-windows
+            msvc_arch: x64
+          - arch: arm64
+            runner: windows-11-arm
+            vcpkg_triplet: arm64-windows
+            msvc_arch: arm64
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup MSVC environment
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: ${{ matrix.msvc_arch }}
+
+      - name: Setup vcpkg dependencies (zlib, gtest)
+        uses: lukka/run-vcpkg@v11
+        with:
+          vcpkgGitCommitId: "b2cb0da531c2f1f740045bfe7c4dac59f0b2b69c"
+          doNotCache: false
+
+      - name: Install zlib and gtest via vcpkg
+        shell: pwsh
+        run: |
+          & "$env:VCPKG_ROOT\vcpkg.exe" install zlib:${{ matrix.vcpkg_triplet }} gtest:${{ matrix.vcpkg_triplet }}
+
+      - name: Configure (Release)
+        shell: pwsh
+        run: |
+          cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release `
+            -DCMAKE_TOOLCHAIN_FILE="$env:VCPKG_ROOT/scripts/buildsystems/vcpkg.cmake" `
+            -DVCPKG_TARGET_TRIPLET=${{ matrix.vcpkg_triplet }}
+
+      - name: Build
+        shell: pwsh
+        run: cmake --build build --parallel
+
+      - name: Run GoogleTest suite
+        shell: pwsh
+        run: ctest --test-dir build --output-on-failure
+
+      - name: Run protocol 29 mock compatibility suite
+        shell: pwsh
+        run: python scripts/run_compat_tests.py
+
+      - name: Run clean-room check
+        shell: pwsh
+        run: python scripts/verify_clean_room.py

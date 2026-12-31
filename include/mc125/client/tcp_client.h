@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstddef>
 #include <cstdint>
 #include <optional>
 #include <string>
@@ -25,7 +26,7 @@ public:
 
     [[nodiscard]] bool connect_to(const std::string& host, std::uint16_t port);
     void close_socket() noexcept;
-    [[nodiscard]] bool is_connected() const noexcept { return fd_ >= 0; }
+    [[nodiscard]] bool is_connected() const noexcept { return fd_ != invalid_socket_; }
 
     [[nodiscard]] bool send_all(const std::vector<std::uint8_t>& bytes) const;
     [[nodiscard]] bool recv_exact(std::uint8_t* dst, std::size_t count) const;
@@ -40,7 +41,14 @@ public:
         const std::string& host, std::uint16_t port);
 
 private:
-    int fd_{-1};
+#ifdef _WIN32
+    using socket_handle_t = std::uintptr_t;
+    static constexpr socket_handle_t invalid_socket_ = ~socket_handle_t{0};
+#else
+    using socket_handle_t = int;
+    static constexpr socket_handle_t invalid_socket_ = -1;
+#endif
+    socket_handle_t fd_{invalid_socket_};
 };
 
 }  // namespace mc125::client
