@@ -4,6 +4,7 @@
 #include "mc125/input/input_state.h"
 #include "mc125/platform/glfw_window.h"
 #include "mc125/render/chunk_mesher.h"
+#include "mc125/render/mob_models.h"
 #include "mc125/render/renderer.h"
 #include "mc125/world/block_ticks.h"
 #include "mc125/world/crafting.h"
@@ -672,6 +673,10 @@ int run_singleplayer(const std::string& world_dir, const play_options& opts) {
                     frame_meshes.push_back(std::move(tmesh));
                 }
             }
+        }
+        if (auto mob_mesh = mc125::render::build_all_mobs_mesh(mobs, static_cast<float>(lw.time()) * 0.2F);
+            !mob_mesh.indices.empty()) {
+            frame_meshes.push_back(std::move(mob_mesh));
         }
         frame_meshes.push_back(mc125::render::build_sky_celestial_mesh(lw.time()));
         frame_meshes.push_back(mc125::render::build_clouds_mesh(lw.time()));

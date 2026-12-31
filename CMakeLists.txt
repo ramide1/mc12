@@ -132,6 +132,7 @@ add_library(mc125_world_state STATIC
     src/world/tools.cpp
     src/world/minecart.cpp
     src/world/enchant_potion.cpp
+    src/world/worldgen.cpp
     src/world/player_vitals.cpp
     src/ui/screens.cpp
     src/ui/chat.cpp
@@ -150,6 +151,7 @@ target_link_libraries(mc125_world_state
 add_library(mc125_render STATIC
     src/render/chunk_mesher.cpp
     src/render/renderer.cpp
+    src/render/mob_models.cpp
 )
 target_include_directories(mc125_render PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
 target_link_libraries(mc125_render
@@ -232,6 +234,7 @@ if(MC125_BUILD_TESTS)
         tests/world/test_tools.cpp
         tests/world/test_minecart.cpp
         tests/world/test_enchant_potion.cpp
+        tests/world/test_worldgen.cpp
         tests/world/test_player_vitals.cpp
         tests/audio/test_sound_engine.cpp
         tests/ui/test_screens.cpp
@@ -239,6 +242,7 @@ if(MC125_BUILD_TESTS)
         tests/world/test_weather.cpp
         tests/render/test_chunk_mesher.cpp
         tests/render/test_renderer.cpp
+        tests/render/test_mob_models.cpp
         tests/input/test_input_state.cpp
     )
     target_link_libraries(mc125_tests
