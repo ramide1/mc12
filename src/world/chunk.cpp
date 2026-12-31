@@ -1,5 +1,9 @@
 #include "mc125/world/chunk.h"
 
+#include "mc125/registries/blocks.h"
+
+#include <deque>
+
 #include <algorithm>
 
 namespace mc125::world {
@@ -14,6 +18,17 @@ int mod_16(std::int32_t v) noexcept {
     const int r = v % 16;
     return (r < 0) ? (r + 16) : r;
 }
+
+struct light_node {
+    std::int32_t x;
+    std::int32_t y;
+    std::int32_t z;
+    std::uint8_t val;
+};
+
+constexpr std::array<std::array<std::int32_t, 3>, 6> cardinal_dirs{{
+    {-1, 0, 0}, {1, 0, 0}, {0, -1, 0}, {0, 1, 0}, {0, 0, -1}, {0, 0, 1}
+}};
 
 }  // namespace
 
@@ -304,6 +319,126 @@ void world_cache::set_sky_light(std::int32_t wx, std::int32_t wy,
     const auto it = chunks_.find(std::make_pair(floor_div_16(wx), floor_div_16(wz)));
     if (it == chunks_.end()) return;
     it->second.set_sky_light(mod_16(wx), wy, mod_16(wz), value);
+}
+
+
+void world_cache::relight_block(std::int32_t wx, std::int32_t wy, std::int32_t wz) {
+    if (wy < 0 || wy >= 256 || find_chunk(floor_div_16(wx), floor_div_16(wz)) == nullptr) {
+        return;
+    }
+
+    auto propagate = [&](bool is_sky) {
+        auto get_l = [&](std::int32_t x, std::int32_t y, std::int32_t z) -> std::uint8_t {
+            return is_sky ? get_sky_light(x, y, z) : get_block_light(x, y, z);
+        };
+        auto set_l = [&](std::int32_t x, std::int32_t y, std::int32_t z, std::uint8_t v) {
+            if (is_sky) {
+                set_sky_light(x, y, z, v);
+            } else {
+                set_block_light(x, y, z, v);
+            }
+        };
+
+        auto is_open_to_sky = [&](std::int32_t x, std::int32_t y, std::int32_t z) -> bool {
+            for (std::int32_t cy = y; cy < 256; ++cy) {
+                if (registries::get_block_info(get_block_id(x, cy, z)).light_opacity > 0U) {
+                    return false;
+                }
+            }
+            return true;
+        };
+
+        const auto& self_info = registries::get_block_info(get_block_id(wx, wy, wz));
+        const int self_opacity = std::max(1, static_cast<int>(self_info.light_opacity));
+
+        int direct_target = 0;
+        if (!is_sky) {
+            direct_target = static_cast<int>(self_info.light_emission);
+        } else if (is_open_to_sky(wx, wy, wz)) {
+            direct_target = 15;
+        }
+
+        int target = direct_target;
+        const std::uint8_t cur_old = get_l(wx, wy, wz);
+        if (!self_info.opaque && direct_target >= static_cast<int>(cur_old)) {
+            for (const auto& d : cardinal_dirs) {
+                const std::int32_t nx = wx + d[0];
+                const std::int32_t ny = wy + d[1];
+                const std::int32_t nz = wz + d[2];
+                if (ny < 0 || ny >= 256) continue;
+                const int n_val = static_cast<int>(get_l(nx, ny, nz));
+                const int propagated = (is_sky && d[1] == 1 && n_val == 15 && self_info.light_opacity == 0U)
+                                           ? 15
+                                           : (n_val - self_opacity);
+                if (propagated > target) {
+                    target = propagated;
+                }
+            }
+        }
+        target = std::clamp(target, 0, 15);
+
+        const std::uint8_t old_val = get_l(wx, wy, wz);
+        std::deque<light_node> remove_q;
+        std::deque<light_node> add_q;
+
+        if (static_cast<std::uint8_t>(target) < old_val) {
+            set_l(wx, wy, wz, 0U);
+            remove_q.push_back(light_node{wx, wy, wz, old_val});
+            while (!remove_q.empty()) {
+                const light_node cur = remove_q.front();
+                remove_q.pop_front();
+                for (const auto& d : cardinal_dirs) {
+                    const std::int32_t nx = cur.x + d[0];
+                    const std::int32_t ny = cur.y + d[1];
+                    const std::int32_t nz = cur.z + d[2];
+                    if (ny < 0 || ny >= 256) continue;
+                    if (find_chunk(floor_div_16(nx), floor_div_16(nz)) == nullptr) continue;
+                    const std::uint8_t n_val = get_l(nx, ny, nz);
+                    const bool sky_beam_down = is_sky && d[1] == -1 && cur.val == 15U;
+                    if (n_val != 0U && (n_val < cur.val || (sky_beam_down && n_val == 15U))) {
+                        set_l(nx, ny, nz, 0U);
+                        remove_q.push_back(light_node{nx, ny, nz, n_val});
+                    } else if (n_val >= cur.val) {
+                        add_q.push_back(light_node{nx, ny, nz, n_val});
+                    }
+                }
+            }
+        }
+
+        const auto new_target = static_cast<std::uint8_t>(target);
+        if (new_target > get_l(wx, wy, wz)) {
+            set_l(wx, wy, wz, new_target);
+            add_q.push_back(light_node{wx, wy, wz, new_target});
+        }
+
+        while (!add_q.empty()) {
+            const light_node cur = add_q.front();
+            add_q.pop_front();
+            const std::uint8_t val = get_l(cur.x, cur.y, cur.z);
+            if (val <= 1U) continue;
+            for (const auto& d : cardinal_dirs) {
+                const std::int32_t nx = cur.x + d[0];
+                const std::int32_t ny = cur.y + d[1];
+                const std::int32_t nz = cur.z + d[2];
+                if (ny < 0 || ny >= 256) continue;
+                if (find_chunk(floor_div_16(nx), floor_div_16(nz)) == nullptr) continue;
+                const auto& n_info = registries::get_block_info(get_block_id(nx, ny, nz));
+                if (n_info.opaque) continue;
+                const int step = std::max(1, static_cast<int>(n_info.light_opacity));
+                const int next_val = (is_sky && d[1] == -1 && val == 15U && n_info.light_opacity == 0U)
+                                         ? 15
+                                         : (static_cast<int>(val) - step);
+                if (next_val > static_cast<int>(get_l(nx, ny, nz))) {
+                    const auto nv = static_cast<std::uint8_t>(next_val);
+                    set_l(nx, ny, nz, nv);
+                    add_q.push_back(light_node{nx, ny, nz, nv});
+                }
+            }
+        }
+    };
+
+    propagate(false);
+    propagate(true);
 }
 
 }  // namespace mc125::world

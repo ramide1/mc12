@@ -69,4 +69,27 @@ TEST(WorldStateTest, HandlesNegativeWorldCoordsAndAddBitmap) {
     EXPECT_EQ(world.get_block_id(-1, 0, -1), static_cast<std::uint16_t>(0x320U));
 }
 
+
+TEST(WorldStateTest, RelightPropagatesAndRemovesBlockLight) {
+    world_cache world;
+    world.apply_pre_chunk(pkt_pre_chunk{0, 0, true});
+
+    // Place glowstone (id=89, emission 15) at (8, 10, 8)
+    world.apply_block_change(pkt_block_change{8, 10, 8, 89, 0});
+    world.relight_block(8, 10, 8);
+
+    EXPECT_EQ(world.get_block_light(8, 10, 8), 15U);
+    EXPECT_EQ(world.get_block_light(9, 10, 8), 14U);
+    EXPECT_EQ(world.get_block_light(10, 10, 8), 13U);
+    EXPECT_EQ(world.get_block_light(8, 12, 8), 13U);
+
+    // Replace glowstone with air -> BFS removes stale block_light
+    world.apply_block_change(pkt_block_change{8, 10, 8, 0, 0});
+    world.relight_block(8, 10, 8);
+
+    EXPECT_EQ(world.get_block_light(8, 10, 8), 0U);
+    EXPECT_EQ(world.get_block_light(9, 10, 8), 0U);
+    EXPECT_EQ(world.get_block_light(10, 10, 8), 0U);
+}
+
 }  // namespace

@@ -78,6 +78,8 @@ public:
     [[nodiscard]] std::uint8_t get_sky_light(std::int32_t wx, std::int32_t wy, std::int32_t wz) const noexcept;
     void set_block_light(std::int32_t wx, std::int32_t wy, std::int32_t wz, std::uint8_t value);
     void set_sky_light(std::int32_t wx, std::int32_t wy, std::int32_t wz, std::uint8_t value);
+    // Recomputes local block_light and sky_light around (wx, wy, wz) via 2-phase BFS.
+    void relight_block(std::int32_t wx, std::int32_t wy, std::int32_t wz);
     [[nodiscard]] std::size_t loaded_chunk_count() const noexcept { return chunks_.size(); }
 
 private:
