@@ -3,6 +3,7 @@
 #include "mc125/assets/png_decoder.h"
 #include "mc125/assets/zip_reader.h"
 #include "mc125/render/chunk_mesher.h"
+#include "mc125/world/entity_tracker.h"
 
 #include <array>
 #include <cstdint>
@@ -59,6 +60,8 @@ struct hud_state {
 [[nodiscard]] chunk_mesh build_hud_mesh(int width, int height, const hud_state& hud);
 // Builds textured 2D NDC icon quads mapped from terrain.png for occupied hotbar block slots.
 [[nodiscard]] chunk_mesh build_hud_icon_mesh(int width, int height, const hud_state& hud);
+// Builds simple 3D bounding-box meshes for tracked multiplayer entities.
+[[nodiscard]] chunk_mesh build_entity_mesh(const world::entity_tracker& tracker);
 
 [[nodiscard]] gl_backend select_gl_backend(int major, int minor) noexcept;
 [[nodiscard]] std::string_view backend_name(gl_backend backend) noexcept;

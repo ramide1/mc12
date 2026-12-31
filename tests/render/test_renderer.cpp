@@ -114,4 +114,23 @@ TEST(RendererTest, SkyColorFollowsDayNightCycle) {
     EXPECT_GE(midnight.b, 0.0F);
 }
 
+TEST(RendererTest, BuildsEntityBoundingBoxMesh) {
+    mc125::world::entity_tracker tracker;
+    mc125::world::tracked_entity e1;
+    e1.entity_id = 1;
+    e1.kind = mc125::world::entity_kind::player;
+    e1.raw_x = 0; e1.raw_y = 2048; e1.raw_z = 0;
+    tracker.upsert(e1);
+    mc125::world::tracked_entity e2;
+    e2.entity_id = 2;
+    e2.kind = mc125::world::entity_kind::pickup;
+    e2.raw_x = 64; e2.raw_y = 2048; e2.raw_z = 32;
+    tracker.upsert(e2);
+
+    const chunk_mesh m = build_entity_mesh(tracker);
+    // 2 entities * 6 faces = 12 quads
+    EXPECT_EQ(m.vertices.size(), 12U * 4U);
+    EXPECT_EQ(m.indices.size(), 12U * 6U);
+}
+
 }  // namespace

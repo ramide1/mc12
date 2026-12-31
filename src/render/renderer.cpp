@@ -801,6 +801,50 @@ chunk_mesh build_hud_icon_mesh(int width, int height, const hud_state& hud) {
     return out;
 }
 
+chunk_mesh build_entity_mesh(const world::entity_tracker& tracker) {
+    chunk_mesh out;
+    auto push_box = [&](float cx, float y0, float cz, float hw, float h, std::uint8_t shade) {
+        const float x0 = cx - hw, x1 = cx + hw;
+        const float z0 = cz - hw, z1 = cz + hw;
+        const float y1 = y0 + h;
+        auto quad = [&](float ax, float ay, float az, float bx, float by, float bz,
+                        float cx_, float cy, float cz_, float dx, float dy, float dz) {
+            const std::uint32_t base = static_cast<std::uint32_t>(out.vertices.size());
+            out.vertices.push_back(chunk_vertex{ax, ay, az, 0.0F, 0.0F, 0, 15, shade});
+            out.vertices.push_back(chunk_vertex{bx, by, bz, 0.0F, 0.0F, 0, 15, shade});
+            out.vertices.push_back(chunk_vertex{cx_, cy, cz_, 0.0F, 0.0F, 0, 15, shade});
+            out.vertices.push_back(chunk_vertex{dx, dy, dz, 0.0F, 0.0F, 0, 15, shade});
+            out.indices.push_back(base);
+            out.indices.push_back(base + 1U);
+            out.indices.push_back(base + 2U);
+            out.indices.push_back(base);
+            out.indices.push_back(base + 2U);
+            out.indices.push_back(base + 3U);
+        };
+        quad(x0, y0, z1, x1, y0, z1, x1, y1, z1, x0, y1, z1);  // +Z
+        quad(x1, y0, z0, x0, y0, z0, x0, y1, z0, x1, y1, z0);  // -Z
+        quad(x0, y0, z0, x0, y0, z1, x0, y1, z1, x0, y1, z0);  // -X
+        quad(x1, y0, z1, x1, y0, z0, x1, y1, z0, x1, y1, z1);  // +X
+        quad(x0, y1, z1, x1, y1, z1, x1, y1, z0, x0, y1, z0);  // +Y
+        quad(x0, y0, z0, x1, y0, z0, x1, y0, z1, x0, y0, z1);  // -Y
+    };
+
+    for (const auto& kv : tracker.all()) {
+        const auto& e = kv.second;
+        const float ex = static_cast<float>(e.x());
+        const float ey = static_cast<float>(e.y());
+        const float ez = static_cast<float>(e.z());
+        if (e.kind == world::entity_kind::player) {
+            push_box(ex, ey, ez, 0.30F, 1.80F, 240);
+        } else if (e.kind == world::entity_kind::mob) {
+            push_box(ex, ey, ez, 0.35F, 1.40F, 190);
+        } else {
+            push_box(ex, ey, ez, 0.15F, 0.30F, 255);
+        }
+    }
+    return out;
+}
+
 void renderer::render_hud(int width, int height, const hud_state& hud) noexcept {
     last_hud_vertices_ = 0U;
     if (backend_ == gl_backend::none || width <= 0 || height <= 0) {

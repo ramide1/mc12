@@ -216,6 +216,39 @@ void local_world::generate_terrain_chunk(std::int32_t chunk_x, std::int32_t chun
                 wx, static_cast<std::int8_t>(ty), wz, 17, 0});  // oak log
         }
     }
+
+    // Deterministic underground ore veins (coal=16, iron=15, gold=14, diamond=56) and small pockets.
+    auto place_ore_cluster = [&](std::int8_t block_id, int count, int min_y, int max_y) {
+        for (int i = 0; i < count; ++i) {
+            const int ox_ = tree_rng.next_int(16);
+            const int oz_ = tree_rng.next_int(16);
+            const int span = std::max(1, max_y - min_y);
+            const int oy_ = min_y + tree_rng.next_int(span);
+            if (world_.get_block_id(ox + ox_, oy_, oz + oz_) == 1U) {
+                world_.apply_block_change(protocol::pkt_block_change{
+                    ox + ox_, static_cast<std::int8_t>(oy_), oz + oz_, block_id, 0});
+            }
+        }
+    };
+    place_ore_cluster(16, 16, 8, 60);   // coal
+    place_ore_cluster(15, 10, 4, 52);   // iron
+    place_ore_cluster(14, 4, 4, 28);    // gold
+    place_ore_cluster(56, 2, 2, 16);    // diamond
+    if (tree_rng.next_int(4) == 0) {
+        const int cx = ox + 3 + tree_rng.next_int(10);
+        const int cz = oz + 3 + tree_rng.next_int(10);
+        const int cy = 14 + tree_rng.next_int(26);
+        for (int dy = -2; dy <= 2; ++dy) {
+            for (int dz = -2; dz <= 2; ++dz) {
+                for (int dx = -2; dx <= 2; ++dx) {
+                    if (dx * dx + dy * dy + dz * dz <= 5 && cy + dy >= 2) {
+                        world_.apply_block_change(protocol::pkt_block_change{
+                            cx + dx, static_cast<std::int8_t>(cy + dy), cz + dz, 0, 0});
+                    }
+                }
+            }
+        }
+    }
 }
 
 bool local_world::save_level_dat(const std::string& world_dir) const {

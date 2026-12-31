@@ -305,9 +305,12 @@ int run_play(const std::string& host, std::uint16_t port, const std::string& use
         }
 
         frame_meshes.clear();
-        frame_meshes.reserve(chunk_meshes.size());
+        frame_meshes.reserve(chunk_meshes.size() + 1U);
         for (const auto& kv : chunk_meshes) {
             frame_meshes.push_back(kv.second);
+        }
+        if (session.entities().size() > 0U) {
+            frame_meshes.push_back(mc125::render::build_entity_mesh(session.entities()));
         }
 
         mc125::render::camera cam;

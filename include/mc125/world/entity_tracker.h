@@ -88,6 +88,9 @@ public:
     }
 
     [[nodiscard]] std::size_t size() const noexcept { return entities_.size(); }
+    [[nodiscard]] const std::unordered_map<std::int32_t, tracked_entity>& all() const noexcept {
+        return entities_;
+    }
     void clear() noexcept { entities_.clear(); }
 
 private:
