@@ -75,7 +75,9 @@ TEST(RendererTest, BuildsHudOverlayWithCrosshairAndHotbar) {
     hud_state hud;
     hud.selected_slot = 2;
     hud.slot_occupied[0] = true;
+    hud.slot_item_id[0] = 4;
     hud.slot_occupied[2] = true;
+    hud.slot_item_id[2] = 89;
 
     const chunk_mesh m = build_hud_mesh(1280, 720, hud);
     // Quads: 2 crosshair + 1 bar bg + 9 slot bg + 1 selected border + 2 occupied icons = 15 quads
@@ -92,6 +94,11 @@ TEST(RendererTest, BuildsHudOverlayWithCrosshairAndHotbar) {
     ASSERT_TRUE(r.init(3, 3));
     r.render_hud(1280, 720, hud);
     EXPECT_EQ(r.last_hud_vertices(), 15U * 6U);
+    // Verify shade was properly stored in shade field (not block_light)
+    EXPECT_EQ(m.vertices[0].shade, 245U);
+    const chunk_mesh icons = build_hud_icon_mesh(1280, 720, hud);
+    EXPECT_EQ(icons.vertices.size(), 2U * 4U);
+    EXPECT_EQ(icons.indices.size(), 2U * 6U);
 }
 
 }  // namespace

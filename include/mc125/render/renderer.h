@@ -40,10 +40,13 @@ struct core_shader_source {
 struct hud_state {
     std::size_t selected_slot{0};
     std::array<bool, 9> slot_occupied{};
+    std::array<std::int16_t, 9> slot_item_id{-1, -1, -1, -1, -1, -1, -1, -1, -1};
 };
 
 // Builds a 2D NDC crosshair + 9-slot hotbar overlay mesh (reuses chunk_mesh layout).
 [[nodiscard]] chunk_mesh build_hud_mesh(int width, int height, const hud_state& hud);
+// Builds textured 2D NDC icon quads mapped from terrain.png for occupied hotbar block slots.
+[[nodiscard]] chunk_mesh build_hud_icon_mesh(int width, int height, const hud_state& hud);
 
 [[nodiscard]] gl_backend select_gl_backend(int major, int minor) noexcept;
 [[nodiscard]] std::string_view backend_name(gl_backend backend) noexcept;

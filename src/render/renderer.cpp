@@ -655,10 +655,10 @@ chunk_mesh build_hud_mesh(int width, int height, const hud_state& hud) {
         const float ny0 = to_ndc_y(y0);
         const float nx1 = to_ndc_x(x1);
         const float ny1 = to_ndc_y(y1);
-        out.vertices.push_back(chunk_vertex{nx0, ny0, 0.0F, 0.0F, 0.0F, shade});
-        out.vertices.push_back(chunk_vertex{nx1, ny0, 0.0F, 0.0F, 0.0F, shade});
-        out.vertices.push_back(chunk_vertex{nx1, ny1, 0.0F, 0.0F, 0.0F, shade});
-        out.vertices.push_back(chunk_vertex{nx0, ny1, 0.0F, 0.0F, 0.0F, shade});
+        out.vertices.push_back(chunk_vertex{nx0, ny0, 0.0F, 0.0F, 0.0F, 0, 15, shade});
+        out.vertices.push_back(chunk_vertex{nx1, ny0, 0.0F, 0.0F, 0.0F, 0, 15, shade});
+        out.vertices.push_back(chunk_vertex{nx1, ny1, 0.0F, 0.0F, 0.0F, 0, 15, shade});
+        out.vertices.push_back(chunk_vertex{nx0, ny1, 0.0F, 0.0F, 0.0F, 0, 15, shade});
         out.indices.push_back(base);
         out.indices.push_back(base + 1U);
         out.indices.push_back(base + 2U);
@@ -697,13 +697,62 @@ chunk_mesh build_hud_mesh(int width, int height, const hud_state& hud) {
     return out;
 }
 
+chunk_mesh build_hud_icon_mesh(int width, int height, const hud_state& hud) {
+    chunk_mesh out;
+    if (width <= 0 || height <= 0) {
+        return out;
+    }
+    const float fw = static_cast<float>(width);
+    const float fh = static_cast<float>(height);
+    auto to_ndc_x = [fw](float px) noexcept { return (px / fw) * 2.0F - 1.0F; };
+    auto to_ndc_y = [fh](float py) noexcept { return (py / fh) * 2.0F - 1.0F; };
+
+    constexpr float slot_size = 36.0F;
+    constexpr float pad = 4.0F;
+    constexpr float total_w = 9.0F * slot_size + 10.0F * pad;
+    const float bar_x0 = (fw - total_w) * 0.5F;
+    const float bar_y0 = 16.0F;
+    constexpr float tile_step = 1.0F / 16.0F;
+
+    for (std::size_t i = 0; i < 9U; ++i) {
+        const std::int16_t id = hud.slot_item_id[i];
+        if (!hud.slot_occupied[i] || id <= 0 || id > 255) {
+            continue;
+        }
+        const std::uint8_t tile = terrain_tile_index(static_cast<std::uint16_t>(id), block_face::pos_z);
+        const float u0 = static_cast<float>(tile % 16U) * tile_step;
+        const float v0 = static_cast<float>(tile / 16U) * tile_step;
+        const float u1 = u0 + tile_step;
+        const float v1 = v0 + tile_step;
+        const float sx0 = bar_x0 + pad + static_cast<float>(i) * (slot_size + pad) + 6.0F;
+        const float sy0 = bar_y0 + pad + 6.0F;
+        const float sx1 = sx0 + (slot_size - 12.0F);
+        const float sy1 = sy0 + (slot_size - 12.0F);
+        const std::uint32_t base = static_cast<std::uint32_t>(out.vertices.size());
+        out.vertices.push_back(chunk_vertex{to_ndc_x(sx0), to_ndc_y(sy0), 0.0F, u0, v1, 0, 15, 255});
+        out.vertices.push_back(chunk_vertex{to_ndc_x(sx1), to_ndc_y(sy0), 0.0F, u1, v1, 0, 15, 255});
+        out.vertices.push_back(chunk_vertex{to_ndc_x(sx1), to_ndc_y(sy1), 0.0F, u1, v0, 0, 15, 255});
+        out.vertices.push_back(chunk_vertex{to_ndc_x(sx0), to_ndc_y(sy1), 0.0F, u0, v0, 0, 15, 255});
+        out.indices.push_back(base);
+        out.indices.push_back(base + 1U);
+        out.indices.push_back(base + 2U);
+        out.indices.push_back(base);
+        out.indices.push_back(base + 2U);
+        out.indices.push_back(base + 3U);
+    }
+    return out;
+}
+
 void renderer::render_hud(int width, int height, const hud_state& hud) noexcept {
     last_hud_vertices_ = 0U;
     if (backend_ == gl_backend::none || width <= 0 || height <= 0) {
         return;
     }
     const chunk_mesh mesh = build_hud_mesh(width, height, hud);
-    last_hud_vertices_ = mesh.indices.size();
+    const chunk_mesh icons = (has_terrain_texture_ && terrain_tex_id_ != 0U)
+                                 ? build_hud_icon_mesh(width, height, hud)
+                                 : chunk_mesh{};
+    last_hud_vertices_ = mesh.indices.size() + icons.indices.size();
 #ifdef MC125_HAVE_GLFW
     if (mesh.vertices.empty() || mesh.indices.empty()) {
         return;
@@ -716,19 +765,29 @@ void renderer::render_hud(int width, int height, const hud_state& hud) noexcept 
         if (u_mvp_loc_ >= 0) {
             gl.uniform_mat4(u_mvp_loc_, 1, GL_FALSE, identity.data());
         }
-        if (u_has_tex_loc_ >= 0) {
-            gl.uniform_1i(u_has_tex_loc_, 0);
-        }
         gl.bind_vertex_array(static_cast<GLuint>(core_vao_id_));
-        gl.bind_buffer(GL_ARRAY_BUFFER, static_cast<GLuint>(core_vbo_id_));
-        gl.buffer_data(GL_ARRAY_BUFFER,
-                       static_cast<std::ptrdiff_t>(mesh.vertices.size() * sizeof(chunk_vertex)),
-                       mesh.vertices.data(), GL_DYNAMIC_DRAW);
-        gl.bind_buffer(GL_ELEMENT_ARRAY_BUFFER, static_cast<GLuint>(core_ebo_id_));
-        gl.buffer_data(GL_ELEMENT_ARRAY_BUFFER,
-                       static_cast<std::ptrdiff_t>(mesh.indices.size() * sizeof(std::uint32_t)),
-                       mesh.indices.data(), GL_DYNAMIC_DRAW);
-        glDrawElements(GL_TRIANGLES, static_cast<GLsizei>(mesh.indices.size()), GL_UNSIGNED_INT, nullptr);
+        auto draw_batch = [&](const chunk_mesh& batch, bool textured) {
+            if (batch.vertices.empty() || batch.indices.empty()) return;
+            if (u_has_tex_loc_ >= 0) {
+                gl.uniform_1i(u_has_tex_loc_, textured ? 1 : 0);
+            }
+            if (textured) {
+                gl.active_texture(GL_TEXTURE0);
+                glBindTexture(GL_TEXTURE_2D, static_cast<GLuint>(terrain_tex_id_));
+                if (u_tex_loc_ >= 0) gl.uniform_1i(u_tex_loc_, 0);
+            }
+            gl.bind_buffer(GL_ARRAY_BUFFER, static_cast<GLuint>(core_vbo_id_));
+            gl.buffer_data(GL_ARRAY_BUFFER,
+                           static_cast<std::ptrdiff_t>(batch.vertices.size() * sizeof(chunk_vertex)),
+                           batch.vertices.data(), GL_DYNAMIC_DRAW);
+            gl.bind_buffer(GL_ELEMENT_ARRAY_BUFFER, static_cast<GLuint>(core_ebo_id_));
+            gl.buffer_data(GL_ELEMENT_ARRAY_BUFFER,
+                           static_cast<std::ptrdiff_t>(batch.indices.size() * sizeof(std::uint32_t)),
+                           batch.indices.data(), GL_DYNAMIC_DRAW);
+            glDrawElements(GL_TRIANGLES, static_cast<GLsizei>(batch.indices.size()), GL_UNSIGNED_INT, nullptr);
+        };
+        draw_batch(mesh, false);
+        draw_batch(icons, true);
         gl.bind_vertex_array(0U);
         gl.use_program(0U);
     } else if (backend_ == gl_backend::gl_1x_fixed || backend_ == gl_backend::gl_2x_compat) {
@@ -745,10 +804,24 @@ void renderer::render_hud(int width, int height, const hud_state& hud) noexcept 
             glVertex3f(v.x, v.y, v.z);
         }
         glEnd();
+        if (!icons.indices.empty()) {
+            glEnable(GL_TEXTURE_2D);
+            glBindTexture(GL_TEXTURE_2D, static_cast<GLuint>(terrain_tex_id_));
+            glBegin(GL_TRIANGLES);
+            for (const std::uint32_t idx : icons.indices) {
+                const auto& v = icons.vertices[idx];
+                glColor3ub(v.shade, v.shade, v.shade);
+                glTexCoord2f(v.u, v.v);
+                glVertex3f(v.x, v.y, v.z);
+            }
+            glEnd();
+            glDisable(GL_TEXTURE_2D);
+        }
     }
     glEnable(GL_DEPTH_TEST);
 #else
     (void)mesh;
+    (void)icons;
 #endif
 }
 

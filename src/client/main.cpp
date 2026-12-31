@@ -53,6 +53,7 @@ mc125::render::hud_state make_hud_state(const mc125::world::hotbar& hb) noexcept
     hud.selected_slot = hb.selected_index();
     for (std::size_t i = 0; i < mc125::world::hotbar::slot_count; ++i) {
         hud.slot_occupied[i] = !hb.at(i).empty();
+        hud.slot_item_id[i] = hb.at(i).empty() ? static_cast<std::int16_t>(-1) : hb.at(i).item_id;
     }
     return hud;
 }
