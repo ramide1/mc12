@@ -293,9 +293,20 @@ int run_play(const std::string& host, std::uint16_t port, const std::string& use
             const float grid_y = (static_cast<float>(opts.height) - 4.0F * 36.0F) * 0.5F;
             if (const auto slot = mc125::ui::hit_test_inventory_slot(
                     input.cursor_x, input.cursor_y, grid_x, grid_y)) {
+                std::int16_t click_id = -1;
+                std::int8_t click_cnt = 0;
+                std::int16_t click_dmg = 0;
+                if (*slot >= 36 && *slot <= 44) {
+                    const auto& st = session.hotbar().at(static_cast<std::size_t>(*slot - 36));
+                    if (!st.empty()) {
+                        click_id = st.item_id;
+                        click_cnt = static_cast<std::int8_t>(st.count);
+                        click_dmg = st.damage;
+                    }
+                }
                 const auto pkt = mc125::ui::build_window_click_packet(
                     0, *slot, input.ui_right_click, input.shift_held,
-                    next_mp_action++, -1, 0, 0);
+                    next_mp_action++, click_id, click_cnt, click_dmg);
                 (void)session.send_window_click(pkt);
             }
         }
@@ -477,6 +488,12 @@ int run_singleplayer(const std::string& world_dir, const play_options& opts) {
     mc125::world::particle_manager particles;
     mc125::world::effect_tracker effects;
     std::vector<mc125::world::minecart_entity> carts;
+    mc125::world::projectile_manager projectiles;
+    mc125::world::fishing_bobber active_bobber;
+    bool bobber_active = false;
+    int bow_draw_ticks = 0;
+    mc125::rng::java_random sp_rng(lw.seed());
+    std::map<std::tuple<std::int32_t, std::int32_t, std::int32_t>, mc125::world::brewing_stand_state> brewing_stands;
     std::int32_t current_dim = 0;
     int portal_cooldown = 0;
     mc125::ui::screen_manager screens(mc125::ui::screen_kind::playing);
@@ -568,9 +585,20 @@ int run_singleplayer(const std::string& world_dir, const play_options& opts) {
             if (const auto slot = mc125::ui::hit_test_inventory_slot(
                     input.cursor_x, input.cursor_y, grid_x, grid_y)) {
                 static std::int16_t next_click_action = 1;
+                std::int16_t click_id = -1;
+                std::int8_t click_cnt = 0;
+                std::int16_t click_dmg = 0;
+                if (*slot >= 36 && *slot <= 44) {
+                    const auto& st = hotbar.at(static_cast<std::size_t>(*slot - 36));
+                    if (!st.empty()) {
+                        click_id = st.item_id;
+                        click_cnt = static_cast<std::int8_t>(st.count);
+                        click_dmg = st.damage;
+                    }
+                }
                 (void)mc125::ui::build_window_click_packet(
                     0, *slot, input.ui_right_click, input.shift_held,
-                    next_click_action++, -1, 0, 0);
+                    next_click_action++, click_id, click_cnt, click_dmg);
             }
         }
         window.set_cursor_captured(screens.captures_cursor() && !chat_in.is_open() && station_mode == 0U);
@@ -644,6 +672,43 @@ int run_singleplayer(const std::string& world_dir, const play_options& opts) {
             }
         }
 
+        if (!hotbar.selected().empty() && hotbar.selected().item_id == 261) {
+            if (input.secondary_action) {
+                ++bow_draw_ticks;
+            } else if (bow_draw_ticks > 0) {
+                const double yaw_r = static_cast<double>(cam_yaw) * (static_cast<double>(pi_f) / 180.0);
+                const double pitch_r = static_cast<double>(cam_pitch) * (static_cast<double>(pi_f) / 180.0);
+                const double cos_p = std::cos(pitch_r);
+                const float spd = mc125::world::charge_bow_velocity(bow_draw_ticks);
+                const auto dmg = static_cast<std::int16_t>(mc125::world::charge_bow_damage(bow_draw_ticks));
+                (void)projectiles.spawn_arrow(
+                    cam_x, cam_y, cam_z,
+                    -std::sin(yaw_r) * cos_p * static_cast<double>(spd),
+                    std::sin(pitch_r) * static_cast<double>(spd),
+                    std::cos(yaw_r) * cos_p * static_cast<double>(spd),
+                    dmg);
+                bow_draw_ticks = 0;
+            }
+        } else {
+            bow_draw_ticks = 0;
+        }
+        if (place_edge && !hotbar.selected().empty() && hotbar.selected().item_id == 346) {
+            if (!bobber_active) {
+                const double yaw_r = static_cast<double>(cam_yaw) * (static_cast<double>(pi_f) / 180.0);
+                const double pitch_r = static_cast<double>(cam_pitch) * (static_cast<double>(pi_f) / 180.0);
+                active_bobber = mc125::world::fishing_bobber{};
+                active_bobber.x = cam_x - std::sin(yaw_r) * 2.0;
+                active_bobber.y = cam_y + std::sin(pitch_r);
+                active_bobber.z = cam_z + std::cos(yaw_r) * 2.0;
+                bobber_active = true;
+            } else {
+                if (active_bobber.bite_ready) {
+                    (void)hotbar.add_item(349, 1U);  // raw fish
+                    sound.play(mc125::audio::sound_event::pickup);
+                }
+                bobber_active = false;
+            }
+        }
         if (break_edge || place_edge) {
             const double yaw_rad = static_cast<double>(cam_yaw) * (static_cast<double>(pi_f) / 180.0);
             const double pitch_rad = static_cast<double>(cam_pitch) * (static_cast<double>(pi_f) / 180.0);
@@ -689,10 +754,29 @@ int run_singleplayer(const std::string& world_dir, const play_options& opts) {
                     }
                     sound.play_at(mc125::audio::sound_event::ui_click, static_cast<float>(hit->x) + 0.5F, static_cast<float>(hit->y) + 0.5F, static_cast<float>(hit->z) + 0.5F);
                 } else if (!hotbar.selected().empty() && hotbar.selected().item_id == 259) {
-                    if (mc125::world::detect_and_activate_nether_portal(lw.world(), hit->place_x, hit->place_y, hit->place_z)) {
+                    if (mc125::world::try_use_flint_and_steel(lw.world(), hit->place_x, hit->place_y, hit->place_z) ||
+                        mc125::world::detect_and_activate_nether_portal(lw.world(), hit->place_x, hit->place_y, hit->place_z)) {
                         sound.play_at(mc125::audio::sound_event::ui_click, static_cast<float>(hit->place_x) + 0.5F, static_cast<float>(hit->place_y) + 0.5F, static_cast<float>(hit->place_z) + 0.5F);
                         mark_block_dirty(hit->place_x, hit->place_z);
                     }
+                } else if (!hotbar.selected().empty() &&
+                           (hotbar.selected().item_id == 325 || hotbar.selected().item_id == 326 || hotbar.selected().item_id == 327)) {
+                    const std::int16_t res_bucket = mc125::world::try_use_bucket(
+                        lw.world(), hit->place_x, hit->place_y, hit->place_z, hotbar.selected().item_id);
+                    if (res_bucket >= 0) {
+                        hotbar.set_slot(hotbar.selected_index(), mc125::world::item_stack{res_bucket, 1U, 0});
+                        schedule_block_updates(hit->place_x, hit->place_y, hit->place_z);
+                        mark_block_dirty(hit->place_x, hit->place_z);
+                    }
+                } else if (lw.world().get_block_id(hit->x, hit->y, hit->z) == 116U) {
+                    station_mode = (station_mode == 6U) ? 0U : 6U;
+                    const int shelves = mc125::world::count_bookshelves(lw.world(), hit->x, hit->y, hit->z);
+                    (void)mc125::world::compute_enchanting_levels(sp_rng, shelves);
+                    sound.play_at(mc125::audio::sound_event::ui_click, static_cast<float>(hit->x) + 0.5F, static_cast<float>(hit->y) + 0.5F, static_cast<float>(hit->z) + 0.5F);
+                } else if (lw.world().get_block_id(hit->x, hit->y, hit->z) == 117U) {
+                    station_mode = (station_mode == 7U) ? 0U : 7U;
+                    (void)brewing_stands[std::make_tuple(hit->x, hit->y, hit->z)];
+                    sound.play_at(mc125::audio::sound_event::ui_click, static_cast<float>(hit->x) + 0.5F, static_cast<float>(hit->y) + 0.5F, static_cast<float>(hit->z) + 0.5F);
                 } else if (lw.world().get_block_id(hit->x, hit->y, hit->z) == 54U) {
                     const auto ckey = std::make_tuple(hit->x, hit->y, hit->z);
                     auto& cstate = lw.chests()[ckey];
@@ -865,6 +949,13 @@ int run_singleplayer(const std::string& world_dir, const play_options& opts) {
                 }
                 for (auto& cart : carts) {
                     mc125::world::tick_minecart(cart, lw.world());
+                }
+                (void)projectiles.tick(lw.world(), mobs);
+                if (bobber_active) {
+                    active_bobber.tick(lw.world(), sp_rng);
+                }
+                for (auto& bkv : brewing_stands) {
+                    (void)bkv.second.tick();
                 }
                 const auto pbx = static_cast<std::int32_t>(std::floor(player.x));
                 const auto pby = static_cast<std::int32_t>(std::floor(player.y));
