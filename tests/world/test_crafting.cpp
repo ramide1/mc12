@@ -51,4 +51,26 @@ TEST(CraftingTest, MatchesEssentialVanillaRecipes) {
     EXPECT_FALSE(match_crafting_recipe(g2).has_value());
 }
 
+TEST(CraftingTest, MatchesArmorAndSmeltingRecipes) {
+    // Iron chestplate
+    crafting_grid g3(3, 3);
+    g3.set(0, 0, 265); g3.set(2, 0, 265);
+    g3.set(0, 1, 265); g3.set(1, 1, 265); g3.set(2, 1, 265);
+    g3.set(0, 2, 265); g3.set(1, 2, 265); g3.set(2, 2, 265);
+    const auto chest = match_crafting_recipe(g3);
+    ASSERT_TRUE(chest.has_value());
+    EXPECT_EQ(chest->item_id, 307);
+
+    const auto glass = mc125::world::match_smelting_recipe(12);
+    ASSERT_TRUE(glass.has_value());
+    EXPECT_EQ(glass->item_id, 20);
+
+    const auto charcoal = mc125::world::match_smelting_recipe(17);
+    ASSERT_TRUE(charcoal.has_value());
+    EXPECT_EQ(charcoal->item_id, 263);
+    EXPECT_EQ(charcoal->damage, 1);
+
+    EXPECT_FALSE(mc125::world::match_smelting_recipe(7).has_value());
+}
+
 }  // namespace

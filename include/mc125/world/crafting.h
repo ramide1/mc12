@@ -36,7 +36,10 @@ struct crafting_recipe {
     item_stack result{};
 };
 
-// Matches essential vanilla MC 1.2.5 shaped recipes against any 2x2 or 3x3 grid.
+// Matches vanilla MC 1.2.5 shaped recipes against any 2x2 or 3x3 grid.
 [[nodiscard]] std::optional<item_stack> match_crafting_recipe(const crafting_grid& grid) noexcept;
+
+// Returns the furnace smelting result for a vanilla MC 1.2.5 input item ID.
+[[nodiscard]] std::optional<item_stack> match_smelting_recipe(std::int16_t input_item_id) noexcept;
 
 }  // namespace mc125::world

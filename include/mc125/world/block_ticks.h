@@ -1,0 +1,81 @@
+#pragma once
+
+#include "mc125/world/chunk.h"
+
+#include <cstddef>
+#include <cstdint>
+#include <vector>
+
+namespace mc125::world {
+
+// Vanilla MC 1.2.5 block IDs used by fluid & redstone simulation ticks.
+constexpr std::uint16_t block_air = 0;
+constexpr std::uint16_t block_cobblestone = 4;
+constexpr std::uint16_t block_water_flowing = 8;
+constexpr std::uint16_t block_water_still = 9;
+constexpr std::uint16_t block_lava_flowing = 10;
+constexpr std::uint16_t block_lava_still = 11;
+constexpr std::uint16_t block_obsidian = 49;
+constexpr std::uint16_t block_redstone_wire = 55;
+constexpr std::uint16_t block_lever = 69;
+constexpr std::uint16_t block_redstone_torch_off = 75;
+constexpr std::uint16_t block_redstone_torch_on = 76;
+
+constexpr std::int64_t water_tick_delay = 5;
+constexpr std::int64_t lava_tick_delay = 30;
+constexpr std::int64_t redstone_torch_tick_delay = 2;
+
+struct scheduled_tick {
+    std::int32_t x{0};
+    std::int32_t y{0};
+    std::int32_t z{0};
+    std::uint16_t block_id{0};
+    std::int64_t scheduled_time{0};
+};
+
+// FIFO tick scheduler with deduplication for pending (x, y, z, block_id) entries.
+class block_tick_scheduler {
+public:
+    void schedule(std::int32_t x, std::int32_t y, std::int32_t z,
+                  std::uint16_t block_id, std::int64_t delay_ticks);
+
+    // Advances internal tick counter by 1 and executes all due fluid/redstone ticks.
+    // Returns the number of ticks executed during this step.
+    std::size_t tick(world_cache& world);
+
+    [[nodiscard]] std::int64_t current_tick() const noexcept { return current_tick_; }
+    [[nodiscard]] std::size_t pending_count() const noexcept { return queue_.size(); }
+    void clear() noexcept { queue_.clear(); }
+
+private:
+    std::int64_t current_tick_{0};
+    std::vector<scheduled_tick> queue_;
+};
+
+// Returns true if block_id is flowing or still water.
+[[nodiscard]] bool is_water_block(std::uint16_t block_id) noexcept;
+// Returns true if block_id is flowing or still lava.
+[[nodiscard]] bool is_lava_block(std::uint16_t block_id) noexcept;
+// Returns true if block_id is water or lava.
+[[nodiscard]] bool is_fluid_block(std::uint16_t block_id) noexcept;
+
+// Executes one vanilla-like fluid flow step at (x, y, z).
+// Enqueues follow-up ticks into scheduler when provided.
+// Returns true if any block in world was modified.
+bool step_fluid_tick(world_cache& world, std::int32_t x, std::int32_t y, std::int32_t z,
+                     block_tick_scheduler* scheduler = nullptr);
+
+// Computes incoming redstone signal (0..15) at a wire block (x, y, z).
+[[nodiscard]] std::uint8_t compute_wire_power(const world_cache& world,
+                                              std::int32_t x, std::int32_t y, std::int32_t z) noexcept;
+
+// Propagates redstone power across connected wire blocks via BFS from (start_x, start_y, start_z).
+// Returns the number of wire blocks whose metadata changed.
+std::size_t propagate_redstone_network(world_cache& world,
+                                       std::int32_t start_x, std::int32_t start_y, std::int32_t start_z);
+
+// Executes one redstone torch update at (x, y, z).
+// Returns true if the torch toggled between lit (76) and unlit (75).
+bool step_redstone_torch(world_cache& world, std::int32_t x, std::int32_t y, std::int32_t z);
+
+}  // namespace mc125::world

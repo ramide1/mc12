@@ -1,0 +1,349 @@
+#include "mc125/world/block_ticks.h"
+
+#include <algorithm>
+#include <array>
+#include <deque>
+#include <utility>
+
+namespace mc125::world {
+
+namespace {
+
+struct offset3 {
+    std::int32_t dx;
+    std::int32_t dy;
+    std::int32_t dz;
+};
+
+constexpr std::array<offset3, 4> k_horizontal_offsets{{
+    {1, 0, 0},
+    {-1, 0, 0},
+    {0, 0, 1},
+    {0, 0, -1},
+}};
+
+constexpr std::array<offset3, 6> k_all_offsets{{
+    {1, 0, 0},
+    {-1, 0, 0},
+    {0, 1, 0},
+    {0, -1, 0},
+    {0, 0, 1},
+    {0, 0, -1},
+}};
+
+bool is_powered_lever(std::uint16_t block_id, std::uint8_t meta) noexcept {
+    return block_id == block_lever && (meta & 0x08U) != 0U;
+}
+
+bool is_block_receiving_power(const world_cache& world,
+                              std::int32_t x, std::int32_t y, std::int32_t z) noexcept {
+    for (const auto& off : k_all_offsets) {
+        const auto nx = x + off.dx;
+        const auto ny = y + off.dy;
+        const auto nz = z + off.dz;
+        if (ny < 0 || ny >= 256) continue;
+        const auto nid = world.get_block_id(nx, ny, nz);
+        const auto nmeta = world.get_metadata(nx, ny, nz);
+        if (is_powered_lever(nid, nmeta)) return true;
+        if (nid == block_redstone_wire && nmeta > 0U) return true;
+    }
+    return false;
+}
+
+void schedule_if_present(block_tick_scheduler* scheduler,
+                         std::int32_t x, std::int32_t y, std::int32_t z,
+                         std::uint16_t block_id, std::int64_t delay_ticks) {
+    if (scheduler != nullptr) {
+        scheduler->schedule(x, y, z, block_id, delay_ticks);
+    }
+}
+
+void handle_fluid_contact(world_cache& world,
+                          std::int32_t x, std::int32_t y, std::int32_t z,
+                          bool source_is_water,
+                          std::uint16_t target_id, std::uint8_t target_meta) {
+    if (source_is_water && is_lava_block(target_id)) {
+        const std::uint16_t result = (target_id == block_lava_still && target_meta == 0U)
+                                         ? block_obsidian
+                                         : block_cobblestone;
+        world.set_block(x, y, z, result, 0);
+    } else if (!source_is_water && is_water_block(target_id)) {
+        world.set_block(x, y, z, block_cobblestone, 0);
+    }
+}
+
+}  // namespace
+
+bool is_water_block(std::uint16_t block_id) noexcept {
+    return block_id == block_water_flowing || block_id == block_water_still;
+}
+
+bool is_lava_block(std::uint16_t block_id) noexcept {
+    return block_id == block_lava_flowing || block_id == block_lava_still;
+}
+
+bool is_fluid_block(std::uint16_t block_id) noexcept {
+    return is_water_block(block_id) || is_lava_block(block_id);
+}
+
+void block_tick_scheduler::schedule(std::int32_t x, std::int32_t y, std::int32_t z,
+                                    std::uint16_t block_id, std::int64_t delay_ticks) {
+    if (delay_ticks < 0) delay_ticks = 0;
+    for (const auto& entry : queue_) {
+        if (entry.x == x && entry.y == y && entry.z == z && entry.block_id == block_id) {
+            return;
+        }
+    }
+    queue_.push_back(scheduled_tick{x, y, z, block_id, current_tick_ + delay_ticks});
+}
+
+std::size_t block_tick_scheduler::tick(world_cache& world) {
+    ++current_tick_;
+    std::vector<scheduled_tick> due;
+    std::vector<scheduled_tick> remaining;
+    remaining.reserve(queue_.size());
+
+    for (const auto& entry : queue_) {
+        if (entry.scheduled_time <= current_tick_) {
+            due.push_back(entry);
+        } else {
+            remaining.push_back(entry);
+        }
+    }
+    queue_ = std::move(remaining);
+
+    std::size_t executed = 0;
+    for (const auto& entry : due) {
+        if (is_fluid_block(entry.block_id)) {
+            (void)step_fluid_tick(world, entry.x, entry.y, entry.z, this);
+            ++executed;
+        } else if (entry.block_id == block_redstone_torch_off ||
+                   entry.block_id == block_redstone_torch_on) {
+            if (step_redstone_torch(world, entry.x, entry.y, entry.z)) {
+                for (const auto& off : k_all_offsets) {
+                    const auto nx = entry.x + off.dx;
+                    const auto ny = entry.y + off.dy;
+                    const auto nz = entry.z + off.dz;
+                    if (world.get_block_id(nx, ny, nz) == block_redstone_wire) {
+                        (void)propagate_redstone_network(world, nx, ny, nz);
+                    }
+                }
+            }
+            ++executed;
+        } else if (entry.block_id == block_redstone_wire) {
+            (void)propagate_redstone_network(world, entry.x, entry.y, entry.z);
+            ++executed;
+        }
+    }
+    return executed;
+}
+
+bool step_fluid_tick(world_cache& world, std::int32_t x, std::int32_t y, std::int32_t z,
+                     block_tick_scheduler* scheduler) {
+    if (y < 0 || y >= 256) return false;
+    const auto id = world.get_block_id(x, y, z);
+    if (!is_fluid_block(id)) return false;
+
+    const bool is_water = is_water_block(id);
+    const std::uint16_t flowing_id = is_water ? block_water_flowing : block_lava_flowing;
+    const std::uint8_t step = is_water ? 1U : 2U;
+    const std::uint8_t max_level = is_water ? 7U : 6U;
+    const std::int64_t delay = is_water ? water_tick_delay : lava_tick_delay;
+    const std::uint8_t meta = world.get_metadata(x, y, z);
+    const bool is_source = (meta == 0U);
+    const bool is_falling = (meta & 0x08U) != 0U;
+
+    bool changed = false;
+
+    // 1. Decay non-source flowing blocks if they lost supporting fluid.
+    if (!is_source) {
+        bool supported = false;
+        if (y + 1 < 256) {
+            const auto above_id = world.get_block_id(x, y + 1, z);
+            if ((is_water && is_water_block(above_id)) || (!is_water && is_lava_block(above_id))) {
+                supported = true;
+            }
+        }
+        if (!supported && !is_falling) {
+            std::uint8_t best_neighbor = 16U;
+            for (const auto& off : k_horizontal_offsets) {
+                const auto nx = x + off.dx;
+                const auto nz = z + off.dz;
+                const auto nid = world.get_block_id(nx, y, nz);
+                if ((is_water && is_water_block(nid)) || (!is_water && is_lava_block(nid))) {
+                    const auto nmeta = world.get_metadata(nx, y, nz);
+                    const std::uint8_t eff = (nmeta & 0x08U) != 0U ? 0U : nmeta;
+                    best_neighbor = std::min(best_neighbor, eff);
+                }
+            }
+            if (best_neighbor >= meta) {
+                world.set_block(x, y, z, block_air, 0);
+                for (const auto& off : k_horizontal_offsets) {
+                    const auto nx = x + off.dx;
+                    const auto nz = z + off.dz;
+                    const auto nid = world.get_block_id(nx, y, nz);
+                    if ((is_water && is_water_block(nid)) || (!is_water && is_lava_block(nid))) {
+                        schedule_if_present(scheduler, nx, y, nz, nid, delay);
+                    }
+                }
+                if (y > 0) {
+                    const auto below_id = world.get_block_id(x, y - 1, z);
+                    if ((is_water && is_water_block(below_id)) ||
+                        (!is_water && is_lava_block(below_id))) {
+                        schedule_if_present(scheduler, x, y - 1, z, below_id, delay);
+                    }
+                }
+                return true;
+            }
+        } else if (!supported && is_falling) {
+            world.set_block(x, y, z, block_air, 0);
+            if (y > 0) {
+                const auto below_id = world.get_block_id(x, y - 1, z);
+                if ((is_water && is_water_block(below_id)) ||
+                    (!is_water && is_lava_block(below_id))) {
+                    schedule_if_present(scheduler, x, y - 1, z, below_id, delay);
+                }
+            }
+            return true;
+        }
+    }
+
+    // 2. Flow straight down if space below is air or opposite fluid.
+    if (y > 0) {
+        const auto below_id = world.get_block_id(x, y - 1, z);
+        const auto below_meta = world.get_metadata(x, y - 1, z);
+        if (below_id == block_air) {
+            world.set_block(x, y - 1, z, flowing_id, 8U);
+            schedule_if_present(scheduler, x, y - 1, z, flowing_id, delay);
+            return true;
+        }
+        if ((is_water && is_lava_block(below_id)) || (!is_water && is_water_block(below_id))) {
+            handle_fluid_contact(world, x, y - 1, z, is_water, below_id, below_meta);
+            return true;
+        }
+        if ((is_water && is_water_block(below_id)) || (!is_water && is_lava_block(below_id))) {
+            // If liquid is directly resting on same fluid, continue to horizontal spread only
+            // when source or falling isn't solely draining downward.
+            if (is_falling) {
+                return false;
+            }
+        }
+    }
+
+    // 3. Horizontal spread to N/S/E/W neighbors.
+    const std::uint8_t next_meta = is_falling ? step : static_cast<std::uint8_t>(meta + step);
+    if (next_meta <= max_level) {
+        for (const auto& off : k_horizontal_offsets) {
+            const auto nx = x + off.dx;
+            const auto nz = z + off.dz;
+            const auto nid = world.get_block_id(nx, y, nz);
+            const auto nmeta = world.get_metadata(nx, y, nz);
+            if (nid == block_air) {
+                world.set_block(nx, y, nz, flowing_id, next_meta);
+                schedule_if_present(scheduler, nx, y, nz, flowing_id, delay);
+                changed = true;
+            } else if ((is_water && is_lava_block(nid)) || (!is_water && is_water_block(nid))) {
+                handle_fluid_contact(world, nx, y, nz, is_water, nid, nmeta);
+                changed = true;
+            }
+        }
+    }
+
+    return changed;
+}
+
+std::uint8_t compute_wire_power(const world_cache& world,
+                                std::int32_t x, std::int32_t y, std::int32_t z) noexcept {
+    std::uint8_t max_power = 0U;
+    for (const auto& off : k_all_offsets) {
+        const auto nx = x + off.dx;
+        const auto ny = y + off.dy;
+        const auto nz = z + off.dz;
+        if (ny < 0 || ny >= 256) continue;
+        const auto nid = world.get_block_id(nx, ny, nz);
+        const auto nmeta = world.get_metadata(nx, ny, nz);
+        if (nid == block_redstone_torch_on || is_powered_lever(nid, nmeta)) {
+            return 15U;
+        }
+        if (nid == block_redstone_wire && nmeta > 1U) {
+            const auto decayed = static_cast<std::uint8_t>(nmeta - 1U);
+            max_power = std::max(max_power, decayed);
+        }
+    }
+    return max_power;
+}
+
+std::size_t propagate_redstone_network(world_cache& world,
+                                       std::int32_t start_x, std::int32_t start_y, std::int32_t start_z) {
+    struct pos3 {
+        std::int32_t x;
+        std::int32_t y;
+        std::int32_t z;
+    };
+
+    std::deque<pos3> pending;
+    pending.push_back(pos3{start_x, start_y, start_z});
+    std::size_t changed_count = 0U;
+    std::size_t safety_limit = 4096U;
+
+    while (!pending.empty() && safety_limit > 0U) {
+        --safety_limit;
+        const auto p = pending.front();
+        pending.pop_front();
+        if (p.y < 0 || p.y >= 256) continue;
+        if (world.get_block_id(p.x, p.y, p.z) != block_redstone_wire) continue;
+
+        const auto old_power = world.get_metadata(p.x, p.y, p.z);
+        const auto new_power = compute_wire_power(world, p.x, p.y, p.z);
+        if (new_power != old_power) {
+            world.set_block(p.x, p.y, p.z, block_redstone_wire, new_power);
+            ++changed_count;
+            for (const auto& off : k_horizontal_offsets) {
+                const auto nx = p.x + off.dx;
+                const auto nz = p.z + off.dz;
+                if (world.get_block_id(nx, p.y, nz) == block_redstone_wire) {
+                    pending.push_back(pos3{nx, p.y, nz});
+                }
+            }
+        }
+    }
+    return changed_count;
+}
+
+bool step_redstone_torch(world_cache& world, std::int32_t x, std::int32_t y, std::int32_t z) {
+    if (y < 0 || y >= 256) return false;
+    const auto id = world.get_block_id(x, y, z);
+    if (id != block_redstone_torch_off && id != block_redstone_torch_on) return false;
+
+    const auto meta = world.get_metadata(x, y, z);
+    std::int32_t sx = x;
+    std::int32_t sy = y;
+    std::int32_t sz = z;
+    switch (meta) {
+        case 1:
+            sx = x - 1;
+            break;
+        case 2:
+            sx = x + 1;
+            break;
+        case 3:
+            sz = z - 1;
+            break;
+        case 4:
+            sz = z + 1;
+            break;
+        default:
+            sy = y - 1;
+            break;
+    }
+
+    const bool powered = (sy >= 0 && sy < 256) && is_block_receiving_power(world, sx, sy, sz);
+    const std::uint16_t desired_id = powered ? block_redstone_torch_off : block_redstone_torch_on;
+    if (desired_id != id) {
+        world.set_block(x, y, z, desired_id, meta);
+        return true;
+    }
+    return false;
+}
+
+}  // namespace mc125::world

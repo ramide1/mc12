@@ -5,6 +5,7 @@
 #include "mc125/platform/glfw_window.h"
 #include "mc125/render/chunk_mesher.h"
 #include "mc125/render/renderer.h"
+#include "mc125/world/block_ticks.h"
 #include "mc125/world/inventory.h"
 #include "mc125/world/local_world.h"
 #include "mc125/world/physics.h"
@@ -396,6 +397,29 @@ int run_singleplayer(const std::string& world_dir, const play_options& opts) {
     bool prev_primary = false;
     bool prev_secondary = false;
     mc125::world::tick_clock world_clock;
+    mc125::world::block_tick_scheduler tick_scheduler;
+    auto schedule_block_updates = [&](std::int32_t bx, std::int32_t by, std::int32_t bz) {
+        constexpr std::int32_t k_dirs[7][3] = {
+            {0, 0, 0}, {1, 0, 0}, {-1, 0, 0}, {0, 1, 0}, {0, -1, 0}, {0, 0, 1}, {0, 0, -1}
+        };
+        for (const auto& d : k_dirs) {
+            const auto nx = bx + d[0];
+            const auto ny = by + d[1];
+            const auto nz = bz + d[2];
+            if (ny < 0 || ny >= 256) continue;
+            const auto nid = lw.world().get_block_id(nx, ny, nz);
+            if (mc125::world::is_water_block(nid)) {
+                tick_scheduler.schedule(nx, ny, nz, nid, mc125::world::water_tick_delay);
+            } else if (mc125::world::is_lava_block(nid)) {
+                tick_scheduler.schedule(nx, ny, nz, nid, mc125::world::lava_tick_delay);
+            } else if (nid == mc125::world::block_redstone_torch_off ||
+                       nid == mc125::world::block_redstone_torch_on) {
+                tick_scheduler.schedule(nx, ny, nz, nid, mc125::world::redstone_torch_tick_delay);
+            } else if (nid == mc125::world::block_redstone_wire) {
+                tick_scheduler.schedule(nx, ny, nz, nid, 1);
+            }
+        }
+    };
     auto last_time = std::chrono::steady_clock::now();
     std::size_t frames = 0;
 
@@ -474,16 +498,17 @@ int run_singleplayer(const std::string& world_dir, const play_options& opts) {
                     if (broken > 0U && broken <= 255U) {
                         (void)hotbar.add_item(static_cast<std::int16_t>(broken), 1U);
                     }
-                    lw.world().apply_block_change(
-                        mc125::protocol::pkt_block_change{hit->x, static_cast<std::int8_t>(hit->y), hit->z, 0, 0});
+                    lw.world().set_block(hit->x, hit->y, hit->z, 0, 0);
                     lw.world().relight_block(hit->x, hit->y, hit->z);
+                    schedule_block_updates(hit->x, hit->y, hit->z);
                     mark_block_dirty(hit->x, hit->z);
                 } else if (hit->place_y >= 0 && hit->place_y < 256 && !hotbar.selected().empty()) {
                     const auto place_id = static_cast<std::int8_t>(hotbar.selected().item_id);
                     if (hotbar.consume_selected()) {
-                        lw.world().apply_block_change(
-                            mc125::protocol::pkt_block_change{hit->place_x, static_cast<std::int8_t>(hit->place_y), hit->place_z, place_id, 0});
+                        lw.world().set_block(hit->place_x, hit->place_y, hit->place_z,
+                                             static_cast<std::uint16_t>(static_cast<std::uint8_t>(place_id)), 0);
                         lw.world().relight_block(hit->place_x, hit->place_y, hit->place_z);
+                        schedule_block_updates(hit->place_x, hit->place_y, hit->place_z);
                         mark_block_dirty(hit->place_x, hit->place_z);
                     }
                 }
@@ -520,6 +545,17 @@ int run_singleplayer(const std::string& world_dir, const play_options& opts) {
         const int ticks = world_clock.advance(static_cast<double>(dt));
         if (ticks > 0) {
             lw.advance_time(static_cast<std::int64_t>(ticks));
+            std::size_t executed_ticks = 0U;
+            for (int t = 0; t < ticks; ++t) {
+                executed_ticks += tick_scheduler.tick(lw.world());
+            }
+            if (executed_ticks > 0U) {
+                for (std::int32_t dx = -1; dx <= 1; ++dx) {
+                    for (std::int32_t dz = -1; dz <= 1; ++dz) {
+                        dirty_chunks.insert(std::make_pair(pcx + dx, pcz + dz));
+                    }
+                }
+            }
         }
         ++frames;
     }

@@ -272,6 +272,16 @@ void world_cache::apply_block_change(const protocol::pkt_block_change& pkt) {
                          static_cast<std::uint8_t>(pkt.metadata));
 }
 
+void world_cache::set_block(std::int32_t wx, std::int32_t wy, std::int32_t wz,
+                            std::uint16_t block_id, std::uint8_t meta) {
+    if (wy < 0 || wy >= 256) return;
+    const auto cx = floor_div_16(wx);
+    const auto cz = floor_div_16(wz);
+    const auto it = chunks_.find(std::make_pair(cx, cz));
+    if (it == chunks_.end()) return;
+    it->second.set_block(mod_16(wx), static_cast<int>(wy), mod_16(wz), block_id, meta);
+}
+
 const chunk_column* world_cache::find_chunk(std::int32_t chunk_x,
                                             std::int32_t chunk_z) const noexcept {
     const auto it = chunks_.find(std::make_pair(chunk_x, chunk_z));

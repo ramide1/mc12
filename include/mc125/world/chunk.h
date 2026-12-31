@@ -70,6 +70,8 @@ public:
                                        const std::vector<std::uint8_t>& inflated_bytes);
     void apply_multi_block_change(const protocol::pkt_multi_block_change& pkt);
     void apply_block_change(const protocol::pkt_block_change& pkt);
+    void set_block(std::int32_t wx, std::int32_t wy, std::int32_t wz,
+                   std::uint16_t block_id, std::uint8_t meta);
 
     [[nodiscard]] const chunk_column* find_chunk(std::int32_t chunk_x, std::int32_t chunk_z) const noexcept;
     [[nodiscard]] std::uint16_t get_block_id(std::int32_t wx, std::int32_t wy, std::int32_t wz) const noexcept;
