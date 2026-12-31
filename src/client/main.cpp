@@ -8,6 +8,9 @@
 #include "mc125/render/renderer.h"
 #include "mc125/render/ui_mesh.h"
 #include "mc125/world/block_ticks.h"
+#include "mc125/world/enchant_potion.h"
+#include "mc125/world/minecart.h"
+#include "mc125/world/worldgen.h"
 #include "mc125/world/crafting.h"
 #include "mc125/world/furnace.h"
 #include "mc125/world/item_drops.h"
@@ -418,6 +421,10 @@ int run_singleplayer(const std::string& world_dir, const play_options& opts) {
     mc125::world::mob_manager mobs(lw.seed());
     mc125::world::player_vitals vitals;
     mc125::world::particle_manager particles;
+    mc125::world::effect_tracker effects;
+    std::vector<mc125::world::minecart_entity> carts;
+    std::int32_t current_dim = 0;
+    int portal_cooldown = 0;
     mc125::ui::screen_manager screens(mc125::ui::screen_kind::playing);
     mc125::ui::chat_manager chat_log;
     mc125::ui::chat_input chat_in;
@@ -451,6 +458,8 @@ int run_singleplayer(const std::string& world_dir, const play_options& opts) {
                 tick_scheduler.schedule(nx, ny, nz, nid, mc125::world::redstone_torch_tick_delay);
             } else if (nid == mc125::world::block_redstone_wire) {
                 tick_scheduler.schedule(nx, ny, nz, nid, 1);
+            } else if (nid == mc125::world::block_piston || nid == mc125::world::block_sticky_piston) {
+                tick_scheduler.schedule(nx, ny, nz, nid, 2);
             }
         }
     };
@@ -579,6 +588,11 @@ int run_singleplayer(const std::string& world_dir, const play_options& opts) {
                         lw.set_time(wt);
                     }
                     sound.play_at(mc125::audio::sound_event::ui_click, static_cast<float>(hit->x) + 0.5F, static_cast<float>(hit->y) + 0.5F, static_cast<float>(hit->z) + 0.5F);
+                } else if (!hotbar.selected().empty() && hotbar.selected().item_id == 259) {
+                    if (mc125::world::detect_and_activate_nether_portal(lw.world(), hit->place_x, hit->place_y, hit->place_z)) {
+                        sound.play_at(mc125::audio::sound_event::ui_click, static_cast<float>(hit->place_x) + 0.5F, static_cast<float>(hit->place_y) + 0.5F, static_cast<float>(hit->place_z) + 0.5F);
+                        mark_block_dirty(hit->place_x, hit->place_z);
+                    }
                 } else if (lw.world().get_block_id(hit->x, hit->y, hit->z) == 54U) {
                     const auto ckey = std::make_tuple(hit->x, hit->y, hit->z);
                     auto& cstate = lw.chests()[ckey];
@@ -729,6 +743,49 @@ int run_singleplayer(const std::string& world_dir, const play_options& opts) {
             std::size_t executed_ticks = 0U;
             for (int t = 0; t < ticks; ++t) {
                 executed_ticks += tick_scheduler.tick(lw.world());
+                const int effect_hp = effects.tick();
+                if (effect_hp < 0) {
+                    (void)vitals.apply_damage(static_cast<std::int16_t>(-effect_hp));
+                } else if (effect_hp > 0 && vitals.health < mc125::world::player_vitals::max_health) {
+                    vitals.health = static_cast<std::int16_t>(
+                        std::min<int>(mc125::world::player_vitals::max_health, vitals.health + effect_hp));
+                }
+                for (auto& cart : carts) {
+                    mc125::world::tick_minecart(cart, lw.world());
+                }
+                const auto pbx = static_cast<std::int32_t>(std::floor(player.x));
+                const auto pby = static_cast<std::int32_t>(std::floor(player.y));
+                const auto pbz = static_cast<std::int32_t>(std::floor(player.z));
+                const auto feet_id = lw.world().get_block_id(pbx, pby, pbz);
+                if (feet_id == mc125::world::block_stone_pressure_plate ||
+                    feet_id == mc125::world::block_wood_pressure_plate) {
+                    (void)mc125::world::step_pressure_plate_tick(lw.world(), pbx, pby, pbz, true, &tick_scheduler);
+                }
+                if (portal_cooldown > 0) {
+                    --portal_cooldown;
+                } else if (feet_id == 90U) {
+                    current_dim = (current_dim == 0) ? -1 : 0;
+                    const auto dcx = static_cast<std::int32_t>(std::floor(player.x / 16.0));
+                    const auto dcz = static_cast<std::int32_t>(std::floor(player.z / 16.0));
+                    if (current_dim == -1) {
+                        lw.generate_nether_chunk(dcx, dcz);
+                    } else {
+                        lw.generate_terrain_chunk(dcx, dcz);
+                    }
+                    portal_cooldown = 80;
+                    mark_block_dirty(pbx, pbz);
+                } else if (feet_id == 119U) {
+                    current_dim = (current_dim == 1) ? 0 : 1;
+                    const auto dcx = static_cast<std::int32_t>(std::floor(player.x / 16.0));
+                    const auto dcz = static_cast<std::int32_t>(std::floor(player.z / 16.0));
+                    if (current_dim == 1) {
+                        lw.generate_end_chunk(dcx, dcz);
+                    } else {
+                        lw.generate_terrain_chunk(dcx, dcz);
+                    }
+                    portal_cooldown = 80;
+                    mark_block_dirty(pbx, pbz);
+                }
                 item_drops.tick(lw.world());
                 particles.tick();
                 vitals.tick();

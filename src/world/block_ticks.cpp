@@ -135,6 +135,9 @@ std::size_t block_tick_scheduler::tick(world_cache& world) {
         } else if (entry.block_id == block_redstone_wire) {
             (void)propagate_redstone_network(world, entry.x, entry.y, entry.z);
             ++executed;
+        } else if (entry.block_id == block_piston || entry.block_id == block_sticky_piston) {
+            (void)step_piston(world, entry.x, entry.y, entry.z);
+            ++executed;
         } else if (entry.block_id == block_stone_button) {
             if (step_button_tick(world, entry.x, entry.y, entry.z)) {
                 for (const auto& off : k_all_offsets) {

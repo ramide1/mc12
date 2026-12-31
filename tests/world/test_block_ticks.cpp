@@ -161,3 +161,20 @@ TEST(BlockTicks, PistonExtendsAndStickyRetracts) {
     EXPECT_EQ(w.get_block_id(5, 4, 4), 1U);
     EXPECT_EQ(w.get_block_id(6, 4, 4), block_air);
 }
+
+TEST(BlockTicks, SchedulerDispatchesPistonUpdate) {
+    local_world lw;
+    lw.generate_flat_chunk(0, 0);
+    auto& w = lw.world();
+    block_tick_scheduler sched;
+
+    w.set_block(3, 4, 4, block_lever, 0x08U);
+    w.set_block(4, 4, 4, block_piston, 5U);
+    w.set_block(5, 4, 4, 1U, 0U);
+    sched.schedule(4, 4, 4, block_piston, 2);
+    (void)sched.tick(w);
+    EXPECT_EQ(w.get_block_id(5, 4, 4), 1U);
+    (void)sched.tick(w);
+    EXPECT_EQ(w.get_block_id(5, 4, 4), block_piston_head);
+    EXPECT_EQ(w.get_block_id(6, 4, 4), 1U);
+}
