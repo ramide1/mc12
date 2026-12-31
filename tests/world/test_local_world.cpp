@@ -161,3 +161,49 @@ TEST(LocalWorldTest, GeneratesNetherAndEndChunks) {
 }
 
 }  // namespace
+
+TEST(LocalWorldTest, PersistsExtendedTileEntitiesAndDoubleChest) {
+    using namespace mc125::world;
+    const std::string dir = "/tmp/mc125_v2_te_test";
+    std::filesystem::remove_all(dir);
+    {
+        local_world lw;
+        lw.generate_flat_chunk(0, 0);
+        lw.world().set_block(2, 4, 2, 54U, 0U);
+        lw.world().set_block(3, 4, 2, 54U, 0U);
+        EXPECT_TRUE(lw.find_double_chest_partner(2, 4, 2).has_value());
+        EXPECT_TRUE(is_music_disc_item(2256));
+        EXPECT_FALSE(is_music_disc_item(1));
+
+        lw.signs()[{4, 5, 4}] = sign_state{{"Hello", "MC 1.2.5", "Sign", "Test"}};
+        lw.spawners()[{5, 5, 5}] = mob_spawner_state{"Skeleton", 40};
+        lw.note_blocks()[{6, 5, 6}] = note_block_state{12};
+        lw.pistons()[{7, 5, 7}] = piston_state{1, 0, 2, true, 0.5F};
+        dispenser_state ds;
+        ds.slots[0] = item_stack{262, 16, 0};
+        lw.dispensers()[{8, 5, 8}] = ds;
+        brewing_stand_state bs;
+        bs.ingredient_id = 372;
+        bs.bottle_damage = {0, 16, -1};
+        bs.brew_time = 200;
+        lw.brewing_stands()[{9, 5, 9}] = bs;
+        ASSERT_TRUE(lw.save_chunk_anvil(dir, 0, 0));
+    }
+    {
+        local_world lw2;
+        ASSERT_TRUE(lw2.load_chunk_anvil(dir, 0, 0));
+        ASSERT_EQ(lw2.signs().count({4, 5, 4}), 1U);
+        EXPECT_EQ(lw2.signs().at({4, 5, 4}).lines[1], "MC 1.2.5");
+        ASSERT_EQ(lw2.spawners().count({5, 5, 5}), 1U);
+        EXPECT_EQ(lw2.spawners().at({5, 5, 5}).entity_id, "Skeleton");
+        ASSERT_EQ(lw2.note_blocks().count({6, 5, 6}), 1U);
+        EXPECT_EQ(lw2.note_blocks().at({6, 5, 6}).note, 12U);
+        ASSERT_EQ(lw2.pistons().count({7, 5, 7}), 1U);
+        EXPECT_TRUE(lw2.pistons().at({7, 5, 7}).extending);
+        ASSERT_EQ(lw2.dispensers().count({8, 5, 8}), 1U);
+        EXPECT_EQ(lw2.dispensers().at({8, 5, 8}).slots[0].item_id, 262);
+        ASSERT_EQ(lw2.brewing_stands().count({9, 5, 9}), 1U);
+        EXPECT_EQ(lw2.brewing_stands().at({9, 5, 9}).ingredient_id, 372);
+    }
+    std::filesystem::remove_all(dir);
+}

@@ -74,3 +74,24 @@ TEST(CraftingTest, MatchesArmorAndSmeltingRecipes) {
 }
 
 }  // namespace
+
+TEST(CraftingTest, MatchesV2ShapedShapelessAndSmeltingRecipes) {
+    using namespace mc125::world;
+    crafting_grid g2(2, 2);
+    g2.set(0, 0, 265);
+    g2.set(1, 0, 318);
+    const auto flint = match_crafting_recipe(g2);
+    ASSERT_TRUE(flint.has_value());
+    EXPECT_EQ(flint->item_id, 259);
+
+    g2.set(0, 0, 369);
+    g2.set(1, 0, -1);
+    const auto powder = match_crafting_recipe(g2);
+    ASSERT_TRUE(powder.has_value());
+    EXPECT_EQ(powder->item_id, 377);
+    EXPECT_EQ(powder->count, 2);
+
+    const auto brick = match_smelting_recipe(337);
+    ASSERT_TRUE(brick.has_value());
+    EXPECT_EQ(brick->item_id, 336);
+}

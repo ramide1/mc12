@@ -243,19 +243,30 @@ chunk_mesh build_chunk_mesh(
                     const bool is_fence = (id == 85U);
                     const bool is_door = (id == 64U || id == 71U);
                     const bool is_stairs = (id == 53U || id == 67U);
+                    const bool is_sign = (id == 63U || id == 68U);
                     if (info.shape != registries::block_render_shape::full_cube &&
-                        !is_slab && !is_torch && !is_fluid && !is_fence && !is_door && !is_stairs) {
+                        !is_slab && !is_torch && !is_fluid && !is_fence && !is_door && !is_stairs && !is_sign) {
                         continue;
                     }
-                    if (is_slab || is_torch || is_fluid || is_fence || is_door || is_stairs) {
+                    if (is_slab || is_torch || is_fluid || is_fence || is_door || is_stairs || is_sign) {
                         const std::int32_t wx = world_ox + lx;
                         const std::int32_t wz = world_oz + lz;
-                        const float x0 = static_cast<float>(lx) + (is_torch ? 0.4375F : (is_fence ? 0.375F : 0.0F));
-                        const float x1 = static_cast<float>(lx) + (is_torch ? 0.5625F : (is_fence ? 0.625F : 1.0F));
-                        const float y0 = static_cast<float>(wy);
-                        const float y1 = static_cast<float>(wy) + (is_slab ? 0.5F : (is_torch ? 0.625F : (is_fluid ? 0.875F : (is_stairs ? 0.5F : 1.0F))));
-                        const float z0 = static_cast<float>(lz) + (is_torch ? 0.4375F : (is_fence ? 0.375F : 0.0F));
-                        const float z1 = static_cast<float>(lz) + (is_torch ? 0.5625F : (is_fence ? 0.625F : (is_door ? 0.1875F : 1.0F)));
+                        float fluid_h = 0.875F;
+                        if (is_fluid) {
+                            const std::uint8_t meta = col->get_metadata(lx, wy, lz);
+                            if ((meta & 0x08U) != 0U) {
+                                fluid_h = 1.0F;
+                            } else {
+                                const int lvl = static_cast<int>(meta & 0x07U);
+                                fluid_h = (lvl == 0) ? 0.875F : (static_cast<float>(8 - lvl) / 9.0F);
+                            }
+                        }
+                        const float x0 = static_cast<float>(lx) + (is_torch ? 0.4375F : (is_fence ? 0.375F : (is_sign ? 0.0625F : 0.0F)));
+                        const float x1 = static_cast<float>(lx) + (is_torch ? 0.5625F : (is_fence ? 0.625F : (is_sign ? 0.9375F : 1.0F)));
+                        const float y0 = static_cast<float>(wy) + (is_sign ? 0.25F : 0.0F);
+                        const float y1 = static_cast<float>(wy) + (is_slab ? 0.5F : (is_torch ? 0.625F : (is_fluid ? fluid_h : (is_stairs ? 0.5F : (is_sign ? 0.875F : 1.0F)))));
+                        const float z0 = static_cast<float>(lz) + (is_torch ? 0.4375F : (is_fence ? 0.375F : (is_sign ? 0.4375F : 0.0F)));
+                        const float z1 = static_cast<float>(lz) + (is_torch ? 0.5625F : (is_fence ? 0.625F : (is_door ? 0.1875F : (is_sign ? 0.5625F : 1.0F))));
                         const std::uint8_t tile = terrain_tile_index(id, block_face::pos_y);
                         const float u0 = static_cast<float>(tile % 16U) / 16.0F;
                         const float v0 = static_cast<float>(tile / 16U) / 16.0F;

@@ -81,4 +81,44 @@ private:
     std::int8_t item_count,
     std::int16_t item_damage) noexcept;
 
+
+// Vanilla MC 1.2.5 options.txt persistence.
+struct game_options {
+    float music{1.0F};
+    float sound{1.0F};
+    bool invert_y_mouse{false};
+    float mouse_sensitivity{0.5F};
+    int view_distance{1};        // 0=far, 1=normal, 2=short, 3=tiny
+    float fov{0.0F};             // 0.0 -> 70 deg, 1.0 -> 110 deg
+    bool smooth_lighting{true};  // ao
+    int gui_scale{0};
+};
+
+[[nodiscard]] bool save_options_txt(const std::string& path, const game_options& opts);
+[[nodiscard]] bool load_options_txt(const std::string& path, game_options& opts);
+
+// Vanilla MC 1.2.5 servers.dat NBT list entry.
+struct server_entry {
+    std::string name;
+    std::string ip;
+};
+
+[[nodiscard]] bool save_servers_dat(const std::string& path, const std::vector<server_entry>& servers);
+[[nodiscard]] bool load_servers_dat(const std::string& path, std::vector<server_entry>& servers);
+
+// Scans a worlds directory (e.g. "./worlds") and returns sorted subdirectory names.
+[[nodiscard]] std::vector<std::string> scan_world_directories(const std::string& worlds_root);
+
+// Interactive container overlay kinds (matching vanilla MC 1.2.5 stations).
+enum class container_kind : std::uint8_t {
+    inventory = 0,
+    crafting = 58,
+    furnace = 61,
+    chest = 54,
+    enchanting = 116,
+    brewing = 117,
+};
+
+[[nodiscard]] int container_slot_count(container_kind kind) noexcept;
+
 }  // namespace mc125::ui

@@ -54,3 +54,14 @@ TEST(MobsTest, HostileMobChasesAndDamagesTarget) {
     }
     EXPECT_GT(total_dmg, 0);
 }
+
+TEST(MobsTest, V2TamingAndHurtTicks) {
+    using namespace mc125::world;
+    mob_manager mgr(42);
+    const auto wolf_id = mgr.spawn(mob_type::wolf, 0.0, 4.0, 0.0);
+    EXPECT_FALSE(mgr.try_tame(wolf_id, 1));    // stone doesn't tame
+    EXPECT_TRUE(mgr.try_tame(wolf_id, 352));   // bone tames wolf
+    EXPECT_EQ(mgr.all()[0].health, 20);
+    EXPECT_FALSE(mgr.damage(wolf_id, 2));
+    EXPECT_GT(mgr.all()[0].hurt_ticks, 0);
+}

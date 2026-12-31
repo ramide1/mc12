@@ -1,6 +1,9 @@
 #pragma once
 
 #include "mc125/rng/java_random.h"
+#include "mc125/world/chunk.h"
+
+#include <array>
 
 #include <cstdint>
 #include <vector>
@@ -64,5 +67,35 @@ public:
 private:
     std::vector<active_effect> effects_;
 };
+
+
+// Enchanting table (116) logic: count bookshelves (47) around (x, y, z) capped at 30 in MC 1.2.5.
+[[nodiscard]] int count_bookshelves(const world_cache& world,
+                                    std::int32_t x, std::int32_t y, std::int32_t z) noexcept;
+
+// Computes 3 deterministic enchantment level options (slots 0..2) from bookshelf power.
+[[nodiscard]] std::array<int, 3> compute_enchanting_levels(rng::java_random& rng,
+                                                           int bookshelf_count) noexcept;
+
+// Deterministically rolls an enchantment entry for the chosen slot level.
+[[nodiscard]] enchantment_entry roll_enchantment(rng::java_random& rng, int level,
+                                                 bool is_weapon) noexcept;
+
+// Brewing stand (117) state: 3 potion bottle slots + 1 ingredient slot.
+// Potion metadata bits mirror vanilla MC 1.2.5 (0x4000 = splash).
+struct brewing_stand_state {
+    std::int16_t ingredient_id{-1};
+    std::array<std::int16_t, 3> bottle_damage{-1, -1, -1};  // -1 = empty, >=0 = potion item damage
+    int brew_time{0};  // 400 -> 0 ticks
+
+    [[nodiscard]] bool can_brew() const noexcept;
+    // Advances brewing by 1 tick; returns true when potions finish transforming.
+    bool tick() noexcept;
+};
+
+// Computes resulting potion damage value for a given base bottle damage and ingredient item ID.
+// Returns -1 if no recipe matches.
+[[nodiscard]] std::int16_t brew_potion_result(std::int16_t bottle_damage,
+                                              std::int16_t ingredient_id) noexcept;
 
 }  // namespace mc125::world

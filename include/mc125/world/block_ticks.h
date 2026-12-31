@@ -1,6 +1,7 @@
 #pragma once
 
 #include "mc125/world/chunk.h"
+#include "mc125/rng/java_random.h"
 #include "mc125/world/projectiles.h"
 
 #include <cstddef>
@@ -124,5 +125,47 @@ std::uint8_t cycle_note_block(world_cache& world, std::int32_t x, std::int32_t y
 bool trigger_dispenser(world_cache& world, std::int32_t x, std::int32_t y, std::int32_t z,
                        std::uint8_t facing, std::int16_t ammo_item_id,
                        projectile_manager* projectiles = nullptr);
+
+
+// Checks quasi-connectivity / vertical power (direct power or block above powered)
+// for pistons (29/33) and dispensers (23).
+[[nodiscard]] bool is_block_quasi_powered(const world_cache& world,
+                                          std::int32_t x, std::int32_t y, std::int32_t z) noexcept;
+
+// Executes a random block tick for wheat (59), sugarcane (83), mushrooms (39/40),
+// saplings (6), and grass spread (2). Returns true if the world changed.
+bool step_random_block_tick(world_cache& world, std::int32_t x, std::int32_t y, std::int32_t z,
+                            rng::java_random& rng);
+
+// Inserts an Eye of Ender into an End portal frame (120) at (x, y, z).
+// When all 12 frames of the 3x3 ring hold an eye (bit 0x04), fills center with portal (119).
+bool try_activate_end_portal(world_cache& world, std::int32_t x, std::int32_t y, std::int32_t z);
+
+// Chargeable bow (261) helpers scaling arrow speed and base damage from draw duration (ticks).
+[[nodiscard]] float charge_bow_velocity(int draw_ticks) noexcept;
+[[nodiscard]] int charge_bow_damage(int draw_ticks) noexcept;
+
+// Bucket (325 empty, 326 water, 327 lava) interaction at (x, y, z).
+// Returns the resulting bucket item ID (325/326/327) on success, or -1 if no action occurred.
+[[nodiscard]] std::int16_t try_use_bucket(world_cache& world,
+                                          std::int32_t x, std::int32_t y, std::int32_t z,
+                                          std::int16_t bucket_item_id);
+
+// Flint & steel (259) ignites TNT (46) or places fire (51) at (x, y, z).
+// Returns true if TNT was ignited, fire was placed, or a Nether portal activated.
+bool try_use_flint_and_steel(world_cache& world, std::int32_t x, std::int32_t y, std::int32_t z);
+
+// Fishing rod (346) bobber state with simple gravity/buoyancy and catch timer.
+struct fishing_bobber {
+    double x{0.0};
+    double y{0.0};
+    double z{0.0};
+    double vy{0.0};
+    bool in_water{false};
+    int ticks_until_bite{100};
+    bool bite_ready{false};
+
+    void tick(const world_cache& world, rng::java_random& rng) noexcept;
+};
 
 }  // namespace mc125::world

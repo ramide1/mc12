@@ -1,3 +1,4 @@
+#include "mc125/world/local_world.h"
 #include "mc125/rng/java_random.h"
 #include "mc125/world/enchant_potion.h"
 
@@ -42,4 +43,36 @@ TEST(EnchantPotionTest, EffectTrackerAppliesModifiersAndExpires) {
     EXPECT_GE(healed, 1);
     EXPECT_FALSE(effects.has_effect(potion_effect_type::speed));
     EXPECT_FLOAT_EQ(effects.speed_multiplier(), 1.0F);
+}
+
+TEST(EnchantPotionTest, EnchantingTableAndBrewingStand) {
+    using namespace mc125::world;
+    local_world lw;
+    lw.generate_flat_chunk(0, 0);
+    auto& w = lw.world();
+    w.set_block(6, 10, 8, 47U, 0U);
+    w.set_block(6, 11, 8, 47U, 0U);
+    EXPECT_EQ(count_bookshelves(w, 8, 10, 8), 2);
+
+    mc125::rng::java_random rng(12345);
+    const auto lvls = compute_enchanting_levels(rng, 10);
+    EXPECT_LE(lvls[0], lvls[1]);
+    EXPECT_LE(lvls[1], lvls[2]);
+    const auto ench = roll_enchantment(rng, lvls[2], true);
+    EXPECT_GE(ench.level, 1);
+
+    brewing_stand_state bs;
+    bs.ingredient_id = 372;  // nether wart
+    bs.bottle_damage = {0, 0, -1};
+    EXPECT_TRUE(bs.can_brew());
+    bool finished = false;
+    for (int i = 0; i < 405 && !finished; ++i) {
+        finished = bs.tick();
+    }
+    EXPECT_TRUE(finished);
+    EXPECT_EQ(bs.bottle_damage[0], 16);  // awkward potion
+
+    // Awkward + sugar -> swiftness, then gunpowder -> splash swiftness
+    EXPECT_EQ(brew_potion_result(16, 353), 8194);
+    EXPECT_EQ(brew_potion_result(8194, 289), static_cast<std::int16_t>(8194 | 0x4000));
 }

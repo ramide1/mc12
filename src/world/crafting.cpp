@@ -13,7 +13,7 @@ constexpr std::int16_t X = -1;
 // iron=265, gold=266, diamond=264, string=287, leather=334, feather=288, flint=318,
 // wool=35, torch=50, workbench=58, furnace=61, chest=54, ladder=65, fence=85, door=324,
 // bucket=325, shears=359, bed=355, bow=261, arrow=262.
-constexpr std::array<crafting_recipe, 36> k_recipes{{
+constexpr std::array<crafting_recipe, 58> k_recipes{{
     // Basics
     {1, 1, {17, X, X, X, X, X, X, X, X}, item_stack{5, 4, 0}},          // planks
     {1, 2, {5, 5, X, X, X, X, X, X, X}, item_stack{280, 4, 0}},         // sticks
@@ -61,6 +61,30 @@ constexpr std::array<crafting_recipe, 36> k_recipes{{
     {3, 3, {265, X, 265, 265, 265, 265, 265, 265, 265}, item_stack{307, 1, 0}},
     {3, 3, {265, 265, 265, 265, X, 265, 265, X, 265}, item_stack{308, 1, 0}},
     {3, 2, {265, 265, 265, 265, X, 265, X, X, X}, item_stack{306, 1, 0}},
+    {3, 2, {265, X, 265, 265, X, 265, X, X, X}, item_stack{309, 1, 0}},  // iron boots
+
+    // Building, utility & redstone recipes
+    {2, 2, {12, 12, 12, 12, X, X, X, X, X}, item_stack{24, 1, 0}},       // sandstone
+    {2, 2, {1, 1, 1, 1, X, X, X, X, X}, item_stack{98, 4, 0}},           // stone bricks
+    {2, 2, {336, 336, 336, 336, X, X, X, X, X}, item_stack{45, 1, 0}},   // brick block
+    {3, 3, {5, 5, 5, 340, 340, 340, 5, 5, 5}, item_stack{47, 1, 0}},     // bookshelf
+    {3, 3, {265, 265, 265, 265, 265, 265, 265, 265, 265}, item_stack{42, 1, 0}}, // iron block
+    {3, 3, {266, 266, 266, 266, 266, 266, 266, 266, 266}, item_stack{41, 1, 0}}, // gold block
+    {3, 3, {264, 264, 264, 264, 264, 264, 264, 264, 264}, item_stack{57, 1, 0}}, // diamond block
+    {3, 2, {20, 20, 20, 20, 20, 20, X, X, X}, item_stack{102, 16, 0}},   // glass pane
+    {3, 2, {265, 265, 265, 265, 265, 265, X, X, X}, item_stack{101, 16, 0}}, // iron bars
+    {3, 3, {5, 5, 5, 5, 5, 5, X, 280, X}, item_stack{323, 1, 0}},        // sign
+    {3, 2, {5, X, 5, 5, 5, 5, X, X, X}, item_stack{333, 1, 0}},          // boat
+    {3, 2, {265, X, 265, 265, 265, 265, X, X, X}, item_stack{328, 1, 0}},// minecart
+    {3, 3, {289, 12, 289, 12, 289, 12, 289, 12, 289}, item_stack{46, 1, 0}}, // TNT
+    {3, 3, {5, 5, 5, 4, 265, 4, 4, 331, 4}, item_stack{33, 1, 0}},       // piston
+    {1, 2, {341, 33, X, X, X, X, X, X, X}, item_stack{29, 1, 0}},        // sticky piston
+    {3, 2, {76, 331, 76, 1, 1, 1, X, X, X}, item_stack{356, 1, 0}},      // repeater
+    {3, 3, {4, 4, 4, 4, 261, 4, 4, 331, 4}, item_stack{23, 1, 0}},       // dispenser
+    {3, 3, {5, 5, 5, 5, 331, 5, 5, 5, 5}, item_stack{25, 1, 0}},         // note block
+    {3, 3, {X, 340, X, 264, 49, 264, 49, 49, 49}, item_stack{116, 1, 0}}, // enchanting table
+    {3, 2, {X, 369, X, 4, 4, 4, X, X, X}, item_stack{379, 1, 0}},        // brewing stand
+    {3, 2, {20, X, 20, X, 20, X, X, X, X}, item_stack{374, 3, 0}},       // glass bottle
 }};
 
 bool matches_at(const crafting_grid& grid, const crafting_recipe& rec, int ox, int oy) noexcept {
@@ -97,6 +121,22 @@ std::optional<item_stack> match_crafting_recipe(const crafting_grid& grid) noexc
             }
         }
     }
+    // Simple shapeless vanilla recipes
+    int non_empty = 0;
+    std::int16_t a = -1;
+    std::int16_t b = -1;
+    for (const auto id : grid.cells) {
+        if (id >= 0) {
+            if (non_empty == 0) a = id;
+            else if (non_empty == 1) b = id;
+            ++non_empty;
+        }
+    }
+    if (non_empty == 1 && a == 369) return item_stack{377, 2, 0};  // blaze rod -> blaze powder
+    if (non_empty == 2) {
+        if ((a == 265 && b == 318) || (a == 318 && b == 265)) return item_stack{259, 1, 0};  // flint & steel
+        if ((a == 368 && b == 377) || (a == 377 && b == 368)) return item_stack{381, 1, 0};  // eye of ender
+    }
     return std::nullopt;
 }
 
@@ -113,6 +153,11 @@ std::optional<item_stack> match_smelting_recipe(std::int16_t input_item_id) noex
         case 363: return item_stack{364, 1, 0};  // raw beef -> steak
         case 365: return item_stack{366, 1, 0};  // raw chicken -> cooked
         case 349: return item_stack{350, 1, 0};  // raw fish -> cooked
+        case 337: return item_stack{336, 1, 0};  // clay ball -> brick
+        case 81:  return item_stack{351, 1, 2};  // cactus -> cactus green
+        case 87:  return item_stack{405, 1, 0};  // netherrack -> nether brick
+        case 73:  return item_stack{331, 1, 0};  // redstone ore -> dust
+        case 21:  return item_stack{351, 1, 4};  // lapis ore -> lapis dye
         default:  return std::nullopt;
     }
 }

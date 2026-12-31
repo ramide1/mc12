@@ -1,6 +1,12 @@
 #include "mc125/ui/ui_controller.h"
 
+#include "mc125/nbt/nbt.h"
+
+#include <algorithm>
 #include <cmath>
+#include <filesystem>
+#include <fstream>
+#include <sstream>
 
 namespace mc125::ui {
 
@@ -159,6 +165,116 @@ protocol::pkt_window_click build_window_click_packet(
     pkt.item_count = item_count;
     pkt.item_damage = item_damage;
     return pkt;
+}
+
+
+bool save_options_txt(const std::string& path, const game_options& opts) {
+    std::ofstream out(path, std::ios::out | std::ios::trunc);
+    if (!out) return false;
+    out << "music:" << opts.music << '\n';
+    out << "sound:" << opts.sound << '\n';
+    out << "invertYMouse:" << (opts.invert_y_mouse ? "true" : "false") << '\n';
+    out << "mouseSensitivity:" << opts.mouse_sensitivity << '\n';
+    out << "viewDistance:" << opts.view_distance << '\n';
+    out << "fov:" << opts.fov << '\n';
+    out << "ao:" << (opts.smooth_lighting ? "true" : "false") << '\n';
+    out << "guiScale:" << opts.gui_scale << '\n';
+    return static_cast<bool>(out);
+}
+
+bool load_options_txt(const std::string& path, game_options& opts) {
+    std::ifstream in(path);
+    if (!in) return false;
+    std::string line;
+    while (std::getline(in, line)) {
+        const auto pos = line.find(':');
+        if (pos == std::string::npos) continue;
+        const std::string key = line.substr(0, pos);
+        const std::string val = line.substr(pos + 1);
+        if (key == "music") opts.music = std::stof(val);
+        else if (key == "sound") opts.sound = std::stof(val);
+        else if (key == "invertYMouse") opts.invert_y_mouse = (val == "true");
+        else if (key == "mouseSensitivity") opts.mouse_sensitivity = std::stof(val);
+        else if (key == "viewDistance") opts.view_distance = std::stoi(val);
+        else if (key == "fov") opts.fov = std::stof(val);
+        else if (key == "ao") opts.smooth_lighting = (val == "true");
+        else if (key == "guiScale") opts.gui_scale = std::stoi(val);
+    }
+    return true;
+}
+
+bool save_servers_dat(const std::string& path, const std::vector<server_entry>& servers) {
+    nbt::list_tag list{nbt::tag_type::compound, {}};
+    for (const auto& s : servers) {
+        nbt::compound_tag entry;
+        entry["name"] = nbt::tag{s.name};
+        entry["ip"] = nbt::tag{s.ip};
+        list.elements.push_back(nbt::tag{std::move(entry)});
+    }
+    nbt::compound_tag root;
+    root["servers"] = nbt::tag{std::move(list)};
+    const auto bytes = nbt::encode_nbt(nbt::named_tag{"", nbt::tag{std::move(root)}});
+    if (!bytes) return false;
+    std::ofstream out(path, std::ios::binary | std::ios::trunc);
+    if (!out) return false;
+    out.write(reinterpret_cast<const char*>(bytes->data()), static_cast<std::streamsize>(bytes->size()));
+    return static_cast<bool>(out);
+}
+
+bool load_servers_dat(const std::string& path, std::vector<server_entry>& servers) {
+    std::ifstream in(path, std::ios::binary);
+    if (!in) return false;
+    std::vector<std::uint8_t> bytes((std::istreambuf_iterator<char>(in)),
+                                    std::istreambuf_iterator<char>());
+    auto decoded = nbt::decode_nbt(bytes);
+    if (!decoded) return false;
+    const auto* root_comp = std::get_if<nbt::compound_tag>(&decoded->root.value);
+    if (!root_comp) return false;
+    servers.clear();
+    const auto it = root_comp->find("servers");
+    if (it == root_comp->end()) return true;
+    const auto* list = std::get_if<nbt::list_tag>(&it->second.value);
+    if (!list) return true;
+    for (const auto& elem : list->elements) {
+        const auto* comp = std::get_if<nbt::compound_tag>(&elem.value);
+        if (!comp) continue;
+        server_entry se;
+        if (const auto ni = comp->find("name"); ni != comp->end()) {
+            if (const auto* s = std::get_if<std::string>(&ni->second.value)) se.name = *s;
+        }
+        if (const auto ii = comp->find("ip"); ii != comp->end()) {
+            if (const auto* s = std::get_if<std::string>(&ii->second.value)) se.ip = *s;
+        }
+        if (!se.ip.empty()) servers.push_back(std::move(se));
+    }
+    return true;
+}
+
+std::vector<std::string> scan_world_directories(const std::string& worlds_root) {
+    std::vector<std::string> names;
+    std::error_code ec;
+    if (!std::filesystem::exists(worlds_root, ec)) {
+        return names;
+    }
+    for (const auto& entry : std::filesystem::directory_iterator(worlds_root, ec)) {
+        if (entry.is_directory(ec)) {
+            names.push_back(entry.path().filename().string());
+        }
+    }
+    std::sort(names.begin(), names.end());
+    return names;
+}
+
+int container_slot_count(container_kind kind) noexcept {
+    switch (kind) {
+        case container_kind::inventory:  return 36;
+        case container_kind::crafting:   return 10;  // 9 grid + 1 output
+        case container_kind::furnace:    return 3;   // input + fuel + output
+        case container_kind::chest:      return 27;
+        case container_kind::enchanting: return 1;
+        case container_kind::brewing:    return 4;   // 3 bottles + 1 ingredient
+    }
+    return 0;
 }
 
 }  // namespace mc125::ui

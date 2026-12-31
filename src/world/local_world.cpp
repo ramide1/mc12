@@ -530,6 +530,122 @@ bool local_world::save_chunk_anvil(const std::string& world_dir,
         te["Items"] = nbt::tag{std::move(items)};
         tile_entities.elements.push_back(nbt::tag{std::move(te)});
     }
+    for (const auto& kv : signs_) {
+        const auto [sx, sy, sz] = kv.first;
+        const std::int32_t scx = sx < 0 ? (sx - 15) / 16 : sx / 16;
+        const std::int32_t scz = sz < 0 ? (sz - 15) / 16 : sz / 16;
+        if (scx != chunk_x || scz != chunk_z) continue;
+        nbt::compound_tag te;
+        te["id"] = nbt::tag{std::string{"Sign"}};
+        te["x"] = nbt::tag{sx};
+        te["y"] = nbt::tag{sy};
+        te["z"] = nbt::tag{sz};
+        te["Text1"] = nbt::tag{kv.second.lines[0].substr(0, 15)};
+        te["Text2"] = nbt::tag{kv.second.lines[1].substr(0, 15)};
+        te["Text3"] = nbt::tag{kv.second.lines[2].substr(0, 15)};
+        te["Text4"] = nbt::tag{kv.second.lines[3].substr(0, 15)};
+        tile_entities.elements.push_back(nbt::tag{std::move(te)});
+    }
+    for (const auto& kv : spawners_) {
+        const auto [sx, sy, sz] = kv.first;
+        const std::int32_t scx = sx < 0 ? (sx - 15) / 16 : sx / 16;
+        const std::int32_t scz = sz < 0 ? (sz - 15) / 16 : sz / 16;
+        if (scx != chunk_x || scz != chunk_z) continue;
+        nbt::compound_tag te;
+        te["id"] = nbt::tag{std::string{"MobSpawner"}};
+        te["x"] = nbt::tag{sx};
+        te["y"] = nbt::tag{sy};
+        te["z"] = nbt::tag{sz};
+        te["EntityId"] = nbt::tag{kv.second.entity_id};
+        te["Delay"] = nbt::tag{kv.second.delay};
+        tile_entities.elements.push_back(nbt::tag{std::move(te)});
+    }
+    for (const auto& kv : note_blocks_) {
+        const auto [nx, ny, nz] = kv.first;
+        const std::int32_t ncx = nx < 0 ? (nx - 15) / 16 : nx / 16;
+        const std::int32_t ncz = nz < 0 ? (nz - 15) / 16 : nz / 16;
+        if (ncx != chunk_x || ncz != chunk_z) continue;
+        nbt::compound_tag te;
+        te["id"] = nbt::tag{std::string{"Music"}};
+        te["x"] = nbt::tag{nx};
+        te["y"] = nbt::tag{ny};
+        te["z"] = nbt::tag{nz};
+        te["note"] = nbt::tag{static_cast<std::int8_t>(kv.second.note)};
+        tile_entities.elements.push_back(nbt::tag{std::move(te)});
+    }
+    for (const auto& kv : pistons_) {
+        const auto [px, py, pz] = kv.first;
+        const std::int32_t pcx = px < 0 ? (px - 15) / 16 : px / 16;
+        const std::int32_t pcz = pz < 0 ? (pz - 15) / 16 : pz / 16;
+        if (pcx != chunk_x || pcz != chunk_z) continue;
+        nbt::compound_tag te;
+        te["id"] = nbt::tag{std::string{"Piston"}};
+        te["x"] = nbt::tag{px};
+        te["y"] = nbt::tag{py};
+        te["z"] = nbt::tag{pz};
+        te["blockId"] = nbt::tag{kv.second.block_id};
+        te["blockData"] = nbt::tag{kv.second.block_data};
+        te["facing"] = nbt::tag{kv.second.facing};
+        te["extending"] = nbt::tag{static_cast<std::int8_t>(kv.second.extending ? 1 : 0)};
+        te["progress"] = nbt::tag{kv.second.progress};
+        tile_entities.elements.push_back(nbt::tag{std::move(te)});
+    }
+    for (const auto& kv : dispensers_) {
+        const auto [dx, dy, dz] = kv.first;
+        const std::int32_t dcx = dx < 0 ? (dx - 15) / 16 : dx / 16;
+        const std::int32_t dcz = dz < 0 ? (dz - 15) / 16 : dz / 16;
+        if (dcx != chunk_x || dcz != chunk_z) continue;
+        nbt::compound_tag te;
+        te["id"] = nbt::tag{std::string{"Trap"}};
+        te["x"] = nbt::tag{dx};
+        te["y"] = nbt::tag{dy};
+        te["z"] = nbt::tag{dz};
+        nbt::list_tag items{nbt::tag_type::compound, {}};
+        for (std::size_t s = 0; s < kv.second.slots.size(); ++s) {
+            const auto& st = kv.second.slots[s];
+            if (st.empty()) continue;
+            nbt::compound_tag it;
+            it["Slot"] = nbt::tag{static_cast<std::int8_t>(s)};
+            it["id"] = nbt::tag{st.item_id};
+            it["Count"] = nbt::tag{static_cast<std::int8_t>(st.count)};
+            it["Damage"] = nbt::tag{st.damage};
+            items.elements.push_back(nbt::tag{std::move(it)});
+        }
+        te["Items"] = nbt::tag{std::move(items)};
+        tile_entities.elements.push_back(nbt::tag{std::move(te)});
+    }
+    for (const auto& kv : brewing_stands_) {
+        const auto [bx, by, bz] = kv.first;
+        const std::int32_t bcx = bx < 0 ? (bx - 15) / 16 : bx / 16;
+        const std::int32_t bcz = bz < 0 ? (bz - 15) / 16 : bz / 16;
+        if (bcx != chunk_x || bcz != chunk_z) continue;
+        nbt::compound_tag te;
+        te["id"] = nbt::tag{std::string{"Cauldron"}};
+        te["x"] = nbt::tag{bx};
+        te["y"] = nbt::tag{by};
+        te["z"] = nbt::tag{bz};
+        te["BrewTime"] = nbt::tag{static_cast<std::int32_t>(kv.second.brew_time)};
+        nbt::list_tag items{nbt::tag_type::compound, {}};
+        for (std::size_t s = 0; s < 3; ++s) {
+            if (kv.second.bottle_damage[s] < 0) continue;
+            nbt::compound_tag it;
+            it["Slot"] = nbt::tag{static_cast<std::int8_t>(s)};
+            it["id"] = nbt::tag{static_cast<std::int16_t>(373)};
+            it["Count"] = nbt::tag{static_cast<std::int8_t>(1)};
+            it["Damage"] = nbt::tag{kv.second.bottle_damage[s]};
+            items.elements.push_back(nbt::tag{std::move(it)});
+        }
+        if (kv.second.ingredient_id >= 0) {
+            nbt::compound_tag it;
+            it["Slot"] = nbt::tag{static_cast<std::int8_t>(3)};
+            it["id"] = nbt::tag{kv.second.ingredient_id};
+            it["Count"] = nbt::tag{static_cast<std::int8_t>(1)};
+            it["Damage"] = nbt::tag{static_cast<std::int16_t>(0)};
+            items.elements.push_back(nbt::tag{std::move(it)});
+        }
+        te["Items"] = nbt::tag{std::move(items)};
+        tile_entities.elements.push_back(nbt::tag{std::move(te)});
+    }
     if (!tile_entities.elements.empty()) {
         level["TileEntities"] = nbt::tag{std::move(tile_entities)};
     }
@@ -595,7 +711,7 @@ bool local_world::load_chunk_anvil(const std::string& world_dir,
                 if (!te) continue;
                 const auto* id_val = find_in_compound(*te, "id");
                 const auto* id_str = id_val ? std::get_if<std::string>(&id_val->value) : nullptr;
-                if (!id_str || (*id_str != "Furnace" && *id_str != "Chest")) continue;
+                if (!id_str) continue;
                 const auto* xv = find_in_compound(*te, "x");
                 const auto* yv = find_in_compound(*te, "y");
                 const auto* zv = find_in_compound(*te, "z");
@@ -603,6 +719,114 @@ bool local_world::load_chunk_anvil(const std::string& world_dir,
                 const auto* yp = yv ? std::get_if<std::int32_t>(&yv->value) : nullptr;
                 const auto* zp = zv ? std::get_if<std::int32_t>(&zv->value) : nullptr;
                 if (!xp || !yp || !zp) continue;
+                if (*id_str == "Sign") {
+                    sign_state ss;
+                    const char* keys[4] = {"Text1", "Text2", "Text3", "Text4"};
+                    for (std::size_t i = 0; i < 4; ++i) {
+                        if (const auto* tv = find_in_compound(*te, keys[i])) {
+                            if (const auto* ts = std::get_if<std::string>(&tv->value)) {
+                                ss.lines[i] = ts->substr(0, 15);
+                            }
+                        }
+                    }
+                    signs_[furnace_key{*xp, *yp, *zp}] = std::move(ss);
+                    continue;
+                }
+                if (*id_str == "MobSpawner") {
+                    mob_spawner_state ms;
+                    if (const auto* ev = find_in_compound(*te, "EntityId")) {
+                        if (const auto* es = std::get_if<std::string>(&ev->value)) {
+                            ms.entity_id = *es;
+                        }
+                    }
+                    if (const auto* dv = find_in_compound(*te, "Delay")) {
+                        if (const auto* dp = std::get_if<std::int16_t>(&dv->value)) {
+                            ms.delay = *dp;
+                        }
+                    }
+                    spawners_[furnace_key{*xp, *yp, *zp}] = std::move(ms);
+                    continue;
+                }
+                if (*id_str == "Music") {
+                    note_block_state ns;
+                    if (const auto* nv = find_in_compound(*te, "note")) {
+                        if (const auto* np = std::get_if<std::int8_t>(&nv->value)) {
+                            ns.note = static_cast<std::uint8_t>(*np);
+                        }
+                    }
+                    note_blocks_[furnace_key{*xp, *yp, *zp}] = ns;
+                    continue;
+                }
+                if (*id_str == "Piston") {
+                    piston_state ps;
+                    if (const auto* v = find_in_compound(*te, "blockId"))
+                        if (const auto* p = std::get_if<std::int32_t>(&v->value)) ps.block_id = *p;
+                    if (const auto* v = find_in_compound(*te, "blockData"))
+                        if (const auto* p = std::get_if<std::int32_t>(&v->value)) ps.block_data = *p;
+                    if (const auto* v = find_in_compound(*te, "facing"))
+                        if (const auto* p = std::get_if<std::int32_t>(&v->value)) ps.facing = *p;
+                    if (const auto* v = find_in_compound(*te, "extending"))
+                        if (const auto* p = std::get_if<std::int8_t>(&v->value)) ps.extending = (*p != 0);
+                    if (const auto* v = find_in_compound(*te, "progress"))
+                        if (const auto* p = std::get_if<float>(&v->value)) ps.progress = *p;
+                    pistons_[furnace_key{*xp, *yp, *zp}] = ps;
+                    continue;
+                }
+                if (*id_str == "Trap") {
+                    dispenser_state ds;
+                    if (const auto* items_val = find_in_compound(*te, "Items")) {
+                        if (const auto* items = std::get_if<nbt::list_tag>(&items_val->value)) {
+                            for (const auto& ie : items->elements) {
+                                const auto* ic = std::get_if<nbt::compound_tag>(&ie.value);
+                                if (!ic) continue;
+                                const auto* sv = find_in_compound(*ic, "Slot");
+                                const auto* iv = find_in_compound(*ic, "id");
+                                const auto* cv = find_in_compound(*ic, "Count");
+                                const auto* dv = find_in_compound(*ic, "Damage");
+                                const auto* sp = sv ? std::get_if<std::int8_t>(&sv->value) : nullptr;
+                                const auto* ip = iv ? std::get_if<std::int16_t>(&iv->value) : nullptr;
+                                const auto* cp = cv ? std::get_if<std::int8_t>(&cv->value) : nullptr;
+                                if (!sp || !ip || !cp || *sp < 0 || *sp >= 9) continue;
+                                const std::int16_t dmg = (dv && std::get_if<std::int16_t>(&dv->value))
+                                                             ? *std::get_if<std::int16_t>(&dv->value)
+                                                             : 0;
+                                ds.slots[static_cast<std::size_t>(*sp)] = item_stack{*ip, static_cast<std::uint8_t>(*cp), dmg};
+                            }
+                        }
+                    }
+                    dispensers_[furnace_key{*xp, *yp, *zp}] = ds;
+                    continue;
+                }
+                if (*id_str == "Cauldron") {
+                    brewing_stand_state bs;
+                    if (const auto* bv = find_in_compound(*te, "BrewTime"))
+                        if (const auto* bp = std::get_if<std::int32_t>(&bv->value)) bs.brew_time = *bp;
+                    if (const auto* items_val = find_in_compound(*te, "Items")) {
+                        if (const auto* items = std::get_if<nbt::list_tag>(&items_val->value)) {
+                            for (const auto& ie : items->elements) {
+                                const auto* ic = std::get_if<nbt::compound_tag>(&ie.value);
+                                if (!ic) continue;
+                                const auto* sv = find_in_compound(*ic, "Slot");
+                                const auto* iv = find_in_compound(*ic, "id");
+                                const auto* dv = find_in_compound(*ic, "Damage");
+                                const auto* sp = sv ? std::get_if<std::int8_t>(&sv->value) : nullptr;
+                                const auto* ip = iv ? std::get_if<std::int16_t>(&iv->value) : nullptr;
+                                if (!sp || !ip) continue;
+                                const std::int16_t dmg = (dv && std::get_if<std::int16_t>(&dv->value))
+                                                             ? *std::get_if<std::int16_t>(&dv->value)
+                                                             : 0;
+                                if (*sp >= 0 && *sp < 3) {
+                                    bs.bottle_damage[static_cast<std::size_t>(*sp)] = dmg;
+                                } else if (*sp == 3) {
+                                    bs.ingredient_id = *ip;
+                                }
+                            }
+                        }
+                    }
+                    brewing_stands_[furnace_key{*xp, *yp, *zp}] = bs;
+                    continue;
+                }
+                if (*id_str != "Furnace" && *id_str != "Chest") continue;
                 if (*id_str == "Chest") {
                     chest_state cs;
                     if (const auto* items_val = find_in_compound(*te, "Items")) {
@@ -664,6 +888,20 @@ bool local_world::load_chunk_anvil(const std::string& world_dir,
         }
     }
     return true;
+}
+
+
+std::optional<local_world::furnace_key> local_world::find_double_chest_partner(
+    std::int32_t x, std::int32_t y, std::int32_t z) const noexcept {
+    constexpr std::int32_t offsets[4][2] = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}};
+    for (const auto& off : offsets) {
+        const auto nx = x + off[0];
+        const auto nz = z + off[1];
+        if (world_.get_block_id(nx, y, nz) == 54U) {
+            return furnace_key{nx, y, nz};
+        }
+    }
+    return std::nullopt;
 }
 
 }  // namespace mc125::world

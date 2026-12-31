@@ -9,15 +9,19 @@ using namespace mc125::world;
 
 TEST(WorldgenTest, SamplesDeterministicVarietyOfBiomes) {
     std::set<std::uint8_t> seen;
-    for (std::int32_t x = -512; x <= 512; x += 64) {
-        for (std::int32_t z = -512; z <= 512; z += 64) {
+    for (std::int32_t x = -1024; x <= 1024; x += 48) {
+        for (std::int32_t z = -1024; z <= 1024; z += 48) {
             const auto b1 = sample_biome_id(1337, x, z);
             const auto b2 = sample_biome_id(1337, x, z);
             EXPECT_EQ(b1, b2);
             seen.insert(b1);
         }
     }
-    EXPECT_GE(seen.size(), 4U);
+    EXPECT_GE(seen.size(), 8U);
+    EXPECT_EQ(get_biome_surface_rule(14U).top_block, 110U);   // mycelium
+    EXPECT_TRUE(get_biome_surface_rule(12U).snow_cover);      // ice_plains
+    EXPECT_TRUE(get_biome_surface_rule(10U).freeze_water);    // frozen_ocean
+    EXPECT_EQ(get_biome_surface_rule(21U).tree_meta, 3U);     // jungle
 }
 
 TEST(WorldgenTest, GeneratesDungeonVillageHouseAndPortals) {
@@ -63,6 +67,10 @@ TEST(WorldgenTest, GeneratesBiomeTreesOreVeinsAndCaves) {
     EXPECT_EQ(w.get_block_id(4, 4, 4), 17U);
     EXPECT_EQ(w.get_metadata(4, 4, 4), 1U);
 
+    EXPECT_TRUE(generate_biome_tree(w, 42, 10, 4, 10, 21U));  // jungle
+    EXPECT_EQ(w.get_block_id(10, 4, 10), 17U);
+    EXPECT_EQ(w.get_metadata(10, 4, 10), 3U);
+
     // Place a small stone cube for ore vein and cave carving.
     for (int x = 1; x <= 6; ++x) {
         for (int y = 20; y <= 26; ++y) {
@@ -76,4 +84,49 @@ TEST(WorldgenTest, GeneratesBiomeTreesOreVeinsAndCaves) {
     const std::size_t carved = carve_cave_sphere(w, 3, 23, 3, 2);
     EXPECT_GT(carved, 0U);
     EXPECT_EQ(w.get_block_id(3, 23, 3), 0U);
+}
+
+TEST(WorldgenTest, Carves3DCaveWormRavineAndPopulatesChunkOres) {
+    local_world lw;
+    lw.generate_flat_chunk(0, 0);
+    auto& w = lw.world();
+    for (int x = 0; x < 16; ++x) {
+        for (int y = 1; y <= 40; ++y) {
+            for (int z = 0; z < 16; ++z) {
+                w.set_block(x, y, z, 1U, 0U);
+            }
+        }
+    }
+    const double n1 = sample_noise_3d(123, 1.5, 2.5, 3.5);
+    const double n2 = sample_noise_3d(123, 1.5, 2.5, 3.5);
+    EXPECT_DOUBLE_EQ(n1, n2);
+    EXPECT_GE(n1, 0.0);
+    EXPECT_LE(n1, 1.0);
+
+    EXPECT_GT(generate_chunk_ores(w, 777, 0, 0), 0U);
+    EXPECT_GT(carve_cave_worm(w, 777, 8, 25, 8, 12, 1), 0U);
+    EXPECT_GT(carve_ravine(w, 777, 4, 35, 8, 10, 8, 1), 0U);
+}
+
+TEST(WorldgenTest, GeneratesVillageMineshaftAndStronghold) {
+    local_world lw;
+    lw.generate_flat_chunk(0, 0);
+    lw.generate_flat_chunk(1, 0);
+    lw.generate_flat_chunk(-1, 0);
+    lw.generate_flat_chunk(0, -1);
+    lw.generate_flat_chunk(1, -1);
+    lw.generate_flat_chunk(-1, -1);
+    auto& w = lw.world();
+
+    generate_village(w, 55, 0, 10, 0);
+    EXPECT_EQ(w.get_block_id(0, 10, 0), 9U);   // well water
+    EXPECT_EQ(w.get_block_id(5, 10, 5), 9U);   // farm water channel
+
+    generate_mineshaft(w, 55, 0, 20, 0, 10);
+    EXPECT_EQ(w.get_block_id(0, 20, -1), 85U);  // fence support
+    EXPECT_EQ(w.get_block_id(9, 20, 1), 54U);   // chest
+
+    generate_stronghold(w, 55, 0, 35, 0);
+    EXPECT_EQ(w.get_block_id(-4, 36, -1), 47U);  // bookshelf
+    EXPECT_EQ(w.get_block_id(11, 36, -2), 120U); // end portal frame
 }

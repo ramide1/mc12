@@ -29,11 +29,21 @@ std::int32_t mob_manager::spawn(mob_type type, double x, double y, double z) {
     m.x = x;
     m.y = y;
     m.z = z;
-    m.health = (type == mob_type::chicken) ? std::int16_t{4}
-               : (type == mob_type::sheep) ? std::int16_t{8}
-               : (type == mob_type::spider) ? std::int16_t{16}
-               : is_hostile_mob(type) ? std::int16_t{20}
-                                      : std::int16_t{10};
+    switch (type) {
+        case mob_type::chicken:      m.health = 4; break;
+        case mob_type::snow_golem:   m.health = 4; break;
+        case mob_type::sheep:        m.health = 8; break;
+        case mob_type::silverfish:   m.health = 8; break;
+        case mob_type::wolf:         m.health = 8; break;
+        case mob_type::ghast:        m.health = 10; break;
+        case mob_type::ocelot:       m.health = 10; break;
+        case mob_type::cave_spider:  m.health = 12; break;
+        case mob_type::spider:       m.health = 16; break;
+        case mob_type::enderman:     m.health = 40; break;
+        case mob_type::iron_golem:   m.health = 100; break;
+        case mob_type::ender_dragon: m.health = 200; break;
+        default:                     m.health = is_hostile_mob(type) ? std::int16_t{20} : std::int16_t{10}; break;
+    }
     m.wander_ticks_left = 20;
     mobs_.push_back(m);
     return m.entity_id;
@@ -41,6 +51,8 @@ std::int32_t mob_manager::spawn(mob_type type, double x, double y, double z) {
 
 void mob_manager::tick(const world_cache& world) {
     for (auto& m : mobs_) {
+        if (m.hurt_ticks > 0) --m.hurt_ticks;
+        if (m.attack_swing_ticks > 0) --m.attack_swing_ticks;
         if (m.wander_ticks_left <= 0) {
             m.wander_ticks_left = 40 + rng_.next_int(60);
             if (rng_.next_int(3) == 0) {
@@ -85,6 +97,12 @@ bool mob_manager::damage(std::int32_t entity_id, std::int16_t amount) {
     for (auto it = mobs_.begin(); it != mobs_.end(); ++it) {
         if (it->entity_id == entity_id) {
             it->health = static_cast<std::int16_t>(it->health - amount);
+            it->hurt_ticks = 10;
+            // Enderman short random teleport on hit
+            if (it->type == mob_type::enderman && it->health > 0) {
+                it->x += static_cast<double>(rng_.next_int(7) - 3);
+                it->z += static_cast<double>(rng_.next_int(7) - 3);
+            }
             if (it->health <= 0) {
                 mobs_.erase(it);
                 return true;
@@ -135,12 +153,34 @@ std::int16_t mob_manager::tick_with_target(const world_cache& world,
                                                                             : std::int16_t{2};
                     dealt_damage = static_cast<std::int16_t>(dealt_damage + dmg);
                     m.attack_cooldown_ticks = 20;
+                    m.attack_swing_ticks = 8;
+                    if (m.type == mob_type::creeper) {
+                        m.fuse_ticks = std::min(30, m.fuse_ticks + 10);
+                    }
                 }
             }
         }
     }
     tick(world);
     return dealt_damage;
+}
+
+
+bool mob_manager::try_tame(std::int32_t entity_id, std::int16_t item_id) {
+    for (auto& m : mobs_) {
+        if (m.entity_id != entity_id) continue;
+        if (m.type == mob_type::wolf && item_id == 352) {
+            m.tamed = true;
+            m.health = 20;
+            return true;
+        }
+        if (m.type == mob_type::ocelot && item_id == 349) {
+            m.tamed = true;
+            return true;
+        }
+        return false;
+    }
+    return false;
 }
 
 }  // namespace mc125::world

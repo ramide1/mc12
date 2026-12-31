@@ -1,3 +1,4 @@
+#include <filesystem>
 #include "mc125/ui/ui_controller.h"
 
 #include <gtest/gtest.h>
@@ -66,4 +67,60 @@ TEST(UiControllerTest, InventoryHitTestAndWindowClickPacket0x66) {
     ASSERT_TRUE(encoded.has_value());
     ASSERT_FALSE(encoded->empty());
     EXPECT_EQ((*encoded)[0], 0x66U);
+}
+
+TEST(UiControllerTest, OptionsTxtServersDatWorldScanAndContainers) {
+    using namespace mc125::ui;
+    const std::string opt_path = "/tmp/mc125_v2_options.txt";
+    const std::string srv_path = "/tmp/mc125_v2_servers.dat";
+    const std::string worlds_dir = "/tmp/mc125_v2_worlds";
+    std::filesystem::remove_all(worlds_dir);
+    std::filesystem::create_directories(worlds_dir + "/Survival");
+    std::filesystem::create_directories(worlds_dir + "/Alpha");
+
+    game_options out;
+    out.music = 0.25F;
+    out.sound = 0.75F;
+    out.invert_y_mouse = true;
+    out.mouse_sensitivity = 0.6F;
+    out.view_distance = 2;
+    out.fov = 0.5F;
+    out.smooth_lighting = false;
+    out.gui_scale = 2;
+    ASSERT_TRUE(save_options_txt(opt_path, out));
+
+    game_options in;
+    ASSERT_TRUE(load_options_txt(opt_path, in));
+    EXPECT_FLOAT_EQ(in.music, 0.25F);
+    EXPECT_FLOAT_EQ(in.sound, 0.75F);
+    EXPECT_TRUE(in.invert_y_mouse);
+    EXPECT_EQ(in.view_distance, 2);
+    EXPECT_FALSE(in.smooth_lighting);
+    EXPECT_EQ(in.gui_scale, 2);
+
+    const std::vector<server_entry> srvs{
+        {"Localhost", "127.0.0.1:25565"},
+        {"Vanilla", "play.example.org"},
+    };
+    ASSERT_TRUE(save_servers_dat(srv_path, srvs));
+    std::vector<server_entry> loaded_srvs;
+    ASSERT_TRUE(load_servers_dat(srv_path, loaded_srvs));
+    ASSERT_EQ(loaded_srvs.size(), 2U);
+    EXPECT_EQ(loaded_srvs[0].name, "Localhost");
+    EXPECT_EQ(loaded_srvs[1].ip, "play.example.org");
+
+    const auto worlds = scan_world_directories(worlds_dir);
+    ASSERT_EQ(worlds.size(), 2U);
+    EXPECT_EQ(worlds[0], "Alpha");
+    EXPECT_EQ(worlds[1], "Survival");
+
+    EXPECT_EQ(container_slot_count(container_kind::crafting), 10);
+    EXPECT_EQ(container_slot_count(container_kind::furnace), 3);
+    EXPECT_EQ(container_slot_count(container_kind::chest), 27);
+    EXPECT_EQ(container_slot_count(container_kind::enchanting), 1);
+    EXPECT_EQ(container_slot_count(container_kind::brewing), 4);
+
+    std::filesystem::remove(opt_path);
+    std::filesystem::remove(srv_path);
+    std::filesystem::remove_all(worlds_dir);
 }

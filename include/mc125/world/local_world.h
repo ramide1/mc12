@@ -1,6 +1,7 @@
 #pragma once
 
 #include "mc125/world/chunk.h"
+#include "mc125/world/enchant_potion.h"
 #include "mc125/world/furnace.h"
 #include "mc125/world/inventory.h"
 
@@ -8,7 +9,9 @@
 #include <cstdint>
 #include <map>
 #include <string>
+#include <optional>
 #include <tuple>
+#include <vector>
 
 namespace mc125::world {
 
@@ -16,6 +19,36 @@ namespace mc125::world {
 struct chest_state {
     std::array<item_stack, 27> slots{};
 };
+
+// Vanilla MC 1.2.5 sign tile entity (4 lines, max 15 chars each).
+struct sign_state {
+    std::array<std::string, 4> lines{};
+};
+
+struct mob_spawner_state {
+    std::string entity_id{"Pig"};
+    std::int16_t delay{20};
+};
+
+struct note_block_state {
+    std::uint8_t note{0};
+};
+
+struct piston_state {
+    std::int32_t block_id{0};
+    std::int32_t block_data{0};
+    std::int32_t facing{0};
+    bool extending{false};
+    float progress{0.0F};
+};
+
+struct dispenser_state {
+    std::array<item_stack, 9> slots{};
+};
+
+[[nodiscard]] inline bool is_music_disc_item(std::int16_t item_id) noexcept {
+    return item_id >= 2256 && item_id <= 2266;
+}
 
 // Minimal clean-room single-player world manager for vanilla MC 1.2.5 (Anvil 19133).
 class local_world {
@@ -78,6 +111,22 @@ public:
     [[nodiscard]] const std::map<furnace_key, furnace_state>& furnaces() const noexcept { return furnaces_; }
     [[nodiscard]] std::map<furnace_key, chest_state>& chests() noexcept { return chests_; }
     [[nodiscard]] const std::map<furnace_key, chest_state>& chests() const noexcept { return chests_; }
+    [[nodiscard]] std::optional<furnace_key> find_double_chest_partner(
+        std::int32_t x, std::int32_t y, std::int32_t z) const noexcept;
+    [[nodiscard]] std::map<furnace_key, sign_state>& signs() noexcept { return signs_; }
+    [[nodiscard]] const std::map<furnace_key, sign_state>& signs() const noexcept { return signs_; }
+    [[nodiscard]] std::map<furnace_key, mob_spawner_state>& spawners() noexcept { return spawners_; }
+    [[nodiscard]] const std::map<furnace_key, mob_spawner_state>& spawners() const noexcept { return spawners_; }
+    [[nodiscard]] std::map<furnace_key, note_block_state>& note_blocks() noexcept { return note_blocks_; }
+    [[nodiscard]] const std::map<furnace_key, note_block_state>& note_blocks() const noexcept { return note_blocks_; }
+    [[nodiscard]] std::map<furnace_key, piston_state>& pistons() noexcept { return pistons_; }
+    [[nodiscard]] const std::map<furnace_key, piston_state>& pistons() const noexcept { return pistons_; }
+    [[nodiscard]] std::map<furnace_key, dispenser_state>& dispensers() noexcept { return dispensers_; }
+    [[nodiscard]] const std::map<furnace_key, dispenser_state>& dispensers() const noexcept { return dispensers_; }
+    [[nodiscard]] std::map<furnace_key, brewing_stand_state>& brewing_stands() noexcept { return brewing_stands_; }
+    [[nodiscard]] const std::map<furnace_key, brewing_stand_state>& brewing_stands() const noexcept { return brewing_stands_; }
+    [[nodiscard]] std::map<std::int16_t, std::vector<std::uint8_t>>& map_data() noexcept { return map_data_; }
+    [[nodiscard]] const std::map<std::int16_t, std::vector<std::uint8_t>>& map_data() const noexcept { return map_data_; }
 
     [[nodiscard]] world_cache& world() noexcept { return world_; }
     [[nodiscard]] const world_cache& world() const noexcept { return world_; }
@@ -96,6 +145,13 @@ private:
     hotbar hotbar_;
     std::map<furnace_key, furnace_state> furnaces_;
     std::map<furnace_key, chest_state> chests_;
+    std::map<furnace_key, sign_state> signs_;
+    std::map<furnace_key, mob_spawner_state> spawners_;
+    std::map<furnace_key, note_block_state> note_blocks_;
+    std::map<furnace_key, piston_state> pistons_;
+    std::map<furnace_key, dispenser_state> dispensers_;
+    std::map<furnace_key, brewing_stand_state> brewing_stands_;
+    std::map<std::int16_t, std::vector<std::uint8_t>> map_data_;
     world_cache world_;
 };
 

@@ -635,4 +635,193 @@ bool trigger_dispenser(world_cache& world, std::int32_t x, std::int32_t y, std::
     return false;
 }
 
+
+bool is_block_quasi_powered(const world_cache& world,
+                            std::int32_t x, std::int32_t y, std::int32_t z) noexcept {
+    if (compute_wire_power(world, x, y, z) > 0U) {
+        return true;
+    }
+    if (y + 1 < 256 && compute_wire_power(world, x, y + 1, z) > 0U) {
+        return true;
+    }
+    return false;
+}
+
+bool step_random_block_tick(world_cache& world, std::int32_t x, std::int32_t y, std::int32_t z,
+                            rng::java_random& rng) {
+    const std::uint16_t id = world.get_block_id(x, y, z);
+    const std::uint8_t meta = world.get_metadata(x, y, z);
+    if (id == 59U) {  // wheat
+        if (meta < 7U && rng.next_int(3) == 0) {
+            world.set_block(x, y, z, 59U, static_cast<std::uint8_t>(meta + 1U));
+            return true;
+        }
+        return false;
+    }
+    if (id == 83U) {  // sugarcane
+        if (y + 1 < 256 && world.get_block_id(x, y + 1, z) == 0U) {
+            int height = 1;
+            while (y - height >= 0 && world.get_block_id(x, y - height, z) == 83U && height < 3) {
+                ++height;
+            }
+            if (height < 3) {
+                world.set_block(x, y + 1, z, 83U, 0U);
+                return true;
+            }
+        }
+        return false;
+    }
+    if (id == 39U || id == 40U) {  // brown/red mushroom spread
+        const std::int32_t tx = x + rng.next_int(3) - 1;
+        const std::int32_t tz = z + rng.next_int(3) - 1;
+        if (world.get_block_id(tx, y, tz) == 0U && y > 0 && world.get_block_id(tx, y - 1, tz) != 0U) {
+            world.set_block(tx, y, tz, id, 0U);
+            return true;
+        }
+        return false;
+    }
+    if (id == 6U) {  // sapling -> oak trunk + leaves
+        if (y + 5 < 256 && world.get_block_id(x, y + 1, z) == 0U) {
+            const std::uint8_t tree_meta = static_cast<std::uint8_t>(meta & 0x03U);
+            for (int dy = 0; dy < 4; ++dy) {
+                world.set_block(x, y + dy, z, 17U, tree_meta);
+            }
+            for (int dx = -1; dx <= 1; ++dx) {
+                for (int dz = -1; dz <= 1; ++dz) {
+                    world.set_block(x + dx, y + 4, z + dz, 18U, tree_meta);
+                }
+            }
+            return true;
+        }
+        return false;
+    }
+    if (id == 2U) {  // grass spread to nearby dirt (3)
+        const std::int32_t tx = x + rng.next_int(3) - 1;
+        const std::int32_t ty = y + rng.next_int(3) - 1;
+        const std::int32_t tz = z + rng.next_int(3) - 1;
+        if (world.get_block_id(tx, ty, tz) == 3U && ty + 1 < 256 &&
+            world.get_block_id(tx, ty + 1, tz) == 0U) {
+            world.set_block(tx, ty, tz, 2U, 0U);
+            return true;
+        }
+        return false;
+    }
+    return false;
+}
+
+bool try_activate_end_portal(world_cache& world, std::int32_t x, std::int32_t y, std::int32_t z) {
+    if (world.get_block_id(x, y, z) != 120U) {
+        return false;
+    }
+    const std::uint8_t meta = world.get_metadata(x, y, z);
+    if ((meta & 0x04U) == 0U) {
+        world.set_block(x, y, z, 120U, static_cast<std::uint8_t>(meta | 0x04U));
+    }
+    // Search candidate 3x3 portal centers near this frame block.
+    for (int ox = -2; ox <= 2; ++ox) {
+        for (int oz = -2; oz <= 2; ++oz) {
+            const std::int32_t cx = x + ox;
+            const std::int32_t cz = z + oz;
+            bool complete = true;
+            for (int i = -1; i <= 1 && complete; ++i) {
+                const std::int32_t coords[4][2] = {
+                    {cx + i, cz - 2}, {cx + i, cz + 2}, {cx - 2, cz + i}, {cx + 2, cz + i}
+                };
+                for (const auto& pt : coords) {
+                    if (world.get_block_id(pt[0], y, pt[1]) != 120U ||
+                        (world.get_metadata(pt[0], y, pt[1]) & 0x04U) == 0U) {
+                        complete = false;
+                        break;
+                    }
+                }
+            }
+            if (complete) {
+                for (int px = -1; px <= 1; ++px) {
+                    for (int pz = -1; pz <= 1; ++pz) {
+                        world.set_block(cx + px, y, cz + pz, 119U, 0U);
+                    }
+                }
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
+float charge_bow_velocity(int draw_ticks) noexcept {
+    if (draw_ticks <= 0) return 0.0F;
+    float f = static_cast<float>(draw_ticks) / 20.0F;
+    f = (f * f + f * 2.0F) / 3.0F;
+    if (f > 1.0F) f = 1.0F;
+    return f * 3.0F;
+}
+
+int charge_bow_damage(int draw_ticks) noexcept {
+    if (draw_ticks <= 0) return 0;
+    const float ratio = (draw_ticks >= 20) ? 1.0F : (static_cast<float>(draw_ticks) / 20.0F);
+    return 1 + static_cast<int>(ratio * 8.0F);
+}
+
+std::int16_t try_use_bucket(world_cache& world,
+                            std::int32_t x, std::int32_t y, std::int32_t z,
+                            std::int16_t bucket_item_id) {
+    const std::uint16_t id = world.get_block_id(x, y, z);
+    const std::uint8_t meta = world.get_metadata(x, y, z);
+    if (bucket_item_id == 325) {  // empty bucket
+        if ((id == 8U || id == 9U) && meta == 0U) {
+            world.set_block(x, y, z, 0U, 0U);
+            return 326;  // water bucket
+        }
+        if ((id == 10U || id == 11U) && meta == 0U) {
+            world.set_block(x, y, z, 0U, 0U);
+            return 327;  // lava bucket
+        }
+        return -1;
+    }
+    if (bucket_item_id == 326 && id == 0U) {
+        world.set_block(x, y, z, 9U, 0U);
+        return 325;
+    }
+    if (bucket_item_id == 327 && id == 0U) {
+        world.set_block(x, y, z, 11U, 0U);
+        return 325;
+    }
+    return -1;
+}
+
+bool try_use_flint_and_steel(world_cache& world, std::int32_t x, std::int32_t y, std::int32_t z) {
+    const std::uint16_t id = world.get_block_id(x, y, z);
+    if (id == block_tnt) {
+        (void)detonate_tnt(world, x, y, z, 3);
+        return true;
+    }
+    if (id == block_air && y >= 0 && y < 256) {
+        world.set_block(x, y, z, 51U, 0U);  // fire
+        return true;
+    }
+    return false;
+}
+
+void fishing_bobber::tick(const world_cache& world, rng::java_random& rng) noexcept {
+    const auto bx = static_cast<std::int32_t>(std::floor(x));
+    const auto by = static_cast<std::int32_t>(std::floor(y));
+    const auto bz = static_cast<std::int32_t>(std::floor(z));
+    const std::uint16_t bid = world.get_block_id(bx, by, bz);
+    in_water = (bid == block_water_flowing || bid == block_water_still);
+    if (in_water) {
+        vy = 0.0;
+        if (ticks_until_bite > 0) {
+            --ticks_until_bite;
+            if (ticks_until_bite == 0) {
+                bite_ready = true;
+            }
+        } else if (rng.next_int(100) == 0) {
+            bite_ready = true;
+        }
+    } else {
+        vy = (vy - 0.04) * 0.92;
+        y += vy;
+    }
+}
+
 }  // namespace mc125::world

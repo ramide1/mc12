@@ -202,3 +202,63 @@ TEST(BlockTicks, TntDetonatesNoteBlockCyclesAndDispenserShoots) {
     EXPECT_EQ(projs.size(), 1U);
     EXPECT_GT(projs.all()[0].vx, 0.0);
 }
+
+TEST(BlockTicks, V2QuasiPowerRandomTicksEndPortalAndItems) {
+    using namespace mc125::world;
+    local_world lw;
+    lw.generate_flat_chunk(0, 0);
+    auto& w = lw.world();
+    // Quasi-connectivity: lever above piston position
+    w.set_block(4, 11, 4, block_lever, 0x08U);
+    EXPECT_TRUE(is_block_quasi_powered(w, 4, 10, 4));
+
+    // Random block ticks: wheat grows, sugarcane grows, sapling grows
+    mc125::rng::java_random rng(42);
+    w.set_block(2, 5, 2, 59U, 0U);
+    bool wheat_grew = false;
+    for (int i = 0; i < 20 && !wheat_grew; ++i) {
+        wheat_grew = step_random_block_tick(w, 2, 5, 2, rng);
+    }
+    EXPECT_TRUE(wheat_grew);
+
+    w.set_block(3, 5, 3, 83U, 0U);
+    EXPECT_TRUE(step_random_block_tick(w, 3, 5, 3, rng));
+    EXPECT_EQ(w.get_block_id(3, 6, 3), 83U);
+
+    w.set_block(6, 5, 6, 6U, 0U);
+    EXPECT_TRUE(step_random_block_tick(w, 6, 5, 6, rng));
+    EXPECT_EQ(w.get_block_id(6, 5, 6), 17U);
+
+    // End portal activation: fill 11 frames with eye (0x04), 12th triggers portal (119)
+    for (int i = -1; i <= 1; ++i) {
+        w.set_block(8 + i, 20, 6, 120U, 0x04U);
+        w.set_block(8 + i, 20, 10, 120U, 0x04U);
+        w.set_block(6, 20, 8 + i, 120U, 0x04U);
+        w.set_block(10, 20, 8 + i, 120U, (i == 1) ? 0x00U : 0x04U);
+    }
+    EXPECT_TRUE(try_activate_end_portal(w, 10, 20, 9));
+    EXPECT_EQ(w.get_block_id(8, 20, 8), 119U);
+
+    // Bow charge, bucket scoop/place, flint & steel
+    EXPECT_GT(charge_bow_velocity(20), charge_bow_velocity(5));
+    EXPECT_GT(charge_bow_damage(20), charge_bow_damage(5));
+
+    w.set_block(1, 5, 1, 9U, 0U);
+    EXPECT_EQ(try_use_bucket(w, 1, 5, 1, 325), 326);
+    EXPECT_EQ(w.get_block_id(1, 5, 1), 0U);
+    EXPECT_EQ(try_use_bucket(w, 1, 5, 1, 326), 325);
+    EXPECT_EQ(w.get_block_id(1, 5, 1), 9U);
+
+    w.set_block(2, 12, 2, 0U, 0U);
+    EXPECT_TRUE(try_use_flint_and_steel(w, 2, 12, 2));
+    EXPECT_EQ(w.get_block_id(2, 12, 2), 51U);
+
+    // Fishing bobber in water triggers bite
+    fishing_bobber bob;
+    bob.x = 1.5; bob.y = 5.5; bob.z = 1.5; bob.ticks_until_bite = 2;
+    bob.tick(w, rng);
+    EXPECT_TRUE(bob.in_water);
+    EXPECT_FALSE(bob.bite_ready);
+    bob.tick(w, rng);
+    EXPECT_TRUE(bob.bite_ready);
+}
