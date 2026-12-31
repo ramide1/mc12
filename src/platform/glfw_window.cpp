@@ -56,6 +56,16 @@ bool glfw_window::create(int width, int height, const std::string& title) noexce
         return false;
     }
     window_ = win;
+    glfwSetWindowUserPointer(win, this);
+    glfwSetScrollCallback(win, [](GLFWwindow* w, double /*xoff*/, double yoff) {
+        auto* self = static_cast<glfw_window*>(glfwGetWindowUserPointer(w));
+        if (!self) return;
+        if (yoff > 0.0) {
+            self->pending_scroll_ -= 1;
+        } else if (yoff < 0.0) {
+            self->pending_scroll_ += 1;
+        }
+    });
     glfwMakeContextCurrent(win);
     glfwSwapInterval(1);
     return true;
@@ -80,6 +90,7 @@ void glfw_window::destroy() noexcept {
 #endif
     gl_major_ = 0;
     gl_minor_ = 0;
+    pending_scroll_ = 0;
 }
 
 bool glfw_window::should_close() const noexcept {
@@ -107,6 +118,15 @@ void glfw_window::poll_events(input::input_state& state) noexcept {
     state.sprint = glfwGetKey(win, GLFW_KEY_LEFT_CONTROL) == GLFW_PRESS;
     state.primary_action = glfwGetMouseButton(win, GLFW_MOUSE_BUTTON_LEFT) == GLFW_PRESS;
     state.secondary_action = glfwGetMouseButton(win, GLFW_MOUSE_BUTTON_RIGHT) == GLFW_PRESS;
+    state.hotbar_slot = -1;
+    for (int i = 0; i < 9; ++i) {
+        if (glfwGetKey(win, GLFW_KEY_1 + i) == GLFW_PRESS) {
+            state.hotbar_slot = static_cast<std::int8_t>(i);
+            break;
+        }
+    }
+    state.hotbar_scroll = pending_scroll_;
+    pending_scroll_ = 0;
 #else
     (void)state;
 #endif

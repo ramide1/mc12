@@ -378,6 +378,13 @@ int run_singleplayer(const std::string& world_dir, const play_options& opts) {
         mc125::input::input_state input{};
         window.poll_events(input);
 
+        if (input.hotbar_slot >= 0 &&
+            input.hotbar_slot < static_cast<std::int8_t>(mc125::world::hotbar::slot_count)) {
+            hotbar.select(static_cast<std::size_t>(input.hotbar_slot));
+        } else if (input.hotbar_scroll != 0) {
+            hotbar.scroll(input.hotbar_scroll);
+        }
+
         cam_yaw += input.look_yaw_delta * 90.0F * dt;
         cam_pitch = std::clamp(cam_pitch + input.look_pitch_delta * 90.0F * dt, -89.0F, 89.0F);
         const float yaw_rad_f = cam_yaw * (pi_f / 180.0F);

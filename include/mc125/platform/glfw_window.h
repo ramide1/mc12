@@ -32,6 +32,7 @@ private:
     bool initialized_{false};
     int gl_major_{0};
     int gl_minor_{0};
+    int pending_scroll_{0};
 };
 
 }  // namespace mc125::platform
