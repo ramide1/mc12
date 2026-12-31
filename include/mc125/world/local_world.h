@@ -23,6 +23,9 @@ public:
     // Generates a classic superflat chunk (bedrock y=0, dirt y=1..2, grass y=3, sky_light=15 above).
     void generate_flat_chunk(std::int32_t chunk_x, std::int32_t chunk_z);
 
+    // Generates a deterministic procedural terrain chunk using java_random seeded from world seed.
+    void generate_terrain_chunk(std::int32_t chunk_x, std::int32_t chunk_z);
+
     // Loads or saves vanilla MC 1.2.5 level.dat (gzipped NBT with version=19133).
     [[nodiscard]] bool save_level_dat(const std::string& world_dir) const;
     [[nodiscard]] bool load_level_dat(const std::string& world_dir);

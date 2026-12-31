@@ -6,6 +6,7 @@
 #include "mc125/render/chunk_mesher.h"
 #include "mc125/render/renderer.h"
 #include "mc125/world/local_world.h"
+#include "mc125/world/raycast.h"
 
 #include <algorithm>
 #include <chrono>
@@ -113,6 +114,7 @@ struct play_options {
     int height{720};
     std::size_t max_frames{0};
     std::int64_t seed{0};
+    std::string terrain{"procedural"};
 };
 
 bool setup_visual_renderer(mc125::platform::glfw_window& window,
@@ -259,30 +261,51 @@ int run_singleplayer(const std::string& world_dir, const play_options& opts) {
     if (!lw.load_level_dat(world_dir)) {
         lw.set_name("Singleplayer World");
         lw.set_seed(opts.seed);
-        lw.set_spawn(8, 6, 8);
+        lw.set_spawn(8, (opts.terrain == "flat") ? 6 : 74, 8);
         (void)lw.save_level_dat(world_dir);
     }
 
-    std::vector<mc125::render::chunk_mesh> frame_meshes;
+    using chunk_key = std::pair<std::int32_t, std::int32_t>;
+    std::map<chunk_key, mc125::render::chunk_mesh> chunk_meshes;
+    std::set<chunk_key> dirty_chunks;
+    std::set<chunk_key> dirty_save_chunks;
+
     for (std::int32_t cz = -1; cz <= 1; ++cz) {
         for (std::int32_t cx = -1; cx <= 1; ++cx) {
             if (!lw.load_chunk_anvil(world_dir, cx, cz)) {
-                lw.generate_flat_chunk(cx, cz);
+                if (opts.terrain == "flat") {
+                    lw.generate_flat_chunk(cx, cz);
+                } else {
+                    lw.generate_terrain_chunk(cx, cz);
+                }
                 (void)lw.save_chunk_anvil(world_dir, cx, cz);
             }
-        }
-    }
-    for (std::int32_t cz = -1; cz <= 1; ++cz) {
-        for (std::int32_t cx = -1; cx <= 1; ++cx) {
-            frame_meshes.push_back(mc125::render::build_chunk_mesh(lw.world(), cx, cz));
+            dirty_chunks.insert(chunk_key{cx, cz});
         }
     }
 
+    auto floor_div_16 = [](std::int32_t v) noexcept {
+        return (v >= 0) ? (v >> 4) : ((v - 15) / 16);
+    };
+    auto mark_block_dirty = [&](std::int32_t wx, std::int32_t wz) {
+        const std::int32_t cx = floor_div_16(wx);
+        const std::int32_t cz = floor_div_16(wz);
+        dirty_save_chunks.insert(chunk_key{cx, cz});
+        dirty_chunks.insert(chunk_key{cx, cz});
+        dirty_chunks.insert(chunk_key{cx - 1, cz});
+        dirty_chunks.insert(chunk_key{cx + 1, cz});
+        dirty_chunks.insert(chunk_key{cx, cz - 1});
+        dirty_chunks.insert(chunk_key{cx, cz + 1});
+    };
+
+    std::vector<mc125::render::chunk_mesh> frame_meshes;
     double cam_x = static_cast<double>(lw.spawn_x());
     double cam_y = static_cast<double>(lw.spawn_y());
     double cam_z = static_cast<double>(lw.spawn_z());
     float cam_yaw = 0.0F;
     float cam_pitch = -10.0F;
+    bool prev_primary = false;
+    bool prev_secondary = false;
     auto last_time = std::chrono::steady_clock::now();
     std::size_t frames = 0;
 
@@ -296,6 +319,51 @@ int run_singleplayer(const std::string& world_dir, const play_options& opts) {
         window.poll_events(input);
         apply_camera_input(input, dt, cam_x, cam_y, cam_z, cam_yaw, cam_pitch);
 
+        const bool break_edge = input.primary_action && !prev_primary;
+        const bool place_edge = input.secondary_action && !prev_secondary;
+        prev_primary = input.primary_action;
+        prev_secondary = input.secondary_action;
+
+        if (break_edge || place_edge) {
+            const double yaw_rad = static_cast<double>(cam_yaw) * (static_cast<double>(pi_f) / 180.0);
+            const double pitch_rad = static_cast<double>(cam_pitch) * (static_cast<double>(pi_f) / 180.0);
+            const double cos_p = std::cos(pitch_rad);
+            const double dir_x = -std::sin(yaw_rad) * cos_p;
+            const double dir_y = std::sin(pitch_rad);
+            const double dir_z = std::cos(yaw_rad) * cos_p;
+
+            if (const auto hit = mc125::world::raycast_blocks(
+                    lw.world(), cam_x, cam_y, cam_z, dir_x, dir_y, dir_z, 5.0)) {
+                if (break_edge) {
+                    lw.world().apply_block_change(
+                        mc125::protocol::pkt_block_change{hit->x, static_cast<std::int8_t>(hit->y), hit->z, 0, 0});
+                    lw.world().relight_block(hit->x, hit->y, hit->z);
+                    mark_block_dirty(hit->x, hit->z);
+                } else if (hit->place_y >= 0 && hit->place_y < 256) {
+                    lw.world().apply_block_change(
+                        mc125::protocol::pkt_block_change{hit->place_x, static_cast<std::int8_t>(hit->place_y), hit->place_z, 4, 0});
+                    lw.world().relight_block(hit->place_x, hit->place_y, hit->place_z);
+                    mark_block_dirty(hit->place_x, hit->place_z);
+                }
+            }
+        }
+
+        if (!dirty_chunks.empty()) {
+            for (const auto& key : dirty_chunks) {
+                if (lw.world().find_chunk(key.first, key.second) != nullptr) {
+                    chunk_meshes[key] = mc125::render::build_chunk_mesh(
+                        lw.world(), key.first, key.second);
+                }
+            }
+            dirty_chunks.clear();
+        }
+
+        frame_meshes.clear();
+        frame_meshes.reserve(chunk_meshes.size());
+        for (const auto& kv : chunk_meshes) {
+            frame_meshes.push_back(kv.second);
+        }
+
         mc125::render::camera cam;
         cam.x = static_cast<float>(cam_x);
         cam.y = static_cast<float>(cam_y);
@@ -307,6 +375,10 @@ int run_singleplayer(const std::string& world_dir, const play_options& opts) {
         window.swap_buffers();
         lw.advance_time(1);
         ++frames;
+    }
+
+    for (const auto& key : dirty_save_chunks) {
+        (void)lw.save_chunk_anvil(world_dir, key.first, key.second);
     }
 
     (void)lw.save_level_dat(world_dir);
@@ -328,6 +400,8 @@ play_options parse_play_options(int argc, char** argv, int start_idx) {
             opts.max_frames = static_cast<std::size_t>(std::strtoull(val.c_str(), nullptr, 10));
         } else if (flag == "--seed") {
             opts.seed = std::strtoll(val.c_str(), nullptr, 10);
+        } else if (flag == "--terrain") {
+            opts.terrain = val;
         }
     }
     return opts;
@@ -341,7 +415,7 @@ int main(int argc, char** argv) {
                   << "  mc125_client ping <host> <port>\n"
                   << "  mc125_client connect <host> <port> <username> [--max-packets N]\n"
                   << "  mc125_client play <host> <port> <username> [--assets <path>] [--width W] [--height H] [--max-frames N]\n"
-                  << "  mc125_client singleplayer <world_dir> [--seed S] [--assets <path>] [--width W] [--height H] [--max-frames N]\n";
+                  << "  mc125_client singleplayer <world_dir> [--seed S] [--terrain flat|procedural] [--assets <path>] [--width W] [--height H] [--max-frames N]\n";
         return 2;
     }
 

@@ -49,4 +49,24 @@ TEST(LocalWorldTest, GeneratesFlatChunkAndPersistsLevelDatAndAnvil) {
     std::filesystem::remove_all(tmp_dir, ec);
 }
 
+
+TEST(LocalWorldTest, GeneratesDeterministicProceduralTerrainChunk) {
+    mc125::world::local_world a;
+    mc125::world::local_world b;
+    a.set_seed(424242LL);
+    b.set_seed(424242LL);
+    a.generate_terrain_chunk(0, 0);
+    b.generate_terrain_chunk(0, 0);
+
+    bool found_surface = false;
+    for (int y = 0; y < 120; ++y) {
+        const auto ba = a.world().get_block_id(5, y, 7);
+        const auto bb = b.world().get_block_id(5, y, 7);
+        EXPECT_EQ(ba, bb);
+        if (ba == 2U || ba == 12U) found_surface = true;
+    }
+    EXPECT_EQ(a.world().get_block_id(5, 0, 7), 7U);  // bedrock
+    EXPECT_TRUE(found_surface);
+}
+
 }  // namespace

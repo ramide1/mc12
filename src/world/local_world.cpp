@@ -2,9 +2,11 @@
 
 #include "mc125/nbt/compression.h"
 #include "mc125/nbt/nbt.h"
+#include "mc125/rng/java_random.h"
 #include "mc125/storage/anvil_region.h"
 
 #include <algorithm>
+#include <cmath>
 #include <filesystem>
 #include <fstream>
 #include <vector>
@@ -96,6 +98,81 @@ void local_world::generate_flat_chunk(std::int32_t chunk_x, std::int32_t chunk_z
             world_.apply_block_change(protocol::pkt_block_change{wx, 2, wz, 3, 0});  // dirt
             world_.apply_block_change(protocol::pkt_block_change{wx, 3, wz, 2, 0});  // grass
             for (int y = 4; y < 16; ++y) {
+                world_.set_sky_light(wx, y, wz, 15U);
+            }
+        }
+    }
+}
+
+
+namespace {
+
+double hash_grid(std::int64_t seed, std::int32_t gx, std::int32_t gz) noexcept {
+    std::int64_t s = seed;
+    s ^= static_cast<std::int64_t>(gx) * 341873128712LL;
+    s ^= static_cast<std::int64_t>(gz) * 132897987541LL;
+    rng::java_random rng(s);
+    return rng.next_double();
+}
+
+double smoothstep(double t) noexcept {
+    return t * t * (3.0 - 2.0 * t);
+}
+
+double value_noise_2d(std::int64_t seed, double x, double z) noexcept {
+    const auto x0 = static_cast<std::int32_t>(std::floor(x));
+    const auto z0 = static_cast<std::int32_t>(std::floor(z));
+    const double tx = smoothstep(x - static_cast<double>(x0));
+    const double tz = smoothstep(z - static_cast<double>(z0));
+
+    const double v00 = hash_grid(seed, x0, z0);
+    const double v10 = hash_grid(seed, x0 + 1, z0);
+    const double v01 = hash_grid(seed, x0, z0 + 1);
+    const double v11 = hash_grid(seed, x0 + 1, z0 + 1);
+
+    const double nx0 = v00 + (v10 - v00) * tx;
+    const double nx1 = v01 + (v11 - v01) * tx;
+    return nx0 + (nx1 - nx0) * tz;
+}
+
+}  // namespace
+
+void local_world::generate_terrain_chunk(std::int32_t chunk_x, std::int32_t chunk_z) {
+    world_.apply_pre_chunk(protocol::pkt_pre_chunk{chunk_x, chunk_z, true});
+    const std::int32_t ox = chunk_x * 16;
+    const std::int32_t oz = chunk_z * 16;
+    constexpr int sea_level = 62;
+
+    for (int lz = 0; lz < 16; ++lz) {
+        for (int lx = 0; lx < 16; ++lx) {
+            const std::int32_t wx = ox + lx;
+            const std::int32_t wz = oz + lz;
+
+            const double n1 = value_noise_2d(seed_, static_cast<double>(wx) / 32.0,
+                                             static_cast<double>(wz) / 32.0);
+            const double n2 = value_noise_2d(static_cast<std::int64_t>(static_cast<std::uint64_t>(seed_) ^ 0x9E3779B97F4A7C15ULL),
+                                             static_cast<double>(wx) / 12.0,
+                                             static_cast<double>(wz) / 12.0);
+            const int height = std::clamp(
+                static_cast<int>(56.0 + n1 * 14.0 + n2 * 5.0), 4, 120);
+
+            world_.apply_block_change(protocol::pkt_block_change{wx, 0, wz, 7, 0});  // bedrock
+            for (int y = 1; y < height - 3; ++y) {
+                world_.apply_block_change(protocol::pkt_block_change{wx, static_cast<std::int8_t>(y), wz, 1, 0});  // stone
+            }
+            const std::uint8_t top_block = (height <= sea_level) ? 12U : 2U;  // sand or grass
+            const std::uint8_t filler = (height <= sea_level) ? 12U : 3U;     // sand or dirt
+            for (int y = std::max(1, height - 3); y < height; ++y) {
+                world_.apply_block_change(protocol::pkt_block_change{wx, static_cast<std::int8_t>(y), wz, static_cast<std::int8_t>(filler), 0});
+            }
+            world_.apply_block_change(protocol::pkt_block_change{wx, static_cast<std::int8_t>(height), wz, static_cast<std::int8_t>(top_block), 0});
+
+            for (int y = height + 1; y <= sea_level; ++y) {
+                world_.apply_block_change(protocol::pkt_block_change{wx, static_cast<std::int8_t>(y), wz, 9, 0});  // still water
+            }
+
+            const int sky_start = std::max(height, sea_level) + 1;
+            for (int y = sky_start; y < 128; ++y) {
                 world_.set_sky_light(wx, y, wz, 15U);
             }
         }
