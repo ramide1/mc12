@@ -10,7 +10,10 @@ namespace mc125::world {
 enum class entity_kind : std::uint8_t {
     player = 0,
     mob = 1,
-    pickup = 2
+    pickup = 2,
+    object = 3,
+    painting = 4,
+    exp_orb = 5
 };
 
 struct tracked_entity {
@@ -26,6 +29,8 @@ struct tracked_entity {
     std::int32_t raw_z{0};
     std::int8_t yaw{0};
     std::int8_t pitch{0};
+    std::int8_t head_yaw{0};
+    std::int32_t vehicle_id{-1};
     std::int16_t vx{0};
     std::int16_t vy{0};
     std::int16_t vz{0};
@@ -71,6 +76,18 @@ public:
         it->second.raw_z = raw_z;
         it->second.yaw = yaw;
         it->second.pitch = pitch;
+    }
+
+    void apply_head_look(std::int32_t entity_id, std::int8_t head_yaw) noexcept {
+        const auto it = entities_.find(entity_id);
+        if (it == entities_.end()) return;
+        it->second.head_yaw = head_yaw;
+    }
+
+    void apply_attach(std::int32_t entity_id, std::int32_t vehicle_id) noexcept {
+        const auto it = entities_.find(entity_id);
+        if (it == entities_.end()) return;
+        it->second.vehicle_id = vehicle_id;
     }
 
     void apply_velocity(std::int32_t entity_id,

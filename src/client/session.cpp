@@ -4,6 +4,7 @@
 #include "mc125/nbt/compression.h"
 #include "mc125/protocol/protocol_29.h"
 
+#include <cmath>
 #include <iostream>
 #include <vector>
 
@@ -606,91 +607,176 @@ poll_status client_session::poll_next_packet(std::string& error_out) {
         }
         case protocol::packet_id::entity_equipment: {
             if (!recv_fixed_body(tcp_, 10U, body)) return poll_status::error;
+            if (!protocol::decode_entity_equipment(body)) return poll_status::error;
             return poll_status::ok;
         }
         case protocol::packet_id::use_bed: {
             if (!recv_fixed_body(tcp_, 14U, body)) return poll_status::error;
+            if (!protocol::decode_use_bed(body)) return poll_status::error;
             return poll_status::ok;
         }
         case protocol::packet_id::animation: {
             if (!recv_fixed_body(tcp_, 5U, body)) return poll_status::error;
+            if (!protocol::decode_animation(body)) return poll_status::error;
             return poll_status::ok;
         }
         case protocol::packet_id::collect_item: {
             if (!recv_fixed_body(tcp_, 8U, body)) return poll_status::error;
+            const auto pkt = protocol::decode_collect_item(body);
+            if (!pkt) return poll_status::error;
+            entities_.remove(pkt->collected_id);
             return poll_status::ok;
         }
         case protocol::packet_id::spawn_object: {
-            if (!recv_fixed_body(tcp_, 17U, body)) return poll_status::error;
+            std::vector<std::uint8_t> head;
+            if (!recv_fixed_body(tcp_, 17U, head)) return poll_status::error;
             const auto thrower_id = tcp_.recv_i32_be();
             if (!thrower_id) return poll_status::error;
+            body = head;
+            body.push_back(static_cast<std::uint8_t>((*thrower_id >> 24) & 0xFF));
+            body.push_back(static_cast<std::uint8_t>((*thrower_id >> 16) & 0xFF));
+            body.push_back(static_cast<std::uint8_t>((*thrower_id >> 8) & 0xFF));
+            body.push_back(static_cast<std::uint8_t>(*thrower_id & 0xFF));
             if (*thrower_id > 0) {
-                if (!recv_fixed_body(tcp_, 6U, body)) return poll_status::error;
+                std::vector<std::uint8_t> vel;
+                if (!recv_fixed_body(tcp_, 6U, vel)) return poll_status::error;
+                body.insert(body.end(), vel.begin(), vel.end());
             }
+            const auto pkt = protocol::decode_spawn_object(body);
+            if (!pkt) return poll_status::error;
+            world::tracked_entity ent;
+            ent.entity_id = pkt->entity_id;
+            ent.kind = world::entity_kind::object;
+            ent.mob_type = pkt->type;
+            ent.raw_x = pkt->x;
+            ent.raw_y = pkt->y;
+            ent.raw_z = pkt->z;
+            ent.vx = pkt->vx;
+            ent.vy = pkt->vy;
+            ent.vz = pkt->vz;
+            entities_.upsert(std::move(ent));
             return poll_status::ok;
         }
         case protocol::packet_id::spawn_painting: {
             const auto eid = tcp_.recv_i32_be();
             const auto title = tcp_.recv_java_utf16be(32);
-            if (!eid || !title) return poll_status::error;
-            if (!recv_fixed_body(tcp_, 16U, body)) return poll_status::error;
+            const auto x = tcp_.recv_i32_be();
+            const auto y = tcp_.recv_i32_be();
+            const auto z = tcp_.recv_i32_be();
+            const auto dir = tcp_.recv_i32_be();
+            if (!eid || !title || !x || !y || !z || !dir) return poll_status::error;
+            world::tracked_entity ent;
+            ent.entity_id = *eid;
+            ent.kind = world::entity_kind::painting;
+            ent.name = *title;
+            ent.raw_x = *x * 32;
+            ent.raw_y = *y * 32;
+            ent.raw_z = *z * 32;
+            entities_.upsert(std::move(ent));
             return poll_status::ok;
         }
         case protocol::packet_id::spawn_exp_orb: {
             if (!recv_fixed_body(tcp_, 18U, body)) return poll_status::error;
+            const auto pkt = protocol::decode_spawn_exp_orb(body);
+            if (!pkt) return poll_status::error;
+            world::tracked_entity ent;
+            ent.entity_id = pkt->entity_id;
+            ent.kind = world::entity_kind::exp_orb;
+            ent.raw_x = pkt->x;
+            ent.raw_y = pkt->y;
+            ent.raw_z = pkt->z;
+            ent.item_damage = pkt->count;
+            entities_.upsert(std::move(ent));
             return poll_status::ok;
         }
         case protocol::packet_id::entity: {
             if (!recv_fixed_body(tcp_, 4U, body)) return poll_status::error;
+            if (!protocol::decode_entity(body)) return poll_status::error;
             return poll_status::ok;
         }
         case protocol::packet_id::entity_head_look: {
             if (!recv_fixed_body(tcp_, 5U, body)) return poll_status::error;
+            const auto pkt = protocol::decode_entity_head_look(body);
+            if (!pkt) return poll_status::error;
+            entities_.apply_head_look(pkt->entity_id, pkt->head_yaw);
             return poll_status::ok;
         }
         case protocol::packet_id::entity_status: {
             if (!recv_fixed_body(tcp_, 5U, body)) return poll_status::error;
+            if (!protocol::decode_entity_status(body)) return poll_status::error;
             return poll_status::ok;
         }
         case protocol::packet_id::attach_entity: {
             if (!recv_fixed_body(tcp_, 8U, body)) return poll_status::error;
+            const auto pkt = protocol::decode_attach_entity(body);
+            if (!pkt) return poll_status::error;
+            entities_.apply_attach(pkt->entity_id, pkt->vehicle_id);
             return poll_status::ok;
         }
         case protocol::packet_id::entity_effect: {
             if (!recv_fixed_body(tcp_, 8U, body)) return poll_status::error;
+            if (!protocol::decode_entity_effect(body)) return poll_status::error;
             return poll_status::ok;
         }
         case protocol::packet_id::remove_entity_effect: {
             if (!recv_fixed_body(tcp_, 5U, body)) return poll_status::error;
+            if (!protocol::decode_remove_entity_effect(body)) return poll_status::error;
             return poll_status::ok;
         }
         case protocol::packet_id::set_experience: {
             if (!recv_fixed_body(tcp_, 8U, body)) return poll_status::error;
+            const auto pkt = protocol::decode_set_experience(body);
+            if (!pkt) return poll_status::error;
+            player_.experience_bar = pkt->bar;
+            player_.experience_level = pkt->level;
+            player_.experience_total = pkt->total;
             return poll_status::ok;
         }
         case protocol::packet_id::block_action: {
             if (!recv_fixed_body(tcp_, 12U, body)) return poll_status::error;
+            if (!protocol::decode_block_action(body)) return poll_status::error;
             return poll_status::ok;
         }
         case protocol::packet_id::explosion: {
-            if (!recv_fixed_body(tcp_, 28U, body)) return poll_status::error;
+            std::vector<std::uint8_t> head;
+            if (!recv_fixed_body(tcp_, 28U, head)) return poll_status::error;
             const auto count = tcp_.recv_i32_be();
             if (!count || *count < 0) return poll_status::error;
-            if (*count > 0 && !recv_fixed_body(tcp_, static_cast<std::size_t>(*count) * 3U, body)) {
-                return poll_status::error;
+            body = head;
+            body.push_back(static_cast<std::uint8_t>((*count >> 24) & 0xFF));
+            body.push_back(static_cast<std::uint8_t>((*count >> 16) & 0xFF));
+            body.push_back(static_cast<std::uint8_t>((*count >> 8) & 0xFF));
+            body.push_back(static_cast<std::uint8_t>(*count & 0xFF));
+            if (*count > 0) {
+                std::vector<std::uint8_t> recs;
+                if (!recv_fixed_body(tcp_, static_cast<std::size_t>(*count) * 3U, recs)) {
+                    return poll_status::error;
+                }
+                body.insert(body.end(), recs.begin(), recs.end());
+            }
+            const auto pkt = protocol::decode_explosion(body);
+            if (!pkt) return poll_status::error;
+            const auto bx = static_cast<std::int32_t>(std::floor(pkt->x));
+            const auto by = static_cast<std::int32_t>(std::floor(pkt->y));
+            const auto bz = static_cast<std::int32_t>(std::floor(pkt->z));
+            for (const auto& off : pkt->records) {
+                world_.set_block(bx + off.dx, by + off.dy, bz + off.dz, 0, 0);
             }
             return poll_status::ok;
         }
         case protocol::packet_id::sound_effect: {
             if (!recv_fixed_body(tcp_, 17U, body)) return poll_status::error;
+            if (!protocol::decode_sound_effect(body)) return poll_status::error;
             return poll_status::ok;
         }
         case protocol::packet_id::thunderbolt: {
             if (!recv_fixed_body(tcp_, 17U, body)) return poll_status::error;
+            if (!protocol::decode_thunderbolt(body)) return poll_status::error;
             return poll_status::ok;
         }
         case protocol::packet_id::confirm_transaction: {
             if (!recv_fixed_body(tcp_, 4U, body)) return poll_status::error;
+            if (!protocol::decode_confirm_transaction(body)) return poll_status::error;
             return poll_status::ok;
         }
         case protocol::packet_id::creative_inventory_action: {
@@ -710,20 +796,34 @@ poll_status client_session::poll_next_packet(std::string& error_out) {
             return poll_status::ok;
         }
         case protocol::packet_id::item_data: {
-            if (!recv_fixed_body(tcp_, 4U, body)) return poll_status::error;
+            std::vector<std::uint8_t> head;
+            if (!recv_fixed_body(tcp_, 4U, head)) return poll_status::error;
             const auto len = tcp_.recv_u8();
             if (!len) return poll_status::error;
-            if (*len > 0 && !recv_fixed_body(tcp_, static_cast<std::size_t>(*len), body)) {
-                return poll_status::error;
+            body = head;
+            body.push_back(*len);
+            if (*len > 0U) {
+                std::vector<std::uint8_t> payload;
+                if (!recv_fixed_body(tcp_, static_cast<std::size_t>(*len), payload)) {
+                    return poll_status::error;
+                }
+                body.insert(body.end(), payload.begin(), payload.end());
             }
+            const auto pkt = protocol::decode_item_data(body);
+            if (!pkt) return poll_status::error;
+            item_data_[pkt->item_id] = pkt->data;
             return poll_status::ok;
         }
         case protocol::packet_id::update_tile_entity: {
             if (!recv_fixed_body(tcp_, 23U, body)) return poll_status::error;
+            if (!protocol::decode_update_tile_entity(body)) return poll_status::error;
             return poll_status::ok;
         }
         case protocol::packet_id::increment_statistic: {
             if (!recv_fixed_body(tcp_, 5U, body)) return poll_status::error;
+            const auto pkt = protocol::decode_increment_statistic(body);
+            if (!pkt) return poll_status::error;
+            statistics_[pkt->statistic_id] += static_cast<std::int64_t>(pkt->amount);
             return poll_status::ok;
         }
         case protocol::packet_id::player_list_item: {
@@ -731,6 +831,11 @@ poll_status client_session::poll_next_packet(std::string& error_out) {
             const auto online = tcp_.recv_u8();
             const auto ping_ms = tcp_.recv_i16_be();
             if (!player_name || !online || !ping_ms) return poll_status::error;
+            if (*online != 0U) {
+                player_list_[*player_name] = *ping_ms;
+            } else {
+                player_list_.erase(*player_name);
+            }
             return poll_status::ok;
         }
         case protocol::packet_id::plugin_message: {

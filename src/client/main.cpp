@@ -349,6 +349,35 @@ int run_play(const std::string& host, std::uint16_t port, const std::string& use
         }
         if (session.entities().size() > 0U) {
             frame_meshes.push_back(mc125::render::build_entity_mesh(session.entities()));
+            for (const auto& [eid, ent] : session.entities().all()) {
+                (void)eid;
+                if (ent.kind == mc125::world::entity_kind::exp_orb) {
+                    frame_meshes.push_back(mc125::render::build_non_mob_entity_mesh(
+                        mc125::render::non_mob_entity_kind::exp_orb,
+                        static_cast<float>(ent.x()), static_cast<float>(ent.y()), static_cast<float>(ent.z())));
+                } else if (ent.kind == mc125::world::entity_kind::painting) {
+                    frame_meshes.push_back(mc125::render::build_non_mob_entity_mesh(
+                        mc125::render::non_mob_entity_kind::painting,
+                        static_cast<float>(ent.x()), static_cast<float>(ent.y()), static_cast<float>(ent.z())));
+                } else if (ent.kind == mc125::world::entity_kind::object) {
+                    const auto kind = (ent.mob_type == 1)
+                        ? mc125::render::non_mob_entity_kind::boat
+                        : (ent.mob_type == 50)
+                            ? mc125::render::non_mob_entity_kind::primed_tnt
+                            : (ent.mob_type == 70 || ent.mob_type == 71)
+                                ? mc125::render::non_mob_entity_kind::falling_block
+                                : mc125::render::non_mob_entity_kind::minecart;
+                    frame_meshes.push_back(mc125::render::build_non_mob_entity_mesh(
+                        kind, static_cast<float>(ent.x()), static_cast<float>(ent.y()), static_cast<float>(ent.z())));
+                }
+            }
+        }
+        {
+            const auto& held = session.hotbar().selected();
+            const std::int16_t held_id = held.empty() ? static_cast<std::int16_t>(-1) : held.item_id;
+            const float swing_phase = prev_primary ? 0.5F : 0.0F;
+            const float walk_phase = moved ? static_cast<float>(frames) * 0.2F : 0.0F;
+            frame_meshes.push_back(mc125::render::build_first_person_hand_mesh(swing_phase, walk_phase, held_id));
         }
 
         mc125::render::camera cam;
@@ -772,6 +801,19 @@ int run_singleplayer(const std::string& world_dir, const play_options& opts) {
         if (auto mob_mesh = mc125::render::build_all_mobs_mesh(mobs, static_cast<float>(lw.time()) * 0.2F);
             !mob_mesh.indices.empty()) {
             frame_meshes.push_back(std::move(mob_mesh));
+        }
+        for (const auto& cart : carts) {
+            frame_meshes.push_back(mc125::render::build_non_mob_entity_mesh(
+                mc125::render::non_mob_entity_kind::minecart,
+                static_cast<float>(cart.x), static_cast<float>(cart.y), static_cast<float>(cart.z)));
+        }
+        {
+            const auto& held = hotbar.selected();
+            const std::int16_t held_id = held.empty() ? static_cast<std::int16_t>(-1) : held.item_id;
+            const float swing_phase = prev_primary ? 0.5F : 0.0F;
+            const bool sp_moving = (input.move_forward != 0.0F || input.move_strafe != 0.0F);
+            const float walk_phase = sp_moving ? static_cast<float>(frames) * 0.2F : 0.0F;
+            frame_meshes.push_back(mc125::render::build_first_person_hand_mesh(swing_phase, walk_phase, held_id));
         }
         frame_meshes.push_back(mc125::render::build_sky_celestial_mesh(lw.time()));
         frame_meshes.push_back(mc125::render::build_clouds_mesh(lw.time()));

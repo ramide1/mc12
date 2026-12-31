@@ -9,6 +9,8 @@
 #include <cstdint>
 #include <functional>
 #include <string>
+#include <unordered_map>
+#include <vector>
 
 namespace mc125::client {
 
@@ -41,6 +43,10 @@ struct player_state {
     bool flying{false};
     bool allow_flying{false};
     bool instant_destroy{false};
+
+    float experience_bar{0.0F};
+    std::int16_t experience_level{0};
+    std::int16_t experience_total{0};
 };
 
 struct session_callbacks {
@@ -88,6 +94,9 @@ public:
     [[nodiscard]] world::hotbar& hotbar_mut() noexcept { return hotbar_; }
     [[nodiscard]] const world::entity_tracker& entities() const noexcept { return entities_; }
     [[nodiscard]] const world::weather_state& weather() const noexcept { return weather_; }
+    [[nodiscard]] const std::unordered_map<std::string, std::int16_t>& player_list() const noexcept { return player_list_; }
+    [[nodiscard]] const std::unordered_map<std::int32_t, std::int64_t>& statistics() const noexcept { return statistics_; }
+    [[nodiscard]] const std::unordered_map<std::int32_t, std::vector<std::uint8_t>>& item_data() const noexcept { return item_data_; }
     [[nodiscard]] bool is_connected() const noexcept { return tcp_.is_connected(); }
 
 private:
@@ -97,6 +106,9 @@ private:
     world::hotbar hotbar_;
     world::entity_tracker entities_;
     world::weather_state weather_;
+    std::unordered_map<std::string, std::int16_t> player_list_;
+    std::unordered_map<std::int32_t, std::int64_t> statistics_;
+    std::unordered_map<std::int32_t, std::vector<std::uint8_t>> item_data_;
     session_callbacks callbacks_;
 };
 
