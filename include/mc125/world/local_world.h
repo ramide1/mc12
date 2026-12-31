@@ -1,6 +1,7 @@
 #pragma once
 
 #include "mc125/world/chunk.h"
+#include "mc125/world/inventory.h"
 
 #include <cstdint>
 #include <string>
@@ -46,6 +47,19 @@ public:
     [[nodiscard]] std::int64_t time() const noexcept { return world_time_; }
     void advance_time(std::int64_t ticks = 1) noexcept { world_time_ += ticks; }
 
+    void set_player_pos(double x, double y, double z) noexcept {
+        player_x_ = x;
+        player_y_ = y;
+        player_z_ = z;
+        has_player_pos_ = true;
+    }
+    [[nodiscard]] bool has_player_pos() const noexcept { return has_player_pos_; }
+    [[nodiscard]] double player_x() const noexcept { return player_x_; }
+    [[nodiscard]] double player_y() const noexcept { return player_y_; }
+    [[nodiscard]] double player_z() const noexcept { return player_z_; }
+    [[nodiscard]] hotbar& player_hotbar() noexcept { return hotbar_; }
+    [[nodiscard]] const hotbar& player_hotbar() const noexcept { return hotbar_; }
+
     [[nodiscard]] world_cache& world() noexcept { return world_; }
     [[nodiscard]] const world_cache& world() const noexcept { return world_; }
 
@@ -56,6 +70,11 @@ private:
     std::int32_t spawn_x_{0};
     std::int32_t spawn_y_{5};
     std::int32_t spawn_z_{0};
+    double player_x_{0.0};
+    double player_y_{0.0};
+    double player_z_{0.0};
+    bool has_player_pos_{false};
+    hotbar hotbar_;
     world_cache world_;
 };
 

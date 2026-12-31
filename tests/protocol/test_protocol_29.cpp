@@ -97,4 +97,20 @@ TEST(Protocol29Test, BlockPlacement0x0FGoldenVector) {
     EXPECT_EQ((*i_bytes)[13], 64U);
 }
 
+
+TEST(Protocol29Test, DecodesSetSlot0x67) {
+    const std::vector<std::uint8_t> body{0x00, 0x00, 0x24, 0x00, 0x04, 0x40, 0x00, 0x00};
+    const auto s = mc125::protocol::decode_set_slot(body);
+    ASSERT_TRUE(s.has_value());
+    EXPECT_EQ(s->window_id, 0);
+    EXPECT_EQ(s->slot, 36);
+    EXPECT_EQ(s->item_id, 4);
+    EXPECT_EQ(s->count, 64);
+    EXPECT_EQ(s->damage, 0);
+    const std::vector<std::uint8_t> empty_body{0x00, 0x00, 0x24, 0xFF, 0xFF};
+    const auto e = mc125::protocol::decode_set_slot(empty_body);
+    ASSERT_TRUE(e.has_value());
+    EXPECT_EQ(e->item_id, -1);
+}
+
 }  // namespace

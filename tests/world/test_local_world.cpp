@@ -16,6 +16,8 @@ TEST(LocalWorldTest, GeneratesFlatChunkAndPersistsLevelDatAndAnvil) {
         lw.set_name("Test SP World");
         lw.set_seed(123456789LL);
         lw.set_spawn(8, 5, -4);
+        lw.set_player_pos(12.5, 6.0, -3.25);
+        (void)lw.player_hotbar().add_item(89, 12);
         lw.generate_flat_chunk(0, 0);
         lw.world().apply_block_change(mc125::protocol::pkt_block_change{8, 4, 8, 89, 0});  // glowstone
         lw.world().relight_block(8, 4, 8);
@@ -37,6 +39,12 @@ TEST(LocalWorldTest, GeneratesFlatChunkAndPersistsLevelDatAndAnvil) {
         EXPECT_EQ(loaded.spawn_x(), 8);
         EXPECT_EQ(loaded.spawn_y(), 5);
         EXPECT_EQ(loaded.spawn_z(), -4);
+        ASSERT_TRUE(loaded.has_player_pos());
+        EXPECT_DOUBLE_EQ(loaded.player_x(), 12.5);
+        EXPECT_DOUBLE_EQ(loaded.player_y(), 6.0);
+        EXPECT_DOUBLE_EQ(loaded.player_z(), -3.25);
+        EXPECT_EQ(loaded.player_hotbar().at(0).item_id, 89);
+        EXPECT_EQ(loaded.player_hotbar().at(0).count, 12U);
 
         ASSERT_TRUE(loaded.load_chunk_anvil(tmp_dir.string(), 0, 0));
         EXPECT_EQ(loaded.world().get_block_id(0, 0, 0), 7U);

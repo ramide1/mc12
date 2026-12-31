@@ -193,6 +193,30 @@ bool local_world::save_level_dat(const std::string& world_dir) const {
     data["SpawnZ"] = nbt::tag{spawn_z_};
     data["version"] = nbt::tag{std::int32_t{19133}};  // Anvil format
 
+    nbt::compound_tag player_tag;
+    if (has_player_pos_) {
+        nbt::list_tag pos_list;
+        pos_list.element_type = nbt::tag_type::double_val;
+        pos_list.elements.push_back(nbt::tag{player_x_});
+        pos_list.elements.push_back(nbt::tag{player_y_});
+        pos_list.elements.push_back(nbt::tag{player_z_});
+        player_tag["Pos"] = nbt::tag{std::move(pos_list)};
+    }
+    nbt::list_tag inv_list;
+    inv_list.element_type = nbt::tag_type::compound;
+    for (std::size_t i = 0; i < hotbar::slot_count; ++i) {
+        const auto& s = hotbar_.at(i);
+        if (s.empty()) continue;
+        nbt::compound_tag item_tag;
+        item_tag["Slot"] = nbt::tag{static_cast<std::int8_t>(i)};
+        item_tag["id"] = nbt::tag{s.item_id};
+        item_tag["Count"] = nbt::tag{static_cast<std::int8_t>(s.count)};
+        item_tag["Damage"] = nbt::tag{s.damage};
+        inv_list.elements.push_back(nbt::tag{std::move(item_tag)});
+    }
+    player_tag["Inventory"] = nbt::tag{std::move(inv_list)};
+    data["Player"] = nbt::tag{std::move(player_tag)};
+
     nbt::compound_tag root_comp;
     root_comp["Data"] = nbt::tag{std::move(data)};
     const nbt::named_tag root{"", nbt::tag{std::move(root_comp)}};
@@ -239,6 +263,48 @@ bool local_world::load_level_dat(const std::string& world_dir) {
     }
     if (const auto* v = find_in_compound(*data, "SpawnZ")) {
         if (const auto* i = std::get_if<std::int32_t>(&v->value)) spawn_z_ = *i;
+    }
+    if (const auto* p_val = find_in_compound(*data, "Player")) {
+        if (const auto* p_comp = std::get_if<nbt::compound_tag>(&p_val->value)) {
+            if (const auto* pos_val = find_in_compound(*p_comp, "Pos")) {
+                if (const auto* pos = std::get_if<nbt::list_tag>(&pos_val->value);
+                    pos && pos->elements.size() == 3U) {
+                    const auto* px = std::get_if<double>(&pos->elements[0].value);
+                    const auto* py = std::get_if<double>(&pos->elements[1].value);
+                    const auto* pz = std::get_if<double>(&pos->elements[2].value);
+                    if (px && py && pz) {
+                        set_player_pos(*px, *py, *pz);
+                    }
+                }
+            }
+            if (const auto* inv_val = find_in_compound(*p_comp, "Inventory")) {
+                if (const auto* inv = std::get_if<nbt::list_tag>(&inv_val->value)) {
+                    for (std::size_t i = 0; i < hotbar::slot_count; ++i) {
+                        hotbar_.set_slot(i, item_stack{});
+                    }
+                    for (const auto& elem : inv->elements) {
+                        const auto* item = std::get_if<nbt::compound_tag>(&elem.value);
+                        if (!item) continue;
+                        const auto* slot_v = find_in_compound(*item, "Slot");
+                        const auto* id_v = find_in_compound(*item, "id");
+                        const auto* cnt_v = find_in_compound(*item, "Count");
+                        const auto* dmg_v = find_in_compound(*item, "Damage");
+                        if (!slot_v || !id_v || !cnt_v) continue;
+                        const auto* slot_b = std::get_if<std::int8_t>(&slot_v->value);
+                        const auto* id_s = std::get_if<std::int16_t>(&id_v->value);
+                        const auto* cnt_b = std::get_if<std::int8_t>(&cnt_v->value);
+                        const std::int16_t dmg = (dmg_v && std::get_if<std::int16_t>(&dmg_v->value))
+                                                     ? *std::get_if<std::int16_t>(&dmg_v->value)
+                                                     : std::int16_t{0};
+                        if (slot_b && id_s && cnt_b && *slot_b >= 0 &&
+                            static_cast<std::size_t>(*slot_b) < hotbar::slot_count && *cnt_b > 0) {
+                            hotbar_.set_slot(static_cast<std::size_t>(*slot_b),
+                                             item_stack{*id_s, static_cast<std::uint8_t>(*cnt_b), dmg});
+                        }
+                    }
+                }
+            }
+        }
     }
     return true;
 }

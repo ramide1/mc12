@@ -332,14 +332,16 @@ int run_singleplayer(const std::string& world_dir, const play_options& opts) {
     };
 
     std::vector<mc125::render::chunk_mesh> frame_meshes;
-    mc125::world::hotbar hotbar;
-    (void)hotbar.add_item(4, 64);   // cobblestone
-    (void)hotbar.add_item(3, 64);   // dirt
-    (void)hotbar.add_item(89, 16);  // glowstone
+    auto& hotbar = lw.player_hotbar();
+    if (hotbar.selected().empty()) {
+        (void)hotbar.add_item(4, 64);   // cobblestone
+        (void)hotbar.add_item(3, 64);   // dirt
+        (void)hotbar.add_item(89, 16);  // glowstone
+    }
     mc125::world::player_body player{};
-    player.x = static_cast<double>(lw.spawn_x()) + 0.5;
-    player.y = static_cast<double>(lw.spawn_y());
-    player.z = static_cast<double>(lw.spawn_z()) + 0.5;
+    player.x = lw.has_player_pos() ? lw.player_x() : (static_cast<double>(lw.spawn_x()) + 0.5);
+    player.y = lw.has_player_pos() ? lw.player_y() : static_cast<double>(lw.spawn_y());
+    player.z = lw.has_player_pos() ? lw.player_z() : (static_cast<double>(lw.spawn_z()) + 0.5);
     float cam_yaw = 0.0F;
     float cam_pitch = -10.0F;
     bool prev_primary = false;
@@ -464,6 +466,7 @@ int run_singleplayer(const std::string& world_dir, const play_options& opts) {
         (void)lw.save_chunk_anvil(world_dir, key.first, key.second);
     }
 
+    lw.set_player_pos(player.x, player.y, player.z);
     (void)lw.save_level_dat(world_dir);
     return 0;
 }

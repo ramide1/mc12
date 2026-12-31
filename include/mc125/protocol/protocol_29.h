@@ -30,6 +30,7 @@ enum class packet_id : std::uint8_t {
     map_chunk = 0x33,
     multi_block_change = 0x34,
     block_change = 0x35,
+    set_slot = 0x67,
     update_sign = 0x82,
     plugin_message = 0xFA,
     server_list_ping = 0xFE,
@@ -180,6 +181,14 @@ struct pkt_block_change {
     std::int8_t metadata{0};
 };
 
+struct pkt_set_slot {
+    std::int8_t window_id{0};
+    std::int16_t slot{0};
+    std::int16_t item_id{-1};
+    std::int8_t count{0};
+    std::int16_t damage{0};
+};
+
 struct pkt_update_sign {
     std::int32_t x{0};
     std::int16_t y{0};
@@ -237,6 +246,7 @@ struct pkt_disconnect {
 [[nodiscard]] std::optional<pkt_multi_block_change> decode_multi_block_change(
     const std::vector<std::uint8_t>& body);
 [[nodiscard]] std::optional<pkt_block_change> decode_block_change(const std::vector<std::uint8_t>& body);
+[[nodiscard]] std::optional<pkt_set_slot> decode_set_slot(const std::vector<std::uint8_t>& body);
 [[nodiscard]] std::optional<pkt_update_sign> decode_update_sign(const std::vector<std::uint8_t>& body);
 
 [[nodiscard]] std::optional<pkt_plugin_message> decode_plugin_message(

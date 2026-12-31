@@ -317,6 +317,23 @@ std::optional<pkt_block_change> decode_block_change(const std::vector<std::uint8
     return pkt_block_change{*x, *y, *z, *type, *meta};
 }
 
+std::optional<pkt_set_slot> decode_set_slot(const std::vector<std::uint8_t>& body) {
+    binary_reader r(body);
+    const auto wid = r.read_i8();
+    const auto slot = r.read_i16_be();
+    const auto item_id = r.read_i16_be();
+    if (!wid || !slot || !item_id) return std::nullopt;
+    pkt_set_slot out{*wid, *slot, *item_id, 0, 0};
+    if (*item_id >= 0) {
+        const auto cnt = r.read_i8();
+        const auto dmg = r.read_i16_be();
+        if (!cnt || !dmg) return std::nullopt;
+        out.count = *cnt;
+        out.damage = *dmg;
+    }
+    return out;
+}
+
 std::optional<pkt_update_sign> decode_update_sign(const std::vector<std::uint8_t>& body) {
     binary_reader r(body);
     const auto x = r.read_i32_be();
