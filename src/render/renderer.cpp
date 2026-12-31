@@ -692,6 +692,39 @@ chunk_mesh build_hud_mesh(int width, int height, const hud_state& hud) {
         push_quad(sx0, sy0, sx0 + slot_size, sy0 + slot_size, 96);
         if (hud.slot_occupied[i]) {
             push_quad(sx0 + 8.0F, sy0 + 8.0F, sx0 + slot_size - 8.0F, sy0 + slot_size - 8.0F, 220);
+            const std::uint8_t cnt = hud.slot_count[i];
+            if (cnt > 1U) {
+                static constexpr std::array<std::uint8_t, 50> k_font_3x5{{
+                    0b111,0b101,0b101,0b101,0b111, // 0
+                    0b010,0b110,0b010,0b010,0b111, // 1
+                    0b111,0b001,0b111,0b100,0b111, // 2
+                    0b111,0b001,0b111,0b001,0b111, // 3
+                    0b101,0b101,0b111,0b001,0b001, // 4
+                    0b111,0b100,0b111,0b001,0b111, // 5
+                    0b111,0b100,0b111,0b101,0b111, // 6
+                    0b111,0b001,0b010,0b010,0b010, // 7
+                    0b111,0b101,0b111,0b101,0b111, // 8
+                    0b111,0b101,0b111,0b001,0b111, // 9
+                }};
+                constexpr float px = 2.0F;
+                const std::string text = std::to_string(static_cast<unsigned>(cnt));
+                float dx = sx0 + slot_size - 2.0F - static_cast<float>(text.size()) * (4.0F * px);
+                const float dy = sy0 + 2.0F;
+                for (const char ch : text) {
+                    const auto digit = static_cast<std::size_t>(ch - '0');
+                    for (std::size_t row = 0; row < 5U; ++row) {
+                        const std::uint8_t bits = k_font_3x5[digit * 5U + row];
+                        const float ry0 = dy + static_cast<float>(4U - row) * px;
+                        for (std::size_t col = 0; col < 3U; ++col) {
+                            if ((bits & (1U << (2U - col))) != 0U) {
+                                const float rx0 = dx + static_cast<float>(col) * px;
+                                push_quad(rx0, ry0, rx0 + px, ry0 + px, 255);
+                            }
+                        }
+                    }
+                    dx += 4.0F * px;
+                }
+            }
         }
     }
     return out;

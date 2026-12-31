@@ -99,6 +99,11 @@ TEST(RendererTest, BuildsHudOverlayWithCrosshairAndHotbar) {
     const chunk_mesh icons = build_hud_icon_mesh(1280, 720, hud);
     EXPECT_EQ(icons.vertices.size(), 2U * 4U);
     EXPECT_EQ(icons.indices.size(), 2U * 6U);
+
+    hud_state hud_cnt = hud;
+    hud_cnt.slot_count[0] = 64;
+    const chunk_mesh m_cnt = build_hud_mesh(1280, 720, hud_cnt);
+    EXPECT_GT(m_cnt.indices.size(), m.indices.size());
 }
 
 }  // namespace

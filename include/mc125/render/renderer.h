@@ -41,6 +41,7 @@ struct hud_state {
     std::size_t selected_slot{0};
     std::array<bool, 9> slot_occupied{};
     std::array<std::int16_t, 9> slot_item_id{-1, -1, -1, -1, -1, -1, -1, -1, -1};
+    std::array<std::uint8_t, 9> slot_count{};
 };
 
 // Builds a 2D NDC crosshair + 9-slot hotbar overlay mesh (reuses chunk_mesh layout).
