@@ -11,6 +11,7 @@
 #include "mc125/world/item_drops.h"
 #include "mc125/world/mobs.h"
 #include "mc125/audio/sound_engine.h"
+#include "mc125/world/particles.h"
 #include "mc125/world/player_vitals.h"
 #include "mc125/world/inventory.h"
 #include "mc125/world/local_world.h"
@@ -414,6 +415,7 @@ int run_singleplayer(const std::string& world_dir, const play_options& opts) {
     mc125::world::entity_tracker drop_tracker;
     mc125::world::mob_manager mobs(lw.seed());
     mc125::world::player_vitals vitals;
+    mc125::world::particle_manager particles;
     mc125::audio::sound_engine sound;
     double prev_player_y = player.y;
     (void)mobs.spawn(mc125::world::mob_type::pig, player.x + 4.0, player.y, player.z + 4.0);
@@ -542,6 +544,7 @@ int run_singleplayer(const std::string& world_dir, const play_options& opts) {
                     }
                     lw.world().set_block(hit->x, hit->y, hit->z, 0, 0);
                     sound.play(mc125::audio::sound_event::block_break);
+                    particles.spawn_block_burst(static_cast<double>(hit->x) + 0.5, static_cast<double>(hit->y) + 0.5, static_cast<double>(hit->z) + 0.5);
                     lw.world().relight_block(hit->x, hit->y, hit->z);
                     schedule_block_updates(hit->x, hit->y, hit->z);
                     mark_block_dirty(hit->x, hit->z);
@@ -646,6 +649,10 @@ int run_singleplayer(const std::string& world_dir, const play_options& opts) {
             frame_meshes.push_back(mc125::render::build_entity_mesh(drop_tracker));
         }
         frame_meshes.push_back(mc125::render::build_sky_celestial_mesh(lw.time()));
+        frame_meshes.push_back(mc125::render::build_clouds_mesh(lw.time()));
+        if (auto stars = mc125::render::build_stars_mesh(lw.time()); !stars.indices.empty()) {
+            frame_meshes.push_back(std::move(stars));
+        }
         r.set_world_time(lw.time());
         r.render_frame(opts.width, opts.height, cam, frame_meshes);
         auto hud_st = make_hud_state(hotbar);
@@ -671,6 +678,7 @@ int run_singleplayer(const std::string& world_dir, const play_options& opts) {
             for (int t = 0; t < ticks; ++t) {
                 executed_ticks += tick_scheduler.tick(lw.world());
                 item_drops.tick(lw.world());
+                particles.tick();
                 vitals.tick();
                 const auto mob_dmg = mobs.tick_with_target(lw.world(), player.x, player.y, player.z);
                 if (mob_dmg > 0 && vitals.apply_damage(mob_dmg)) {
