@@ -103,6 +103,15 @@ public:
 
     void set_world_time(std::int64_t world_time) noexcept { world_time_ = world_time; }
     [[nodiscard]] std::int64_t world_time() const noexcept { return world_time_; }
+    [[nodiscard]] sky_color cached_sky_color() const noexcept {
+        std::int64_t m = world_time_ % 24000;
+        if (m < 0) m += 24000;
+        if (m != cached_sky_time_mod_) {
+            cached_sky_time_mod_ = m;
+            cached_sky_color_ = compute_sky_color(m);
+        }
+        return cached_sky_color_;
+    }
     void render_frame(int width, int height, const camera& cam,
                       const std::vector<chunk_mesh>& meshes) noexcept;
     void render_hud(int width, int height, const hud_state& hud) noexcept;
@@ -124,6 +133,8 @@ private:
     std::size_t last_draw_vertices_{0};
     std::size_t last_hud_vertices_{0};
     std::int64_t world_time_{6000};
+    mutable std::int64_t cached_sky_time_mod_{-1};
+    mutable sky_color cached_sky_color_{};
     bool has_terrain_texture_{false};
     std::uint32_t terrain_width_{0};
     std::uint32_t terrain_height_{0};

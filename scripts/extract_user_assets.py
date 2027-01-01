@@ -13,6 +13,7 @@ import zipfile
 from pathlib import Path
 
 ASSET_PREFIXES = (
+    "achievement/",
     "armor/",
     "art/",
     "environment/",
@@ -33,10 +34,49 @@ ASSET_ROOT_FILES = {
     "particles.png",
 }
 
-DEFAULT_CANDIDATES = (
-    Path.home() / ".minecraft" / "versions" / "1.2.5" / "1.2.5.jar",
-    Path.home() / ".minecraft" / "bin" / "minecraft.jar",
-)
+def build_default_candidates() -> list[Path]:
+    home = Path.home()
+    candidates = [
+        # Official launcher
+        home / ".minecraft" / "versions" / "1.2.5" / "1.2.5.jar",
+        home / ".minecraft" / "bin" / "minecraft.jar",
+        # Modrinth App (Linux native & Flatpak)
+        home / ".local" / "share" / "ModrinthApp" / "meta" / "versions" / "1.2.5" / "1.2.5.jar",
+        home
+        / ".var"
+        / "app"
+        / "com.modrinth.ModrinthApp"
+        / "data"
+        / "ModrinthApp"
+        / "meta"
+        / "versions"
+        / "1.2.5"
+        / "1.2.5.jar",
+        # Modrinth App (macOS)
+        home
+        / "Library"
+        / "Application Support"
+        / "ModrinthApp"
+        / "meta"
+        / "versions"
+        / "1.2.5"
+        / "1.2.5.jar",
+    ]
+    xdg_data = os.environ.get("XDG_DATA_HOME")
+    if xdg_data:
+        candidates.append(
+            Path(xdg_data) / "ModrinthApp" / "meta" / "versions" / "1.2.5" / "1.2.5.jar"
+        )
+    if os.name == "nt" and "APPDATA" in os.environ:
+        appdata = Path(os.environ["APPDATA"])
+        candidates.extend(
+            [
+                appdata / ".minecraft" / "versions" / "1.2.5" / "1.2.5.jar",
+                appdata / ".minecraft" / "bin" / "minecraft.jar",
+                appdata / "ModrinthApp" / "meta" / "versions" / "1.2.5" / "1.2.5.jar",
+            ]
+        )
+    return candidates
 
 
 def is_asset(name: str) -> bool:
@@ -46,15 +86,9 @@ def is_asset(name: str) -> bool:
 
 
 def find_default_jar() -> Path | None:
-    for candidate in DEFAULT_CANDIDATES:
+    for candidate in build_default_candidates():
         if candidate.is_file():
             return candidate
-    if os.name == "nt" and "APPDATA" in os.environ:
-        appdata = Path(os.environ["APPDATA"]) / ".minecraft"
-        for rel in ("versions/1.2.5/1.2.5.jar", "bin/minecraft.jar"):
-            p = appdata / rel
-            if p.is_file():
-                return p
     return None
 
 
@@ -101,7 +135,7 @@ def main() -> int:
     jar_path = args.jar if args.jar is not None else find_default_jar()
     if jar_path is None:
         print(
-            "No local MC 1.2.5 jar found. Pass --jar /path/to/1.2.5.jar",
+            "No local MC 1.2.5 jar found (checked official .minecraft and ModrinthApp). ""Pass --jar /path/to/1.2.5.jar",
             file=sys.stderr,
         )
         return 2

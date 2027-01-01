@@ -92,28 +92,25 @@ bool is_fluid_block(std::uint16_t block_id) noexcept {
 void block_tick_scheduler::schedule(std::int32_t x, std::int32_t y, std::int32_t z,
                                     std::uint16_t block_id, std::int64_t delay_ticks) {
     if (delay_ticks < 0) delay_ticks = 0;
-    for (const auto& entry : queue_) {
-        if (entry.x == x && entry.y == y && entry.z == z && entry.block_id == block_id) {
-            return;
-        }
+    const scheduled_tick_key key{x, y, z, block_id};
+    if (!pending_.insert(key).second) {
+        return;
     }
-    queue_.push_back(scheduled_tick{x, y, z, block_id, current_tick_ + delay_ticks});
+    queue_.push(scheduled_tick{x, y, z, block_id, current_tick_ + delay_ticks, next_seq_++});
 }
 
 std::size_t block_tick_scheduler::tick(world_cache& world) {
     ++current_tick_;
-    std::vector<scheduled_tick> due;
-    std::vector<scheduled_tick> remaining;
-    remaining.reserve(queue_.size());
-
-    for (const auto& entry : queue_) {
-        if (entry.scheduled_time <= current_tick_) {
-            due.push_back(entry);
-        } else {
-            remaining.push_back(entry);
-        }
+    if (queue_.empty() || queue_.top().scheduled_time > current_tick_) {
+        return 0;
     }
-    queue_ = std::move(remaining);
+    std::vector<scheduled_tick> due;
+    while (!queue_.empty() && queue_.top().scheduled_time <= current_tick_) {
+        const scheduled_tick entry = queue_.top();
+        queue_.pop();
+        pending_.erase(scheduled_tick_key{entry.x, entry.y, entry.z, entry.block_id});
+        due.push_back(entry);
+    }
 
     std::size_t executed = 0;
     for (const auto& entry : due) {

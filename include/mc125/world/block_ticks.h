@@ -6,6 +6,8 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <queue>
+#include <unordered_set>
 #include <vector>
 
 namespace mc125::world {
@@ -49,9 +51,40 @@ struct scheduled_tick {
     std::int32_t z{0};
     std::uint16_t block_id{0};
     std::int64_t scheduled_time{0};
+    std::uint64_t seq{0};
 };
 
-// FIFO tick scheduler with deduplication for pending (x, y, z, block_id) entries.
+struct scheduled_tick_key {
+    std::int32_t x{0};
+    std::int32_t y{0};
+    std::int32_t z{0};
+    std::uint16_t block_id{0};
+
+    bool operator==(const scheduled_tick_key& o) const noexcept {
+        return x == o.x && y == o.y && z == o.z && block_id == o.block_id;
+    }
+};
+
+struct scheduled_tick_key_hash {
+    std::size_t operator()(const scheduled_tick_key& k) const noexcept {
+        std::uint64_t h = static_cast<std::uint64_t>(static_cast<std::uint32_t>(k.x)) * 0x9e3779b97f4a7c15ULL;
+        h ^= static_cast<std::uint64_t>(static_cast<std::uint32_t>(k.y)) * 0xbf58476d1ce4e5b9ULL;
+        h ^= static_cast<std::uint64_t>(static_cast<std::uint32_t>(k.z)) * 0x94d049bb133111ebULL;
+        h ^= static_cast<std::uint64_t>(k.block_id) * 0x2545f4914f6cdd1dULL;
+        return static_cast<std::size_t>(h ^ (h >> 32));
+    }
+};
+
+struct scheduled_tick_compare {
+    bool operator()(const scheduled_tick& a, const scheduled_tick& b) const noexcept {
+        if (a.scheduled_time != b.scheduled_time) {
+            return a.scheduled_time > b.scheduled_time;
+        }
+        return a.seq > b.seq;
+    }
+};
+
+// Min-heap FIFO tick scheduler with O(1) deduplication for pending (x, y, z, block_id) entries.
 class block_tick_scheduler {
 public:
     void schedule(std::int32_t x, std::int32_t y, std::int32_t z,
@@ -63,11 +96,19 @@ public:
 
     [[nodiscard]] std::int64_t current_tick() const noexcept { return current_tick_; }
     [[nodiscard]] std::size_t pending_count() const noexcept { return queue_.size(); }
-    void clear() noexcept { queue_.clear(); }
+    void clear() noexcept {
+        while (!queue_.empty()) {
+            queue_.pop();
+        }
+        pending_.clear();
+        next_seq_ = 0;
+    }
 
 private:
     std::int64_t current_tick_{0};
-    std::vector<scheduled_tick> queue_;
+    std::uint64_t next_seq_{0};
+    std::priority_queue<scheduled_tick, std::vector<scheduled_tick>, scheduled_tick_compare> queue_;
+    std::unordered_set<scheduled_tick_key, scheduled_tick_key_hash> pending_;
 };
 
 // Returns true if block_id is flowing or still water.

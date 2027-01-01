@@ -554,7 +554,7 @@ void renderer::render_frame(int width, int height, const camera& cam,
 
 #ifdef MC125_HAVE_GLFW
     glViewport(0, 0, width, height);
-    const sky_color sky = compute_sky_color(world_time_);
+    const sky_color sky = cached_sky_color();
     glClearColor(sky.r, sky.g, sky.b, 1.0F);
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
     glEnable(GL_DEPTH_TEST);
