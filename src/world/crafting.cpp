@@ -9,7 +9,7 @@ namespace {
 constexpr std::int16_t X = -1;
 
 // Vanilla MC 1.2.5 shaped recipes.
-constexpr std::array<crafting_recipe, 115> k_recipes{{
+constexpr std::array<crafting_recipe, 124> k_recipes{{
     // Basics
     {1, 1, {17, X, X, X, X, X, X, X, X}, item_stack{5, 4, 0}},          // planks
     {1, 2, {5, 5, X, X, X, X, X, X, X}, item_stack{280, 4, 0}},         // sticks
@@ -148,6 +148,15 @@ constexpr std::array<crafting_recipe, 115> k_recipes{{
     {1, 2, {86, 50, X, X, X, X, X, X, X}, item_stack{91, 1, 0}},         // jack o'lantern
     {2, 2, {332, 332, 332, 332, X, X, X, X, X}, item_stack{80, 1, 0}},   // snow block
     {2, 2, {337, 337, 337, 337, X, X, X, X, X}, item_stack{82, 1, 0}},   // clay block
+    {2, 2, {287, 287, 287, 287, X, X, X, X, X}, item_stack{35, 1, 0}},  // wool from string
+    {3, 1, {24, 24, 24, X, X, X, X, X, X}, item_stack{44, 6, 1}},       // sandstone slab
+    {3, 1, {5, 5, 5, X, X, X, X, X, X}, item_stack{44, 6, 2}},          // wooden slab
+    {3, 1, {4, 4, 4, X, X, X, X, X, X}, item_stack{44, 6, 3}},          // cobblestone slab
+    {3, 1, {45, 45, 45, X, X, X, X, X, X}, item_stack{44, 6, 4}},       // brick slab
+    {3, 1, {98, 98, 98, X, X, X, X, X, X}, item_stack{44, 6, 5}},       // stone brick slab
+    {3, 3, {45, X, X, 45, 45, X, 45, 45, 45}, item_stack{108, 4, 0}},   // brick stairs
+    {3, 3, {98, X, X, 98, 98, X, 98, 98, 98}, item_stack{109, 4, 0}},   // stone brick stairs
+    {3, 3, {112, X, X, 112, 112, X, 112, 112, 112}, item_stack{114, 4, 0}}, // nether brick stairs
 }};
 
 bool matches_at(const crafting_grid& grid, const crafting_recipe& rec, int ox, int oy) noexcept {
@@ -221,15 +230,46 @@ std::optional<item_stack> match_crafting_recipe(const crafting_grid& grid) noexc
         if (a == 86)  return item_stack{361, 4, 0};  // pumpkin -> pumpkin seeds
         if (a == 360) return item_stack{362, 1, 0};  // melon slice -> melon seeds
         if (a == 352) return item_stack{351, 3, 15}; // bone -> bone meal
+        if (a == 37)  return item_stack{351, 2, 11}; // dandelion -> dandelion yellow
+        if (a == 38)  return item_stack{351, 2, 1};  // rose -> rose red
     } else if (non_empty == 2) {
         if ((a == 265 && b == 318) || (a == 318 && b == 265)) return item_stack{259, 1, 0};  // flint & steel
         if ((a == 368 && b == 377) || (a == 377 && b == 368)) return item_stack{381, 1, 0};  // eye of ender
         if ((a == 360 && b == 371) || (a == 371 && b == 360)) return item_stack{382, 1, 0};  // glistering melon
         if ((a == 341 && b == 377) || (a == 377 && b == 341)) return item_stack{378, 1, 0};  // magma cream
+        if ((a == 35 && b == 351) || (a == 351 && b == 35)) return item_stack{35, 1, 0};     // dye wool
     } else if (non_empty == 3) {
         if (has_multiset_3(a, b, c, 375, 39, 353)) return item_stack{376, 1, 0};   // fermented spider eye
         if (has_multiset_3(a, b, c, 289, 263, 377)) return item_stack{385, 3, 0};  // fire charge
+        if (has_multiset_3(a, b, c, 281, 39, 40)) return item_stack{282, 1, 0};    // mushroom stew
     }
+    return std::nullopt;
+}
+
+std::optional<item_stack> dye_wool_result(std::int16_t dye_meta) noexcept {
+    if (dye_meta < 0 || dye_meta > 15) {
+        return std::nullopt;
+    }
+    return item_stack{35, 1, static_cast<std::int16_t>(15 - dye_meta)};
+}
+
+std::optional<item_stack> combine_dye_recipes(std::int16_t meta_a,
+                                              std::int16_t meta_b) noexcept {
+    if (meta_a < 0 || meta_a > 15 || meta_b < 0 || meta_b > 15) {
+        return std::nullopt;
+    }
+    const std::int16_t lo = meta_a < meta_b ? meta_a : meta_b;
+    const std::int16_t hi = meta_a < meta_b ? meta_b : meta_a;
+    // Vanilla MC 1.2.5 dye combinations (dye item 351).
+    if (lo == 1 && hi == 11) return item_stack{351, 2, 14}; // red + yellow -> orange
+    if (lo == 1 && hi == 15) return item_stack{351, 2, 9};  // red + white -> pink
+    if (lo == 1 && hi == 4)  return item_stack{351, 2, 5};  // red + blue -> purple
+    if (lo == 2 && hi == 15) return item_stack{351, 2, 10}; // green + white -> lime
+    if (lo == 2 && hi == 4)  return item_stack{351, 2, 6};  // green + blue -> cyan
+    if (lo == 0 && hi == 15) return item_stack{351, 2, 8};  // black + white -> gray
+    if (lo == 8 && hi == 15) return item_stack{351, 2, 7};  // gray + white -> light gray
+    if (lo == 4 && hi == 15) return item_stack{351, 2, 12}; // blue + white -> light blue
+    if (lo == 5 && hi == 9)  return item_stack{351, 2, 13}; // purple + pink -> magenta
     return std::nullopt;
 }
 

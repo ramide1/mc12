@@ -156,3 +156,49 @@ TEST(CraftingTest, MatchesExpandedVanilla125Recipes) {
     EXPECT_EQ(ingots->item_id, 265);
     EXPECT_EQ(ingots->count, 9);
 }
+
+TEST(CraftingTest, MatchesDyesWoolAndMetadataSlabs) {
+    using namespace mc125::world;
+    // 16 wool colors from dye metadata
+    for (std::int16_t m = 0; m <= 15; ++m) {
+        const auto w = dye_wool_result(m);
+        ASSERT_TRUE(w.has_value());
+        EXPECT_EQ(w->item_id, 35);
+        EXPECT_EQ(w->damage, 15 - m);
+    }
+    EXPECT_FALSE(dye_wool_result(16).has_value());
+
+    // Combined dyes
+    const auto orange = combine_dye_recipes(1, 11);
+    ASSERT_TRUE(orange.has_value());
+    EXPECT_EQ(orange->damage, 14);
+    EXPECT_EQ(orange->count, 2);
+
+    const auto magenta = combine_dye_recipes(9, 5);
+    ASSERT_TRUE(magenta.has_value());
+    EXPECT_EQ(magenta->damage, 13);
+
+    // Wool from string (2x2)
+    crafting_grid str2(2, 2);
+    str2.set(0, 0, 287); str2.set(1, 0, 287);
+    str2.set(0, 1, 287); str2.set(1, 1, 287);
+    const auto wool = match_crafting_recipe(str2);
+    ASSERT_TRUE(wool.has_value());
+    EXPECT_EQ(wool->item_id, 35);
+
+    // Mushroom stew (shapeless 3)
+    crafting_grid stew(2, 2);
+    stew.set(0, 0, 281); stew.set(1, 0, 39); stew.set(0, 1, 40);
+    const auto stew_res = match_crafting_recipe(stew);
+    ASSERT_TRUE(stew_res.has_value());
+    EXPECT_EQ(stew_res->item_id, 282);
+
+    // Sandstone slab (44:1)
+    crafting_grid slab(3, 3);
+    slab.set(0, 0, 24); slab.set(1, 0, 24); slab.set(2, 0, 24);
+    const auto slab_res = match_crafting_recipe(slab);
+    ASSERT_TRUE(slab_res.has_value());
+    EXPECT_EQ(slab_res->item_id, 44);
+    EXPECT_EQ(slab_res->count, 6);
+    EXPECT_EQ(slab_res->damage, 1);
+}

@@ -39,6 +39,13 @@ struct crafting_recipe {
 // Matches vanilla MC 1.2.5 shaped recipes against any 2x2 or 3x3 grid.
 [[nodiscard]] std::optional<item_stack> match_crafting_recipe(const crafting_grid& grid) noexcept;
 
+// Computes wool block result (35) for a vanilla MC 1.2.5 dye metadata (0..15).
+[[nodiscard]] std::optional<item_stack> dye_wool_result(std::int16_t dye_meta) noexcept;
+
+// Computes combined dye result (351) for two vanilla MC 1.2.5 dye metadata values (0..15).
+[[nodiscard]] std::optional<item_stack> combine_dye_recipes(std::int16_t meta_a,
+                                                            std::int16_t meta_b) noexcept;
+
 // Returns the furnace smelting result for a vanilla MC 1.2.5 input item ID.
 [[nodiscard]] std::optional<item_stack> match_smelting_recipe(std::int16_t input_item_id) noexcept;
 
