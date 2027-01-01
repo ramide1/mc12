@@ -690,6 +690,20 @@ int run_singleplayer(const std::string& world_dir, const play_options& opts) {
             sound.set_sound_bank(std::move(bank));
         }
     }
+    mc125::world::player_inventory full_inv;
+    int player_xp_total = 0;
+    auto compute_xp_state = [](int total_xp, int& out_level, float& out_progress) noexcept {
+        int level = 0;
+        int rem = std::max(total_xp, 0);
+        int req = 7;
+        while (rem >= req) {
+            rem -= req;
+            ++level;
+            req = 7 + level * 2;
+        }
+        out_level = level;
+        out_progress = static_cast<float>(rem) / static_cast<float>(req);
+    };
     double prev_player_y = player.y;
     bool mining_active = false;
     std::int32_t mining_x = 0;
@@ -980,6 +994,9 @@ int run_singleplayer(const std::string& world_dir, const play_options& opts) {
                                     hotbar.set_slot(hotbar.selected_index(), held_copy);
                                 }
                             }
+                            if (target == 16U || target == 21U || target == 56U || target == 73U || target == 74U) {
+                                player_xp_total += 2;
+                            }
                             lw.world().set_block(hit->x, hit->y, hit->z, 0, 0);
                             sound.play_key_at(mc125::audio::sound_engine::block_break_key(target), static_cast<float>(hit->x) + 0.5F, static_cast<float>(hit->y) + 0.5F, static_cast<float>(hit->z) + 0.5F);
                             particles.spawn_block_burst(static_cast<double>(hit->x) + 0.5, static_cast<double>(hit->y) + 0.5, static_cast<double>(hit->z) + 0.5);
@@ -1152,6 +1169,11 @@ int run_singleplayer(const std::string& world_dir, const play_options& opts) {
             for (std::int32_t dx = -1; dx <= 1; ++dx) {
                 auto tmesh = mc125::render::build_chunk_translucent_mesh(lw.world(), pcx + dx, pcz + dz);
                 if (!tmesh.indices.empty()) {
+                    mc125::render::sort_translucent_mesh_back_to_front(
+                        tmesh,
+                        static_cast<float>(cam_x - static_cast<double>((pcx + dx) * 16)),
+                        static_cast<float>(cam_y),
+                        static_cast<float>(cam_z - static_cast<double>((pcz + dz) * 16)));
                     frame_meshes.push_back(std::move(tmesh));
                 }
             }
@@ -1179,9 +1201,16 @@ int run_singleplayer(const std::string& world_dir, const play_options& opts) {
             frame_meshes.push_back(std::move(stars));
         }
         const bool use_vk = active_vk && active_vk->has_swapchain() && active_vk->has_pipeline();
+        int xp_lvl = 0;
+        float xp_prog = 0.0F;
+        compute_xp_state(player_xp_total, xp_lvl, xp_prog);
+        const int armor_pts = full_inv.total_armor_points();
         auto sp_hud_vk = make_hud_state(hotbar);
         sp_hud_vk.health = vitals.health;
         sp_hud_vk.food = vitals.food;
+        sp_hud_vk.armor = armor_pts;
+        sp_hud_vk.xp_level = xp_lvl;
+        sp_hud_vk.xp_progress = xp_prog;
         sp_hud_vk.station_open = (station_mode != 0U);
         sp_hud_vk.station_grid_size = station_mode;
         if (use_vk) {
@@ -1204,6 +1233,9 @@ int run_singleplayer(const std::string& world_dir, const play_options& opts) {
         auto hud_st = make_hud_state(hotbar);
         hud_st.health = vitals.health;
         hud_st.food = vitals.food;
+        hud_st.armor = armor_pts;
+        hud_st.xp_level = xp_lvl;
+        hud_st.xp_progress = xp_prog;
         hud_st.station_open = (station_mode != 0U);
         sound.set_listener(static_cast<float>(player.x), static_cast<float>(player.y + 1.62), static_cast<float>(player.z), cam_yaw, cam_pitch);
         (void)sound.flush();

@@ -79,4 +79,11 @@ struct chunk_mesh {
     std::int32_t chunk_z,
     const mesh_options& options = {});
 
+// Sorts quads (6 indices per quad) in a translucent mesh back-to-front relative to local camera coords.
+void sort_translucent_mesh_back_to_front(
+    chunk_mesh& mesh,
+    float local_cam_x,
+    float local_cam_y,
+    float local_cam_z);
+
 }  // namespace mc125::render

@@ -337,6 +337,7 @@ std::uint8_t terrain_tile_index(std::uint16_t block_id, block_face face) noexcep
             if (face == block_face::neg_y) return 71U;
             return 70U;
         case 82: return 72U;   // clay
+        case 83: return 73U;   // sugar_cane
         case 85: return 4U;    // fence
         case 86:               // pumpkin
             if (face == block_face::pos_y || face == block_face::neg_y) return 102U;
@@ -347,7 +348,13 @@ std::uint8_t terrain_tile_index(std::uint16_t block_id, block_face face) noexcep
         case 91:               // lit_pumpkin
             if (face == block_face::pos_y || face == block_face::neg_y) return 102U;
             return (face == block_face::pos_z) ? 120U : 118U;
+        case 93: return 131U;  // repeater_off
+        case 94: return 147U;  // repeater_on
+        case 96: return 84U;   // trapdoor
         case 98: return 54U;   // stonebrick
+        case 106: return 143U; // vine
+        case 111: return 76U;  // lily_pad
+        case 113: return 224U; // nether_brick_fence
         default: return 1U;
     }
 }
@@ -384,8 +391,12 @@ chunk_mesh build_chunk_mesh(
                     const bool is_slab = (id == 44U);
                     const bool is_torch = (id == 50U || id == 75U || id == 76U);
                     const bool is_fluid = (id == 8U || id == 9U || id == 10U || id == 11U);
-                    const bool is_fence = (id == 85U);
+                    const bool is_fence = (id == 85U || id == 113U);
                     const bool is_door = (id == 64U || id == 71U);
+                    const bool is_trapdoor = (id == 96U);
+                    const bool is_repeater = (id == 93U || id == 94U);
+                    const bool is_vine = (id == 106U);
+                    const bool is_lily = (id == 111U);
                     const bool is_stairs = (id == 53U || id == 67U);
                     const bool is_sign = (id == 63U || id == 68U);
                     const bool is_bed = (id == 26U);
@@ -393,7 +404,7 @@ chunk_mesh build_chunk_mesh(
                     const bool is_wire = (id == 55U);
                     const bool is_cross_plant =
                         (id == 6U || id == 31U || id == 32U || id == 37U ||
-                         id == 38U || id == 39U || id == 40U || id == 59U);
+                         id == 38U || id == 39U || id == 40U || id == 59U || id == 83U);
                     if (is_cross_plant) {
                         const std::uint8_t tile = terrain_tile_index(id, block_face::pos_z);
                         constexpr float step = 1.0F / 16.0F;
@@ -430,7 +441,7 @@ chunk_mesh build_chunk_mesh(
                         emit_diag(px0, pz1, px1, pz0);
                         continue;
                     }
-                    if (is_rail || is_wire) {
+                    if (is_rail || is_wire || is_lily) {
                         const std::uint8_t tile = terrain_tile_index(id, block_face::pos_y);
                         constexpr float step = 1.0F / 16.0F;
                         const float u0 = static_cast<float>(tile % 16U) * step;
@@ -466,10 +477,10 @@ chunk_mesh build_chunk_mesh(
                         continue;
                     }
                     if (info.shape != registries::block_render_shape::full_cube &&
-                        !is_slab && !is_torch && !is_fluid && !is_fence && !is_door && !is_stairs && !is_sign && !is_bed) {
+                        !is_slab && !is_torch && !is_fluid && !is_fence && !is_door && !is_trapdoor && !is_repeater && !is_vine && !is_stairs && !is_sign && !is_bed) {
                         continue;
                     }
-                    if (is_slab || is_torch || is_fluid || is_fence || is_door || is_stairs || is_sign || is_bed) {
+                    if (is_slab || is_torch || is_fluid || is_fence || is_door || is_trapdoor || is_repeater || is_vine || is_stairs || is_sign || is_bed) {
                         float fluid_h = 0.875F;
                         if (is_fluid) {
                             const std::uint8_t meta = col->get_metadata(lx, wy, lz);
@@ -509,6 +520,33 @@ chunk_mesh build_chunk_mesh(
                                 else if (facing == 2U) ox0 = 1.0F - t;
                                 else oz0 = 1.0F - t;
                             }
+                        } else if (is_trapdoor) {
+                            const bool open = (meta & 0x04U) != 0U;
+                            const bool top = (meta & 0x08U) != 0U;
+                            const std::uint8_t facing = static_cast<std::uint8_t>(meta & 0x03U);
+                            constexpr float t = 0.1875F;
+                            if (!open) {
+                                oy0 = top ? (1.0F - t) : 0.0F;
+                                oy1 = top ? 1.0F : t;
+                            } else if (facing == 0U) {
+                                oz0 = 1.0F - t;
+                            } else if (facing == 1U) {
+                                oz1 = t;
+                            } else if (facing == 2U) {
+                                ox0 = 1.0F - t;
+                            } else {
+                                ox1 = t;
+                            }
+                        } else if (is_repeater) {
+                            oy0 = 0.0F;
+                            oy1 = 0.125F;
+                        } else if (is_vine) {
+                            constexpr float t = 0.0625F;
+                            if ((meta & 0x01U) != 0U) oz0 = 1.0F - t;
+                            else if ((meta & 0x04U) != 0U) oz1 = t;
+                            else if ((meta & 0x02U) != 0U) ox1 = t;
+                            else if ((meta & 0x08U) != 0U) ox0 = 1.0F - t;
+                            else oz0 = 1.0F - t;
                         } else if (is_stairs && (meta & 0x04U) != 0U) {
                             oy0 = 0.5F;
                             oy1 = 1.0F;
@@ -575,6 +613,51 @@ chunk_mesh build_chunk_mesh(
                             mesh.indices.push_back(base + 0U);
                             mesh.indices.push_back(base + 2U);
                             mesh.indices.push_back(base + 3U);
+                        }
+                        if (is_fence) {
+                            auto emit_box = [&](float bx0, float by0, float bz0, float bx1, float by1, float bz1) {
+                                for (const auto& f : all_faces) {
+                                    const std::uint32_t base = static_cast<std::uint32_t>(mesh.vertices.size());
+                                    for (int vi = 0; vi < 4; ++vi) {
+                                        const auto& c = f.corners[static_cast<std::size_t>(vi)];
+                                        const float px = (c[0] == 0) ? bx0 : bx1;
+                                        const float py = (c[1] == 0) ? by0 : by1;
+                                        const float pz = (c[2] == 0) ? bz0 : bz1;
+                                        const float u = (vi == 1 || vi == 2) ? u1 : u0;
+                                        const float v = (vi == 2 || vi == 3) ? v0 : v1;
+                                        mesh.vertices.push_back(chunk_vertex{px, py, pz, u, v, bl, sl, f.shade});
+                                    }
+                                    mesh.indices.push_back(base + 0U);
+                                    mesh.indices.push_back(base + 1U);
+                                    mesh.indices.push_back(base + 2U);
+                                    mesh.indices.push_back(base + 0U);
+                                    mesh.indices.push_back(base + 2U);
+                                    mesh.indices.push_back(base + 3U);
+                                }
+                            };
+                            auto fence_connects = [&](int dx, int dz) noexcept -> bool {
+                                const auto nid = cache->get_block_id(lx + dx, ly, lz + dz);
+                                return nid == id || registries::get_block_info(nid).opaque;
+                            };
+                            const float fx = static_cast<float>(lx);
+                            const float fy = static_cast<float>(wy);
+                            const float fz = static_cast<float>(lz);
+                            if (fence_connects(-1, 0)) {
+                                emit_box(fx, fy + 0.375F, fz + 0.4375F, fx + 0.375F, fy + 0.5625F, fz + 0.5625F);
+                                emit_box(fx, fy + 0.75F,  fz + 0.4375F, fx + 0.375F, fy + 0.9375F, fz + 0.5625F);
+                            }
+                            if (fence_connects(1, 0)) {
+                                emit_box(fx + 0.625F, fy + 0.375F, fz + 0.4375F, fx + 1.0F, fy + 0.5625F, fz + 0.5625F);
+                                emit_box(fx + 0.625F, fy + 0.75F,  fz + 0.4375F, fx + 1.0F, fy + 0.9375F, fz + 0.5625F);
+                            }
+                            if (fence_connects(0, -1)) {
+                                emit_box(fx + 0.4375F, fy + 0.375F, fz, fx + 0.5625F, fy + 0.5625F, fz + 0.375F);
+                                emit_box(fx + 0.4375F, fy + 0.75F,  fz, fx + 0.5625F, fy + 0.9375F, fz + 0.375F);
+                            }
+                            if (fence_connects(0, 1)) {
+                                emit_box(fx + 0.4375F, fy + 0.375F, fz + 0.625F, fx + 0.5625F, fy + 0.5625F, fz + 1.0F);
+                                emit_box(fx + 0.4375F, fy + 0.75F,  fz + 0.625F, fx + 0.5625F, fy + 0.9375F, fz + 1.0F);
+                            }
                         }
                         if (is_stairs) {
                             const bool inverted = (meta & 0x04U) != 0U;
@@ -782,6 +865,54 @@ chunk_mesh build_chunk_translucent_mesh(
         }
     }
     return mesh;
+}
+
+void sort_translucent_mesh_back_to_front(
+    chunk_mesh& mesh,
+    float local_cam_x,
+    float local_cam_y,
+    float local_cam_z) {
+    const std::size_t qcount = mesh.indices.size() / 6U;
+    if (qcount <= 1U) {
+        return;
+    }
+    struct quad_entry {
+        std::array<std::uint32_t, 6> idx{};
+        float dist_sq{0.0F};
+    };
+    std::vector<quad_entry> quads;
+    quads.reserve(qcount);
+    for (std::size_t q = 0U; q < qcount; ++q) {
+        quad_entry e;
+        float cx = 0.0F;
+        float cy = 0.0F;
+        float cz = 0.0F;
+        for (std::size_t k = 0U; k < 6U; ++k) {
+            const std::uint32_t vi = mesh.indices[q * 6U + k];
+            e.idx[k] = vi;
+            if (vi < mesh.vertices.size()) {
+                cx += mesh.vertices[vi].x;
+                cy += mesh.vertices[vi].y;
+                cz += mesh.vertices[vi].z;
+            }
+        }
+        cx /= 6.0F;
+        cy /= 6.0F;
+        cz /= 6.0F;
+        const float dx = cx - local_cam_x;
+        const float dy = cy - local_cam_y;
+        const float dz = cz - local_cam_z;
+        e.dist_sq = dx * dx + dy * dy + dz * dz;
+        quads.push_back(e);
+    }
+    std::sort(quads.begin(), quads.end(), [](const quad_entry& a, const quad_entry& b) noexcept {
+        return a.dist_sq > b.dist_sq;
+    });
+    for (std::size_t q = 0U; q < qcount; ++q) {
+        for (std::size_t k = 0U; k < 6U; ++k) {
+            mesh.indices[q * 6U + k] = quads[q].idx[k];
+        }
+    }
 }
 
 }  // namespace mc125::render
