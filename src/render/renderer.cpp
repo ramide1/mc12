@@ -1153,4 +1153,58 @@ void renderer::render_hud(int width, int height, const hud_state& hud) noexcept 
 #endif
 }
 
+void renderer::render_overlay(int width, int height, const chunk_mesh& overlay) noexcept {
+    if (backend_ == gl_backend::none || width <= 0 || height <= 0) {
+        return;
+    }
+    if (overlay.vertices.empty() || overlay.indices.empty()) {
+        return;
+    }
+    last_hud_vertices_ += overlay.indices.size();
+#ifdef MC125_HAVE_GLFW
+    if (glfwGetCurrentContext() == nullptr) {
+        return;
+    }
+    glDisable(GL_DEPTH_TEST);
+    if (backend_ == gl_backend::gl_3x_4x_core && core_pipeline_ready_) {
+        auto& gl = get_core_procs();
+        const mat4 identity = make_identity();
+        gl.use_program(static_cast<GLuint>(core_program_id_));
+        if (u_mvp_loc_ >= 0) {
+            gl.uniform_mat4(u_mvp_loc_, 1, GL_FALSE, identity.data());
+        }
+        if (u_has_tex_loc_ >= 0) {
+            gl.uniform_1i(u_has_tex_loc_, 0);
+        }
+        gl.bind_vertex_array(static_cast<GLuint>(core_vao_id_));
+        gl.bind_buffer(GL_ARRAY_BUFFER, static_cast<GLuint>(core_vbo_id_));
+        gl.buffer_data(GL_ARRAY_BUFFER,
+                       static_cast<std::ptrdiff_t>(overlay.vertices.size() * sizeof(chunk_vertex)),
+                       overlay.vertices.data(), GL_DYNAMIC_DRAW);
+        gl.bind_buffer(GL_ELEMENT_ARRAY_BUFFER, static_cast<GLuint>(core_ebo_id_));
+        gl.buffer_data(GL_ELEMENT_ARRAY_BUFFER,
+                       static_cast<std::ptrdiff_t>(overlay.indices.size() * sizeof(std::uint32_t)),
+                       overlay.indices.data(), GL_DYNAMIC_DRAW);
+        glDrawElements(GL_TRIANGLES, static_cast<GLsizei>(overlay.indices.size()), GL_UNSIGNED_INT, nullptr);
+        gl.bind_vertex_array(0U);
+        gl.use_program(0U);
+    } else if (backend_ == gl_backend::gl_1x_fixed || backend_ == gl_backend::gl_2x_compat) {
+        const mat4 identity = make_identity();
+        glMatrixMode(GL_PROJECTION);
+        glLoadMatrixf(identity.data());
+        glMatrixMode(GL_MODELVIEW);
+        glLoadMatrixf(identity.data());
+        glDisable(GL_TEXTURE_2D);
+        glBegin(GL_TRIANGLES);
+        for (const std::uint32_t idx : overlay.indices) {
+            const auto& v = overlay.vertices[idx];
+            glColor3ub(v.shade, v.shade, v.shade);
+            glVertex3f(v.x, v.y, v.z);
+        }
+        glEnd();
+    }
+    glEnable(GL_DEPTH_TEST);
+#endif
+}
+
 }  // namespace mc125::render

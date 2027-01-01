@@ -2,7 +2,11 @@
 #include "mc125/client/session.h"
 #include "mc125/client/tcp_client.h"
 #include "mc125/input/input_state.h"
+#ifdef MC125_HAVE_SDL2
+#include "mc125/platform/sdl_window.h"
+#else
 #include "mc125/platform/glfw_window.h"
+#endif
 #include "mc125/registries/items.h"
 #include "mc125/render/chunk_mesher.h"
 #include "mc125/render/mob_models.h"
@@ -44,6 +48,12 @@
 #include <vector>
 
 namespace {
+
+#ifdef MC125_HAVE_SDL2
+using app_window = mc125::platform::sdl_window;
+#else
+using app_window = mc125::platform::glfw_window;
+#endif
 
 constexpr float pi_f = 3.14159265358979323846F;
 
@@ -211,7 +221,7 @@ std::string find_portable_assets() {
     return {};
 }
 
-bool setup_visual_renderer(mc125::platform::glfw_window& window,
+bool setup_visual_renderer(app_window& window,
                            mc125::render::renderer& r,
                            const play_options& opts) {
     if (!window.create(opts.width, opts.height, "MC 1.2.5 Clean-Room")) {
@@ -243,7 +253,7 @@ bool setup_visual_renderer(mc125::platform::glfw_window& window,
 
 int run_play(const std::string& host, std::uint16_t port, const std::string& username,
              const play_options& opts) {
-    mc125::platform::glfw_window window;
+    app_window window;
     mc125::render::renderer r;
     if (!setup_visual_renderer(window, r, opts)) {
         return 1;
@@ -465,7 +475,7 @@ int run_play(const std::string& host, std::uint16_t port, const std::string& use
 }
 
 int run_singleplayer(const std::string& world_dir, const play_options& opts) {
-    mc125::platform::glfw_window window;
+    app_window window;
     mc125::render::renderer r;
     if (!setup_visual_renderer(window, r, opts)) {
         return 1;
@@ -980,14 +990,16 @@ int run_singleplayer(const std::string& world_dir, const play_options& opts) {
         hud_st.station_open = (station_mode != 0U);
         sound.set_listener(static_cast<float>(player.x), static_cast<float>(player.y + 1.62), static_cast<float>(player.z), cam_yaw, cam_pitch);
         (void)sound.flush();
+        mc125::render::chunk_mesh menu_overlay;
         if (!screens.captures_cursor()) {
             const auto btns = mc125::ui::layout_screen_buttons(
                 screens.current(), static_cast<float>(opts.width), static_cast<float>(opts.height));
-            (void)mc125::render::build_menu_overlay_mesh(
+            menu_overlay = mc125::render::build_menu_overlay_mesh(
                 screens, btns, static_cast<float>(opts.width), static_cast<float>(opts.height));
         }
+        mc125::render::chunk_mesh chat_overlay;
         if (chat_in.is_open() || chat_log.size() > 0U) {
-            (void)mc125::render::build_chat_overlay_mesh(
+            chat_overlay = mc125::render::build_chat_overlay_mesh(
                 chat_log, chat_in, static_cast<float>(opts.width), static_cast<float>(opts.height));
         }
         hud_st.station_grid_size = station_mode;
@@ -1001,6 +1013,12 @@ int run_singleplayer(const std::string& world_dir, const play_options& opts) {
             }
         }
         r.render_hud(opts.width, opts.height, hud_st);
+        if (!menu_overlay.indices.empty()) {
+            r.render_overlay(opts.width, opts.height, menu_overlay);
+        }
+        if (!chat_overlay.indices.empty()) {
+            r.render_overlay(opts.width, opts.height, chat_overlay);
+        }
         window.swap_buffers();
         if (!window.is_focused()) {
             std::this_thread::sleep_for(std::chrono::milliseconds(200));

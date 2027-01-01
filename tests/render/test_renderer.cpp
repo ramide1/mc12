@@ -258,3 +258,15 @@ TEST(RendererTest, SelectsGraphicsApiWithVulkanFallback) {
     EXPECT_TRUE(backend->init(3, 3));
     backend->shutdown();
 }
+
+TEST(RendererTest, RenderOverlayCountsVerticesHeadlessly) {
+    renderer r;
+    ASSERT_TRUE(r.init(3, 3));
+    r.render_hud(854, 480, hud_state{});
+    const std::size_t base = r.last_hud_vertices();
+    chunk_mesh ov;
+    ov.vertices.resize(4);
+    ov.indices = {0, 1, 2, 0, 2, 3};
+    r.render_overlay(854, 480, ov);
+    EXPECT_EQ(r.last_hud_vertices(), base + 6U);
+}

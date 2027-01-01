@@ -116,6 +116,8 @@ public:
     void render_frame(int width, int height, const camera& cam,
                       const std::vector<chunk_mesh>& meshes) noexcept;
     void render_hud(int width, int height, const hud_state& hud) noexcept;
+    // Draws an untextured 2D NDC overlay mesh (menu, chat, buttons) on top of the frame.
+    void render_overlay(int width, int height, const chunk_mesh& overlay) noexcept;
 
     [[nodiscard]] gl_backend active_backend() const noexcept { return backend_; }
     [[nodiscard]] std::size_t last_draw_vertices() const noexcept { return last_draw_vertices_; }
