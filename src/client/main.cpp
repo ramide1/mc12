@@ -677,6 +677,9 @@ int run_singleplayer(const std::string& world_dir, const play_options& opts) {
     mc125::ui::chat_input chat_in;
     mc125::ui::game_options sp_opts;
     (void)mc125::ui::load_options_txt("options.txt", sp_opts);
+    mc125::ui::create_world_config sp_create_world;
+    std::vector<std::string> sp_worlds = mc125::ui::scan_world_directories("saves");
+    std::size_t sp_selected_world = 0U;
     mc125::audio::sound_engine sound;
     sound.set_master_volume(sp_opts.sound);
     sound.set_backend(mc125::audio::create_default_audio_backend());
@@ -781,9 +784,60 @@ int run_singleplayer(const std::string& world_dir, const play_options& opts) {
         }
         if (!screens.captures_cursor() && input.ui_click) {
             const auto btns = mc125::ui::layout_screen_buttons(
-                screens.current(), static_cast<float>(opts.width), static_cast<float>(opts.height));
+                screens.current(), static_cast<float>(opts.width), static_cast<float>(opts.height),
+                &sp_opts, &sp_create_world);
             for (const auto& btn : btns) {
                 if (btn.hit_test(input.cursor_x, input.cursor_y)) {
+                    if (mc125::ui::apply_option_action(sp_opts, btn.action)) {
+                        (void)mc125::ui::save_options_txt("options.txt", sp_opts);
+                        break;
+                    }
+                    if (mc125::ui::apply_create_world_action(sp_create_world, btn.action)) {
+                        break;
+                    }
+                    if (btn.action == mc125::ui::menu_action::quit_game) {
+                        window.destroy();
+                        (void)mc125::ui::save_options_txt("options.txt", sp_opts);
+                        lw.set_player_pos(player.x, player.y, player.z);
+                        (void)lw.save_level_dat(world_dir);
+                        return 0;
+                    }
+                    if (btn.action == mc125::ui::menu_action::confirm_create_world) {
+                        const std::string safe_name = mc125::ui::sanitize_world_folder_name(sp_create_world.name);
+                        if (mc125::ui::create_world_directory("saves", safe_name)) {
+                            window.destroy();
+                            (void)mc125::ui::save_options_txt("options.txt", sp_opts);
+                            lw.set_player_pos(player.x, player.y, player.z);
+                            (void)lw.save_level_dat(world_dir);
+                            play_options new_opts = opts;
+                            new_opts.terrain = (sp_create_world.world_type == 1) ? "flat" : "procedural";
+                            return run_singleplayer("saves/" + safe_name, new_opts);
+                        }
+                        break;
+                    }
+                    if (btn.action == mc125::ui::menu_action::play_selected_world) {
+                        sp_worlds = mc125::ui::scan_world_directories("saves");
+                        if (!sp_worlds.empty()) {
+                            const std::string& chosen = sp_worlds[std::min(sp_selected_world, sp_worlds.size() - 1U)];
+                            window.destroy();
+                            (void)mc125::ui::save_options_txt("options.txt", sp_opts);
+                            lw.set_player_pos(player.x, player.y, player.z);
+                            (void)lw.save_level_dat(world_dir);
+                            return run_singleplayer("saves/" + chosen, opts);
+                        }
+                        screens.enter_game();
+                        break;
+                    }
+                    if (btn.action == mc125::ui::menu_action::delete_world) {
+                        sp_worlds = mc125::ui::scan_world_directories("saves");
+                        if (!sp_worlds.empty()) {
+                            const std::size_t idx = std::min(sp_selected_world, sp_worlds.size() - 1U);
+                            (void)mc125::ui::delete_world_directory("saves", sp_worlds[idx]);
+                            sp_worlds = mc125::ui::scan_world_directories("saves");
+                            sp_selected_world = 0U;
+                        }
+                        break;
+                    }
                     mc125::ui::apply_menu_action(screens, btn.action);
                     if (screens.current() == mc125::ui::screen_kind::server_list) {
                         std::optional<std::pair<std::string, std::uint16_t>> target =
@@ -1374,7 +1428,8 @@ int run_singleplayer(const std::string& world_dir, const play_options& opts) {
             std::vector<mc125::render::ui_quad_rect> menu_btn_rects;
             if (!screens.captures_cursor()) {
                 const auto btns = mc125::ui::layout_screen_buttons(
-                    screens.current(), static_cast<float>(opts.width), static_cast<float>(opts.height));
+                    screens.current(), static_cast<float>(opts.width), static_cast<float>(opts.height),
+                    &sp_opts, &sp_create_world);
                 menu_layers = mc125::render::build_menu_overlay_layers(
                     screens, btns, static_cast<float>(opts.width), static_cast<float>(opts.height));
                 menu_btn_rects.reserve(btns.size());

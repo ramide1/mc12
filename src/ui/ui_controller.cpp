@@ -3,56 +3,236 @@
 #include "mc125/nbt/nbt.h"
 
 #include <algorithm>
+#include <cctype>
 #include <cmath>
 #include <filesystem>
 #include <fstream>
 #include <sstream>
 
 namespace mc125::ui {
+namespace {
 
-std::vector<ui_button> layout_screen_buttons(screen_kind screen,
-                                             float viewport_w,
-                                             float viewport_h) {
+std::string pct_label(const char* name, float v) {
+    const int p = static_cast<int>(std::clamp(std::lround(v * 100.0F), 0L, 100L));
+    return std::string(name) + ": " + (p == 0 ? std::string("OFF") : (std::to_string(p) + "%"));
+}
+
+std::string on_off_label(const char* name, bool v) {
+    return std::string(name) + ": " + (v ? "ON" : "OFF");
+}
+
+std::string difficulty_label(int d) {
+    switch (d & 3) {
+        case 0: return "Difficulty: Peaceful";
+        case 1: return "Difficulty: Easy";
+        case 2: return "Difficulty: Normal";
+        default: return "Difficulty: Hard";
+    }
+}
+
+std::string view_distance_label(int vd) {
+    switch (vd & 3) {
+        case 0: return "Render Distance: Far";
+        case 1: return "Render Distance: Normal";
+        case 2: return "Render Distance: Short";
+        default: return "Render Distance: Tiny";
+    }
+}
+
+std::string gui_scale_label(int gs) {
+    switch (gs & 3) {
+        case 0: return "GUI Scale: Auto";
+        case 1: return "GUI Scale: Small";
+        case 2: return "GUI Scale: Normal";
+        default: return "GUI Scale: Large";
+    }
+}
+
+std::string performance_label(int perf) {
+    switch (perf % 3) {
+        case 0: return "Performance: Max FPS";
+        case 1: return "Performance: Balanced";
+        default: return "Performance: Power saver";
+    }
+}
+
+std::string particles_label(int p) {
+    switch (p % 3) {
+        case 0: return "Particles: All";
+        case 1: return "Particles: Decreased";
+        default: return "Particles: Minimal";
+    }
+}
+
+std::string fov_label(float fov) {
+    const int deg = 70 + static_cast<int>(std::clamp(std::lround(fov * 40.0F), 0L, 40L));
+    if (deg <= 70) return "FOV: Normal";
+    if (deg >= 110) return "FOV: Quake Pro";
+    return "FOV: " + std::to_string(deg);
+}
+
+std::string brightness_label(float b) {
+    const int pct = static_cast<int>(std::clamp(std::lround(b * 100.0F), 0L, 100L));
+    if (pct <= 0) return "Brightness: Moody";
+    if (pct >= 100) return "Brightness: Bright";
+    return "Brightness: +" + std::to_string(pct) + "%";
+}
+
+std::string sensitivity_label(float s) {
+    const int pct = static_cast<int>(std::clamp(std::lround(s * 200.0F), 0L, 200L));
+    if (pct <= 0) return "Sensitivity: *yawn*";
+    if (pct >= 200) return "Sensitivity: HYPERSPEED!!!";
+    return "Sensitivity: " + std::to_string(pct) + "%";
+}
+
+std::string game_mode_label(int mode) {
+    switch (mode % 3) {
+        case 0: return "Game Mode: Survival";
+        case 1: return "Game Mode: Creative";
+        default: return "Game Mode: Hardcore";
+    }
+}
+
+float cycle_quarter(float v) noexcept {
+    const int step = static_cast<int>(std::clamp(std::lround(v * 4.0F), 0L, 4L));
+    const int next = (step + 1) % 5;
+    return static_cast<float>(next) * 0.25F;
+}
+
+bool parse_float_safe(const std::string& s, float& out) noexcept {
+    try {
+        out = std::stof(s);
+        return true;
+    } catch (...) {
+        return false;
+    }
+}
+
+bool parse_int_safe(const std::string& s, int& out) noexcept {
+    try {
+        out = std::stoi(s);
+        return true;
+    } catch (...) {
+        return false;
+    }
+}
+
+}  // namespace
+
+std::vector<ui_button> layout_screen_buttons(
+    screen_kind screen,
+    float viewport_w,
+    float viewport_h,
+    const game_options* opts,
+    const create_world_config* cw) {
+    const game_options def_opts{};
+    const create_world_config def_cw{};
+    const game_options& o = (opts != nullptr) ? *opts : def_opts;
+    const create_world_config& c = (cw != nullptr) ? *cw : def_cw;
+
     std::vector<ui_button> buttons;
     const float bw = 200.0F;
-    const float bh = 36.0F;
-    const float gap = 12.0F;
-    const float bx = (viewport_w - bw) * 0.5F;
-    const float start_y = (viewport_h * 0.5F) - 64.0F;
+    const float half_w = 150.0F;
+    const float bh = 20.0F;
+    const float gap = 6.0F;
+    const float cx = viewport_w * 0.5F;
+    const float bx = cx - bw * 0.5F;
+    const float left_x = cx - half_w - 5.0F;
+    const float right_x = cx + 5.0F;
+    const float start_y = viewport_h * 0.28F;
 
-    auto add = [&](menu_action action, const char* label, std::size_t row) {
-        buttons.push_back(ui_button{
-            action,
-            label,
-            bx,
-            start_y + static_cast<float>(row) * (bh + gap),
-            bw,
-            bh});
+    auto add_full = [&](menu_action action, std::string label, float row) {
+        buttons.push_back(ui_button{action, std::move(label), bx, start_y + row * (bh + gap), bw, bh});
+    };
+    auto add_left = [&](menu_action action, std::string label, float row) {
+        buttons.push_back(ui_button{action, std::move(label), left_x, start_y + row * (bh + gap), half_w, bh});
+    };
+    auto add_right = [&](menu_action action, std::string label, float row) {
+        buttons.push_back(ui_button{action, std::move(label), right_x, start_y + row * (bh + gap), half_w, bh});
     };
 
     switch (screen) {
         case screen_kind::title:
-            add(menu_action::singleplayer, "Singleplayer", 0U);
-            add(menu_action::multiplayer, "Multiplayer", 1U);
-            add(menu_action::options, "Options", 2U);
+            add_full(menu_action::singleplayer, "Singleplayer", 0.0F);
+            add_full(menu_action::multiplayer, "Multiplayer", 1.0F);
+            add_full(menu_action::texture_packs, "Texture Packs", 2.0F);
+            buttons.push_back(ui_button{menu_action::options, "Options...", bx, start_y + 3.4F * (bh + gap), 98.0F, bh});
+            buttons.push_back(ui_button{menu_action::quit_game, "Quit Game", bx + 102.0F, start_y + 3.4F * (bh + gap), 98.0F, bh});
             break;
         case screen_kind::paused:
-            add(menu_action::resume, "Back to Game", 0U);
-            add(menu_action::options, "Options", 1U);
-            add(menu_action::quit_to_title, "Save and Quit", 2U);
+            add_full(menu_action::resume, "Back to Game", 0.0F);
+            buttons.push_back(ui_button{menu_action::achievements, "Achievements", bx, start_y + 1.0F * (bh + gap), 98.0F, bh});
+            buttons.push_back(ui_button{menu_action::statistics, "Statistics", bx + 102.0F, start_y + 1.0F * (bh + gap), 98.0F, bh});
+            add_full(menu_action::options, "Options...", 2.0F);
+            add_full(menu_action::quit_to_title, "Save and Quit to Title", 3.0F);
             break;
         case screen_kind::options:
-            add(menu_action::toggle_sound, "Sound", 0U);
-            add(menu_action::toggle_smooth_lighting, "Smooth Lighting", 1U);
-            add(menu_action::back, "Done", 2U);
+            add_left(menu_action::cycle_music, pct_label("Music", o.music), 0.0F);
+            add_right(menu_action::cycle_sound, pct_label("Sound", o.sound), 0.0F);
+            add_left(menu_action::toggle_invert_y, on_off_label("Invert Mouse", o.invert_y_mouse), 1.0F);
+            add_right(menu_action::cycle_sensitivity, sensitivity_label(o.mouse_sensitivity), 1.0F);
+            add_left(menu_action::cycle_fov, fov_label(o.fov), 2.0F);
+            add_right(menu_action::cycle_difficulty, difficulty_label(o.difficulty), 2.0F);
+            add_full(menu_action::open_video_settings, "Video Settings...", 3.5F);
+            add_full(menu_action::open_controls, "Controls...", 4.5F);
+            add_full(menu_action::open_language, "Language...", 5.5F);
+            add_full(menu_action::back, "Done", 6.8F);
             break;
-        case screen_kind::dead:
-            add(menu_action::respawn, "Respawn", 0U);
-            add(menu_action::quit_to_title, "Title Screen", 1U);
+        case screen_kind::video_settings:
+            add_left(menu_action::toggle_fancy_graphics, std::string("Graphics: ") + (o.fancy_graphics ? "Fancy" : "Fast"), 0.0F);
+            add_right(menu_action::cycle_view_distance, view_distance_label(o.view_distance), 0.0F);
+            add_left(menu_action::toggle_smooth_lighting, on_off_label("Smooth Lighting", o.smooth_lighting), 1.0F);
+            add_right(menu_action::cycle_performance, performance_label(o.limit_framerate), 1.0F);
+            add_left(menu_action::toggle_anaglyph, on_off_label("3D Anaglyph", o.anaglyph_3d), 2.0F);
+            add_right(menu_action::toggle_bobbing, on_off_label("View Bobbing", o.view_bobbing), 2.0F);
+            add_left(menu_action::cycle_gui_scale, gui_scale_label(o.gui_scale), 3.0F);
+            add_right(menu_action::toggle_advanced_gl, on_off_label("Advanced OpenGL", o.advanced_opengl), 3.0F);
+            add_left(menu_action::cycle_brightness, brightness_label(o.brightness), 4.0F);
+            add_right(menu_action::toggle_clouds, on_off_label("Clouds", o.clouds), 4.0F);
+            add_left(menu_action::cycle_particles, particles_label(o.particles), 5.0F);
+            add_full(menu_action::back, "Done", 6.5F);
             break;
         case screen_kind::world_select:
+            add_left(menu_action::play_selected_world, "Play Selected World", 5.0F);
+            add_right(menu_action::create_world, "Create New World", 5.0F);
+            buttons.push_back(ui_button{menu_action::rename_world, "Rename", left_x, start_y + 6.0F * (bh + gap), 72.0F, bh});
+            buttons.push_back(ui_button{menu_action::delete_world, "Delete", left_x + 76.0F, start_y + 6.0F * (bh + gap), 72.0F, bh});
+            buttons.push_back(ui_button{menu_action::recreate_world, "Re-Create", right_x, start_y + 6.0F * (bh + gap), 72.0F, bh});
+            buttons.push_back(ui_button{menu_action::back, "Cancel", right_x + 76.0F, start_y + 6.0F * (bh + gap), 74.0F, bh});
+            break;
+        case screen_kind::create_world:
+            add_full(menu_action::cycle_game_mode, game_mode_label(c.game_mode), 1.0F);
+            add_full(menu_action::toggle_structures, on_off_label("Generate Structures", c.generate_structures), 2.0F);
+            add_full(menu_action::cycle_world_type, std::string("World Type: ") + (c.world_type == 0 ? "Default" : "Superflat"), 3.0F);
+            add_left(menu_action::confirm_create_world, "Create New World", 5.0F);
+            add_right(menu_action::back, "Cancel", 5.0F);
+            break;
         case screen_kind::server_list:
-            add(menu_action::back, "Back", 0U);
+            buttons.push_back(ui_button{menu_action::join_server, "Join Server", left_x, start_y + 5.0F * (bh + gap), 98.0F, bh});
+            buttons.push_back(ui_button{menu_action::direct_connect, "Direct Connect", left_x + 102.0F, start_y + 5.0F * (bh + gap), 98.0F, bh});
+            buttons.push_back(ui_button{menu_action::add_server, "Add server", right_x + 54.0F, start_y + 5.0F * (bh + gap), 96.0F, bh});
+            add_left(menu_action::delete_server, "Delete", 6.0F);
+            buttons.push_back(ui_button{menu_action::refresh_servers, "Refresh", right_x, start_y + 6.0F * (bh + gap), 72.0F, bh});
+            buttons.push_back(ui_button{menu_action::back, "Cancel", right_x + 76.0F, start_y + 6.0F * (bh + gap), 74.0F, bh});
+            break;
+        case screen_kind::direct_connect:
+            add_left(menu_action::join_server, "Join Server", 4.0F);
+            add_right(menu_action::back, "Cancel", 4.0F);
+            break;
+        case screen_kind::add_server:
+            add_left(menu_action::back, "Done", 4.0F);
+            add_right(menu_action::back, "Cancel", 4.0F);
+            break;
+        case screen_kind::controls:
+        case screen_kind::texture_packs:
+        case screen_kind::language:
+        case screen_kind::achievements:
+        case screen_kind::statistics:
+            add_full(menu_action::back, "Done", 6.5F);
+            break;
+        case screen_kind::dead:
+            add_full(menu_action::respawn, "Respawn", 1.0F);
+            add_full(menu_action::quit_to_title, "Title Screen", 2.2F);
             break;
         case screen_kind::playing:
             break;
@@ -68,8 +248,36 @@ void apply_menu_action(screen_manager& screens, menu_action action) noexcept {
         case menu_action::multiplayer:
             screens.open_server_list();
             break;
+        case menu_action::texture_packs:
+            screens.open_texture_packs();
+            break;
         case menu_action::options:
             screens.open_options();
+            break;
+        case menu_action::open_video_settings:
+            screens.open_video_settings();
+            break;
+        case menu_action::open_controls:
+            screens.open_controls();
+            break;
+        case menu_action::open_language:
+            screens.open_language();
+            break;
+        case menu_action::create_world:
+        case menu_action::recreate_world:
+            screens.open_create_world();
+            break;
+        case menu_action::direct_connect:
+            screens.open_direct_connect();
+            break;
+        case menu_action::add_server:
+            screens.open_add_server();
+            break;
+        case menu_action::achievements:
+            screens.open_achievements();
+            break;
+        case menu_action::statistics:
+            screens.open_statistics();
             break;
         case menu_action::resume:
             screens.enter_game();
@@ -83,10 +291,85 @@ void apply_menu_action(screen_manager& screens, menu_action action) noexcept {
         case menu_action::back:
             screens.back();
             break;
-        case menu_action::none:
-        case menu_action::toggle_sound:
-        case menu_action::toggle_smooth_lighting:
+        default:
             break;
+    }
+}
+
+bool apply_option_action(game_options& opts, menu_action action) noexcept {
+    switch (action) {
+        case menu_action::cycle_music:
+            opts.music = cycle_quarter(opts.music);
+            return true;
+        case menu_action::cycle_sound:
+            opts.sound = cycle_quarter(opts.sound);
+            return true;
+        case menu_action::toggle_sound:
+            opts.sound = (opts.sound > 0.0F) ? 0.0F : 1.0F;
+            return true;
+        case menu_action::toggle_invert_y:
+            opts.invert_y_mouse = !opts.invert_y_mouse;
+            return true;
+        case menu_action::cycle_sensitivity:
+            opts.mouse_sensitivity = cycle_quarter(opts.mouse_sensitivity);
+            return true;
+        case menu_action::cycle_fov:
+            opts.fov = cycle_quarter(opts.fov);
+            return true;
+        case menu_action::cycle_difficulty:
+            opts.difficulty = (opts.difficulty + 1) & 3;
+            return true;
+        case menu_action::toggle_fancy_graphics:
+            opts.fancy_graphics = !opts.fancy_graphics;
+            return true;
+        case menu_action::cycle_view_distance:
+            opts.view_distance = (opts.view_distance + 1) & 3;
+            return true;
+        case menu_action::toggle_smooth_lighting:
+            opts.smooth_lighting = !opts.smooth_lighting;
+            return true;
+        case menu_action::cycle_performance:
+            opts.limit_framerate = (opts.limit_framerate + 1) % 3;
+            return true;
+        case menu_action::toggle_anaglyph:
+            opts.anaglyph_3d = !opts.anaglyph_3d;
+            return true;
+        case menu_action::toggle_bobbing:
+            opts.view_bobbing = !opts.view_bobbing;
+            return true;
+        case menu_action::cycle_gui_scale:
+            opts.gui_scale = (opts.gui_scale + 1) & 3;
+            return true;
+        case menu_action::toggle_advanced_gl:
+            opts.advanced_opengl = !opts.advanced_opengl;
+            return true;
+        case menu_action::cycle_brightness:
+            opts.brightness = cycle_quarter(opts.brightness);
+            return true;
+        case menu_action::toggle_clouds:
+            opts.clouds = !opts.clouds;
+            return true;
+        case menu_action::cycle_particles:
+            opts.particles = (opts.particles + 1) % 3;
+            return true;
+        default:
+            return false;
+    }
+}
+
+bool apply_create_world_action(create_world_config& cfg, menu_action action) noexcept {
+    switch (action) {
+        case menu_action::cycle_game_mode:
+            cfg.game_mode = (cfg.game_mode + 1) % 3;
+            return true;
+        case menu_action::toggle_structures:
+            cfg.generate_structures = !cfg.generate_structures;
+            return true;
+        case menu_action::cycle_world_type:
+            cfg.world_type = (cfg.world_type + 1) % 2;
+            return true;
+        default:
+            return false;
     }
 }
 
@@ -139,7 +422,6 @@ std::optional<std::int16_t> hit_test_inventory_slot(
     if (col < 0 || col >= 9 || row < 0 || row >= 4) {
         return std::nullopt;
     }
-    // Rows 0..2 are main inventory (slots 9..35), row 3 is hotbar (slots 0..8).
     if (row == 3) {
         return static_cast<std::int16_t>(col);
     }
@@ -167,7 +449,6 @@ protocol::pkt_window_click build_window_click_packet(
     return pkt;
 }
 
-
 bool save_options_txt(const std::string& path, const game_options& opts) {
     std::ofstream out(path, std::ios::out | std::ios::trunc);
     if (!out) return false;
@@ -175,10 +456,20 @@ bool save_options_txt(const std::string& path, const game_options& opts) {
     out << "sound:" << opts.sound << '\n';
     out << "invertYMouse:" << (opts.invert_y_mouse ? "true" : "false") << '\n';
     out << "mouseSensitivity:" << opts.mouse_sensitivity << '\n';
-    out << "viewDistance:" << opts.view_distance << '\n';
     out << "fov:" << opts.fov << '\n';
-    out << "ao:" << (opts.smooth_lighting ? "true" : "false") << '\n';
+    out << "gamma:" << opts.brightness << '\n';
+    out << "viewDistance:" << opts.view_distance << '\n';
     out << "guiScale:" << opts.gui_scale << '\n';
+    out << "particles:" << opts.particles << '\n';
+    out << "bobView:" << (opts.view_bobbing ? "true" : "false") << '\n';
+    out << "anaglyph3d:" << (opts.anaglyph_3d ? "true" : "false") << '\n';
+    out << "advancedOpengl:" << (opts.advanced_opengl ? "true" : "false") << '\n';
+    out << "fpsLimit:" << opts.limit_framerate << '\n';
+    out << "difficulty:" << opts.difficulty << '\n';
+    out << "fancyGraphics:" << (opts.fancy_graphics ? "true" : "false") << '\n';
+    out << "ao:" << (opts.smooth_lighting ? "true" : "false") << '\n';
+    out << "clouds:" << (opts.clouds ? "true" : "false") << '\n';
+    out << "lang:" << opts.lang << '\n';
     return static_cast<bool>(out);
 }
 
@@ -191,14 +482,24 @@ bool load_options_txt(const std::string& path, game_options& opts) {
         if (pos == std::string::npos) continue;
         const std::string key = line.substr(0, pos);
         const std::string val = line.substr(pos + 1);
-        if (key == "music") opts.music = std::stof(val);
-        else if (key == "sound") opts.sound = std::stof(val);
+        if (key == "music") (void)parse_float_safe(val, opts.music);
+        else if (key == "sound") (void)parse_float_safe(val, opts.sound);
         else if (key == "invertYMouse") opts.invert_y_mouse = (val == "true");
-        else if (key == "mouseSensitivity") opts.mouse_sensitivity = std::stof(val);
-        else if (key == "viewDistance") opts.view_distance = std::stoi(val);
-        else if (key == "fov") opts.fov = std::stof(val);
+        else if (key == "mouseSensitivity") (void)parse_float_safe(val, opts.mouse_sensitivity);
+        else if (key == "fov") (void)parse_float_safe(val, opts.fov);
+        else if (key == "gamma") (void)parse_float_safe(val, opts.brightness);
+        else if (key == "viewDistance") (void)parse_int_safe(val, opts.view_distance);
+        else if (key == "guiScale") (void)parse_int_safe(val, opts.gui_scale);
+        else if (key == "particles") (void)parse_int_safe(val, opts.particles);
+        else if (key == "bobView") opts.view_bobbing = (val == "true");
+        else if (key == "anaglyph3d") opts.anaglyph_3d = (val == "true");
+        else if (key == "advancedOpengl") opts.advanced_opengl = (val == "true");
+        else if (key == "fpsLimit") (void)parse_int_safe(val, opts.limit_framerate);
+        else if (key == "difficulty") (void)parse_int_safe(val, opts.difficulty);
+        else if (key == "fancyGraphics") opts.fancy_graphics = (val == "true");
         else if (key == "ao") opts.smooth_lighting = (val == "true");
-        else if (key == "guiScale") opts.gui_scale = std::stoi(val);
+        else if (key == "clouds") opts.clouds = (val == "true");
+        else if (key == "lang" && !val.empty()) opts.lang = val;
     }
     return true;
 }
@@ -251,28 +552,67 @@ bool load_servers_dat(const std::string& path, std::vector<server_entry>& server
 }
 
 std::vector<std::string> scan_world_directories(const std::string& worlds_root) {
-    std::vector<std::string> names;
+    std::vector<std::string> out;
     std::error_code ec;
-    if (!std::filesystem::exists(worlds_root, ec)) {
-        return names;
+    if (!std::filesystem::exists(worlds_root, ec) || !std::filesystem::is_directory(worlds_root, ec)) {
+        return out;
     }
     for (const auto& entry : std::filesystem::directory_iterator(worlds_root, ec)) {
         if (entry.is_directory(ec)) {
-            names.push_back(entry.path().filename().string());
+            out.push_back(entry.path().filename().string());
         }
     }
-    std::sort(names.begin(), names.end());
-    return names;
+    std::sort(out.begin(), out.end());
+    return out;
+}
+
+std::string sanitize_world_folder_name(const std::string& name) {
+    std::string out;
+    out.reserve(name.size());
+    for (const char ch : name) {
+        const auto u = static_cast<unsigned char>(ch);
+        if (std::isalnum(u) || ch == '_' || ch == '-' || ch == ' ') {
+            out.push_back(ch);
+        } else {
+            out.push_back('_');
+        }
+    }
+    while (!out.empty() && (out.back() == ' ' || out.back() == '.')) {
+        out.pop_back();
+    }
+    if (out.empty()) {
+        return "New World";
+    }
+    return out;
+}
+
+bool create_world_directory(const std::string& worlds_root, const std::string& folder_name) {
+    std::error_code ec;
+    const std::string safe = sanitize_world_folder_name(folder_name);
+    const std::filesystem::path dir = std::filesystem::path(worlds_root) / safe;
+    std::filesystem::create_directories(dir, ec);
+    return !ec && std::filesystem::is_directory(dir, ec);
+}
+
+bool delete_world_directory(const std::string& worlds_root, const std::string& folder_name) {
+    std::error_code ec;
+    const std::string safe = sanitize_world_folder_name(folder_name);
+    const std::filesystem::path dir = std::filesystem::path(worlds_root) / safe;
+    if (!std::filesystem::exists(dir, ec)) {
+        return false;
+    }
+    (void)std::filesystem::remove_all(dir, ec);
+    return !ec;
 }
 
 int container_slot_count(container_kind kind) noexcept {
     switch (kind) {
         case container_kind::inventory:  return 36;
-        case container_kind::crafting:   return 10;  // 9 grid + 1 output
-        case container_kind::furnace:    return 3;   // input + fuel + output
+        case container_kind::crafting:   return 10;
+        case container_kind::furnace:    return 3;
         case container_kind::chest:      return 27;
         case container_kind::enchanting: return 1;
-        case container_kind::brewing:    return 4;   // 3 bottles + 1 ingredient
+        case container_kind::brewing:    return 4;
     }
     return 0;
 }

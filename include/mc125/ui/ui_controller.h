@@ -22,6 +22,49 @@ enum class menu_action : std::uint8_t {
     toggle_sound = 7,
     toggle_smooth_lighting = 8,
     back = 9,
+    texture_packs = 10,
+    quit_game = 11,
+    // Pause menu
+    achievements = 12,
+    statistics = 13,
+    // World select
+    play_selected_world = 14,
+    create_world = 15,
+    rename_world = 16,
+    delete_world = 17,
+    recreate_world = 18,
+    // Create world
+    cycle_game_mode = 19,
+    toggle_structures = 20,
+    cycle_world_type = 21,
+    confirm_create_world = 22,
+    // Multiplayer / server list
+    join_server = 23,
+    direct_connect = 24,
+    add_server = 25,
+    delete_server = 26,
+    refresh_servers = 27,
+    // Options
+    cycle_music = 28,
+    cycle_sound = 29,
+    toggle_invert_y = 30,
+    cycle_sensitivity = 31,
+    cycle_fov = 32,
+    cycle_difficulty = 33,
+    open_video_settings = 34,
+    open_controls = 35,
+    open_language = 36,
+    // Video settings
+    toggle_fancy_graphics = 37,
+    cycle_view_distance = 38,
+    cycle_performance = 39,
+    toggle_anaglyph = 40,
+    toggle_bobbing = 41,
+    cycle_gui_scale = 42,
+    toggle_advanced_gl = 43,
+    cycle_brightness = 44,
+    toggle_clouds = 45,
+    cycle_particles = 46,
 };
 
 struct ui_button {
@@ -37,13 +80,56 @@ struct ui_button {
     }
 };
 
+// Vanilla MC 1.2.5 options.txt persistence.
+struct game_options {
+    float music{1.0F};
+    float sound{1.0F};
+    bool invert_y_mouse{false};
+    float mouse_sensitivity{0.5F};
+    int view_distance{1};        // 0=Far, 1=Normal, 2=Short, 3=Tiny
+    float fov{0.0F};             // 0.0 -> Normal (70 deg), 1.0 -> Quake Pro (110 deg)
+    bool smooth_lighting{true};  // ao
+    int gui_scale{0};            // 0=Auto, 1=Small, 2=Normal, 3=Large
+    bool fancy_graphics{true};
+    bool view_bobbing{true};
+    bool anaglyph_3d{false};
+    bool advanced_opengl{false};
+    int difficulty{2};           // 0=Peaceful, 1=Easy, 2=Normal, 3=Hard
+    int limit_framerate{1};      // 0=Max FPS, 1=Balanced, 2=Power saver
+    float brightness{0.5F};      // gamma (0.0=Moody .. 1.0=Bright)
+    bool clouds{true};
+    int particles{0};            // 0=All, 1=Decreased, 2=Minimal
+    std::string lang{"en_US"};
+};
+
+// Create New World configuration matching vanilla MC 1.2.5 GuiCreateWorld.
+struct create_world_config {
+    std::string name{"New World"};
+    std::string seed{};
+    int game_mode{0};            // 0=Survival, 1=Creative, 2=Hardcore
+    bool generate_structures{true};
+    int world_type{0};           // 0=Default, 1=Superflat
+};
+
 // Generates centered clickable buttons for the active menu screen.
-[[nodiscard]] std::vector<ui_button> layout_screen_buttons(screen_kind screen,
-                                                           float viewport_w,
-                                                           float viewport_h);
+// When opts/cw are provided, option and create-world buttons display live values.
+[[nodiscard]] std::vector<ui_button> layout_screen_buttons(
+    screen_kind screen,
+    float viewport_w,
+    float viewport_h,
+    const game_options* opts = nullptr,
+    const create_world_config* cw = nullptr);
 
 // Applies a menu_action directly to screen_manager.
 void apply_menu_action(screen_manager& screens, menu_action action) noexcept;
+
+// Mutates game_options for option/video-setting toggle & cycle actions.
+// Returns true if game_options changed.
+bool apply_option_action(game_options& opts, menu_action action) noexcept;
+
+// Mutates create_world_config for create-world toggle & cycle actions.
+// Returns true if create_world_config changed.
+bool apply_create_world_action(create_world_config& cfg, menu_action action) noexcept;
 
 // Interactive chat text input buffer backed by chat_manager sanitization rules.
 class chat_input {
@@ -81,19 +167,6 @@ private:
     std::int8_t item_count,
     std::int16_t item_damage) noexcept;
 
-
-// Vanilla MC 1.2.5 options.txt persistence.
-struct game_options {
-    float music{1.0F};
-    float sound{1.0F};
-    bool invert_y_mouse{false};
-    float mouse_sensitivity{0.5F};
-    int view_distance{1};        // 0=far, 1=normal, 2=short, 3=tiny
-    float fov{0.0F};             // 0.0 -> 70 deg, 1.0 -> 110 deg
-    bool smooth_lighting{true};  // ao
-    int gui_scale{0};
-};
-
 [[nodiscard]] bool save_options_txt(const std::string& path, const game_options& opts);
 [[nodiscard]] bool load_options_txt(const std::string& path, game_options& opts);
 
@@ -106,8 +179,11 @@ struct server_entry {
 [[nodiscard]] bool save_servers_dat(const std::string& path, const std::vector<server_entry>& servers);
 [[nodiscard]] bool load_servers_dat(const std::string& path, std::vector<server_entry>& servers);
 
-// Scans a worlds directory (e.g. "./worlds") and returns sorted subdirectory names.
+// World directory management (e.g. "./saves").
 [[nodiscard]] std::vector<std::string> scan_world_directories(const std::string& worlds_root);
+[[nodiscard]] std::string sanitize_world_folder_name(const std::string& name);
+[[nodiscard]] bool create_world_directory(const std::string& worlds_root, const std::string& folder_name);
+[[nodiscard]] bool delete_world_directory(const std::string& worlds_root, const std::string& folder_name);
 
 // Interactive container overlay kinds (matching vanilla MC 1.2.5 stations).
 enum class container_kind : std::uint8_t {

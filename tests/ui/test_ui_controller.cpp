@@ -8,7 +8,7 @@ using namespace mc125::ui;
 TEST(UiControllerTest, LayoutButtonsAndApplyMenuActions) {
     screen_manager screens(screen_kind::title);
     const auto buttons = layout_screen_buttons(screens.current(), 854.0F, 480.0F);
-    ASSERT_EQ(buttons.size(), 3U);
+    ASSERT_EQ(buttons.size(), 5U);
     EXPECT_TRUE(buttons[0].hit_test(427.0F, buttons[0].y + 10.0F));
     EXPECT_FALSE(buttons[0].hit_test(10.0F, 10.0F));
 
@@ -18,7 +18,7 @@ TEST(UiControllerTest, LayoutButtonsAndApplyMenuActions) {
     screens.enter_game();
     screens.toggle_pause();
     const auto paused_btns = layout_screen_buttons(screens.current(), 854.0F, 480.0F);
-    ASSERT_EQ(paused_btns.size(), 3U);
+    ASSERT_EQ(paused_btns.size(), 5U);
     apply_menu_action(screens, menu_action::options);
     EXPECT_EQ(screens.current(), screen_kind::options);
     apply_menu_action(screens, menu_action::back);
@@ -123,4 +123,65 @@ TEST(UiControllerTest, OptionsTxtServersDatWorldScanAndContainers) {
     std::filesystem::remove(opt_path);
     std::filesystem::remove(srv_path);
     std::filesystem::remove_all(worlds_dir);
+}
+
+TEST(UiControllerTest, FullMenusOptionsCreateWorldAndFolderHelpers) {
+    screen_manager screens(screen_kind::title);
+    apply_menu_action(screens, menu_action::singleplayer);
+    EXPECT_EQ(screens.current(), screen_kind::world_select);
+    EXPECT_EQ(layout_screen_buttons(screens.current(), 854.0F, 480.0F).size(), 6U);
+
+    apply_menu_action(screens, menu_action::create_world);
+    EXPECT_EQ(screens.current(), screen_kind::create_world);
+    create_world_config cw;
+    EXPECT_TRUE(apply_create_world_action(cw, menu_action::cycle_game_mode));
+    EXPECT_EQ(cw.game_mode, 1);
+    EXPECT_TRUE(apply_create_world_action(cw, menu_action::toggle_structures));
+    EXPECT_FALSE(cw.generate_structures);
+    EXPECT_TRUE(apply_create_world_action(cw, menu_action::cycle_world_type));
+    EXPECT_EQ(cw.world_type, 1);
+    const auto cw_btns = layout_screen_buttons(screens.current(), 854.0F, 480.0F, nullptr, &cw);
+    ASSERT_EQ(cw_btns.size(), 5U);
+    EXPECT_EQ(cw_btns[0].label, "Game Mode: Creative");
+    EXPECT_EQ(cw_btns[2].label, "World Type: Superflat");
+
+    apply_menu_action(screens, menu_action::back);
+    EXPECT_EQ(screens.current(), screen_kind::world_select);
+    apply_menu_action(screens, menu_action::back);
+    EXPECT_EQ(screens.current(), screen_kind::title);
+
+    apply_menu_action(screens, menu_action::options);
+    EXPECT_EQ(screens.current(), screen_kind::options);
+    game_options opts;
+    EXPECT_TRUE(apply_option_action(opts, menu_action::cycle_difficulty));
+    EXPECT_EQ(opts.difficulty, 3);
+    EXPECT_TRUE(apply_option_action(opts, menu_action::toggle_fancy_graphics));
+    EXPECT_FALSE(opts.fancy_graphics);
+    EXPECT_TRUE(apply_option_action(opts, menu_action::toggle_clouds));
+    EXPECT_FALSE(opts.clouds);
+    EXPECT_TRUE(apply_option_action(opts, menu_action::cycle_particles));
+    EXPECT_EQ(opts.particles, 1);
+
+    apply_menu_action(screens, menu_action::open_video_settings);
+    EXPECT_EQ(screens.current(), screen_kind::video_settings);
+    const auto vbtns = layout_screen_buttons(screens.current(), 854.0F, 480.0F, &opts);
+    ASSERT_EQ(vbtns.size(), 12U);
+    EXPECT_EQ(vbtns[0].label, "Graphics: Fast");
+
+    apply_menu_action(screens, menu_action::back);
+    EXPECT_EQ(screens.current(), screen_kind::options);
+    apply_menu_action(screens, menu_action::open_controls);
+    EXPECT_EQ(screens.current(), screen_kind::controls);
+    apply_menu_action(screens, menu_action::back);
+    apply_menu_action(screens, menu_action::open_language);
+    EXPECT_EQ(screens.current(), screen_kind::language);
+
+    EXPECT_EQ(sanitize_world_folder_name("My/Bad:World*Name "), "My_Bad_World_Name");
+    EXPECT_EQ(sanitize_world_folder_name("   "), "New World");
+    const std::string root = "/tmp/mc125_cw_test";
+    std::filesystem::remove_all(root);
+    EXPECT_TRUE(create_world_directory(root, "Test World!"));
+    EXPECT_TRUE(std::filesystem::is_directory(root + "/Test World_"));
+    EXPECT_TRUE(delete_world_directory(root, "Test World!"));
+    EXPECT_FALSE(std::filesystem::exists(root + "/Test World_"));
 }
