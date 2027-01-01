@@ -26,6 +26,7 @@ public:
 
     [[nodiscard]] bool connect_to(const std::string& host, std::uint16_t port);
     void close_socket() noexcept;
+    void shutdown_write() noexcept;
     [[nodiscard]] bool is_connected() const noexcept { return fd_ != invalid_socket_; }
 
     [[nodiscard]] bool has_readable_data(int timeout_ms = 0) const noexcept;

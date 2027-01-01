@@ -1,4 +1,5 @@
 #include "mc125/render/frustum.h"
+#include "mc125/render/render_backend.h"
 #include "mc125/render/renderer.h"
 
 #include <gtest/gtest.h>
@@ -230,4 +231,24 @@ TEST(RendererTest, FrustumCullsBehindAndOutsideAabbs) {
     EXPECT_FALSE(is_aabb_visible(f, -1.0F, -1.0F, 5.0F, 1.0F, 1.0F, 7.0F));      // behind camera
     EXPECT_FALSE(is_aabb_visible(f, 50.0F, -1.0F, -10.0F, 52.0F, 1.0F, -8.0F));  // far right
     EXPECT_FALSE(is_aabb_visible(f, -1.0F, -1.0F, -150.0F, 1.0F, 1.0F, -140.0F)); // beyond far plane
+}
+
+TEST(RendererTest, SelectsGraphicsApiWithVulkanFallback) {
+    using namespace mc125::render;
+    EXPECT_EQ(parse_requested_renderer("opengl"), requested_renderer::opengl);
+    EXPECT_EQ(parse_requested_renderer("vulkan"), requested_renderer::vulkan);
+    EXPECT_EQ(parse_requested_renderer("auto"), requested_renderer::auto_select);
+    EXPECT_FALSE(parse_requested_renderer("directx").has_value());
+
+    EXPECT_EQ(select_graphics_api(requested_renderer::opengl, true, true), graphics_api::opengl);
+    EXPECT_EQ(select_graphics_api(requested_renderer::vulkan, false, false), graphics_api::opengl);
+    EXPECT_EQ(select_graphics_api(requested_renderer::vulkan, true, false), graphics_api::opengl);
+    EXPECT_EQ(select_graphics_api(requested_renderer::vulkan, true, true), graphics_api::vulkan);
+    EXPECT_EQ(select_graphics_api(requested_renderer::auto_select, true, true), graphics_api::vulkan);
+    EXPECT_EQ(select_graphics_api(requested_renderer::auto_select, false, true), graphics_api::opengl);
+
+    auto backend = create_render_backend(graphics_api::opengl);
+    ASSERT_NE(backend, nullptr);
+    EXPECT_TRUE(backend->init(3, 3));
+    backend->shutdown();
 }

@@ -6,6 +6,7 @@
 #include "mc125/registries/items.h"
 #include "mc125/render/chunk_mesher.h"
 #include "mc125/render/mob_models.h"
+#include "mc125/render/render_backend.h"
 #include "mc125/render/renderer.h"
 #include "mc125/render/ui_mesh.h"
 #include "mc125/ui/ui_controller.h"
@@ -28,6 +29,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <thread>
 #include <cmath>
 #include <cstdint>
 #include <cstdlib>
@@ -410,6 +412,9 @@ int run_play(const std::string& host, std::uint16_t port, const std::string& use
         r.render_hud(opts.width, opts.height,
                      make_hud_state(session.hotbar(), session.player().health, session.player().food));
         window.swap_buffers();
+        if (!window.is_focused()) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(200));
+        }
         ++frames;
     }
 
@@ -956,6 +961,9 @@ int run_singleplayer(const std::string& world_dir, const play_options& opts) {
         }
         r.render_hud(opts.width, opts.height, hud_st);
         window.swap_buffers();
+        if (!window.is_focused()) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(200));
+        }
         const int ticks = world_clock.advance(static_cast<double>(dt));
         if (ticks > 0) {
             lw.advance_time(static_cast<std::int64_t>(ticks));
@@ -1111,7 +1119,7 @@ int main(int argc, char** argv) {
                   << "  mc125_client ping <host> <port>\n"
                   << "  mc125_client connect <host> <port> <username> [--max-packets N]\n"
                   << "  mc125_client play <host> <port> <username> [--assets <path>] [--width W] [--height H] [--max-frames N]\n"
-                  << "  mc125_client singleplayer <world_dir> [--seed S] [--terrain flat|procedural] [--assets <path>] [--width W] [--height H] [--max-frames N]\n";
+                  << "  mc125_client singleplayer <world_dir> [--seed S] [--terrain flat|procedural] [--assets <path>] [--width W] [--height H] [--max-frames N] [--renderer opengl|vulkan|auto]\n";
         return 2;
     }
 

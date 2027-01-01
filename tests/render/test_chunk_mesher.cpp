@@ -1,4 +1,5 @@
 #include "mc125/render/chunk_mesher.h"
+#include "mc125/render/parallel_mesher.h"
 
 #include <gtest/gtest.h>
 
@@ -239,4 +240,24 @@ TEST(ChunkMesherTest, BiomeTintCoversAll23VanillaBiomesInRange) {
     const auto jungle = mc125::render::biome_tint_for_id(21U);
     const auto desert = mc125::render::biome_tint_for_id(2U);
     EXPECT_GT(jungle.g, desert.g);
+}
+
+TEST(ChunkMesherTest, ParallelMesherMatchesSequentialOutput) {
+    using namespace mc125::render;
+    mc125::world::world_cache world;
+    std::vector<chunk_coord> coords;
+    for (int cx = 0; cx < 4; ++cx) {
+        world.apply_pre_chunk(pkt_pre_chunk{cx, 0, true});
+        const int bx = cx * 16;
+        world.apply_block_change(pkt_block_change{bx + 4, 10, 4, 1, 0});
+        world.apply_block_change(pkt_block_change{bx + 5, 10, 4, 2, 0});
+        coords.push_back(chunk_coord{cx, 0});
+    }
+    const auto par = build_chunk_meshes_parallel(world, coords, {}, 2);
+    ASSERT_EQ(par.size(), coords.size());
+    for (std::size_t i = 0; i < coords.size(); ++i) {
+        const auto seq = build_chunk_mesh(world, coords[i].x, coords[i].z);
+        EXPECT_EQ(par[i].vertices.size(), seq.vertices.size());
+        EXPECT_EQ(par[i].indices.size(), seq.indices.size());
+    }
 }

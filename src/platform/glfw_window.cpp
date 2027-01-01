@@ -238,6 +238,19 @@ void glfw_window::swap_buffers() noexcept {
 #endif
 }
 
+bool glfw_window::is_focused() const noexcept {
+#ifdef MC125_HAVE_GLFW
+    if (!window_) {
+        return false;
+    }
+    auto* win = static_cast<GLFWwindow*>(window_);
+    return glfwGetWindowAttrib(win, GLFW_FOCUSED) != 0 &&
+           glfwGetWindowAttrib(win, GLFW_ICONIFIED) == 0;
+#else
+    return true;
+#endif
+}
+
 void glfw_window::set_cursor_captured(bool captured) noexcept {
     if (cursor_captured_ == captured) {
         return;

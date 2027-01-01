@@ -64,6 +64,16 @@ tcp_client& tcp_client::operator=(tcp_client&& other) noexcept {
     return *this;
 }
 
+void tcp_client::shutdown_write() noexcept {
+    if (fd_ != invalid_socket_) {
+#ifdef _WIN32
+        (void)::shutdown(static_cast<SOCKET>(fd_), SD_SEND);
+#else
+        (void)::shutdown(fd_, SHUT_WR);
+#endif
+    }
+}
+
 void tcp_client::close_socket() noexcept {
     if (fd_ != invalid_socket_) {
 #ifdef _WIN32

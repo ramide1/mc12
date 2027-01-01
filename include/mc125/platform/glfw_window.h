@@ -20,6 +20,7 @@ public:
     [[nodiscard]] bool create(int width, int height, const std::string& title) noexcept;
     void destroy() noexcept;
     [[nodiscard]] bool should_close() const noexcept;
+    [[nodiscard]] bool is_focused() const noexcept;
     void poll_events(input::input_state& state) noexcept;
     void swap_buffers() noexcept;
     void set_cursor_captured(bool captured) noexcept;
