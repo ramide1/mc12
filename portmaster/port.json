@@ -1,0 +1,31 @@
+{
+  "version": 2,
+  "name": "mc125.zip",
+  "items": [
+    "MC125.sh",
+    "mc125"
+  ],
+  "items_opt": [],
+  "attr": {
+    "title": "MC125 (Native 1.2.5)",
+    "porter": [
+      "ramide1"
+    ],
+    "desc": "Native C++17 clean-room client for Minecraft 1.2.5 (protocol 29, Anvil 19133) with OpenGL ES 3.0 and zero JVM/Weston overhead. Requires user-supplied Minecraft 1.2.5 files.",
+    "inst": "Copy your own Minecraft 1.2.5 client JAR and resources into ports/mc125/assets/ (or run scripts/extract_user_assets.py on PC). Optional: create ports/mc125/server.txt containing host:port for multiplayer over Wi-Fi.",
+    "inst_md": "Copy your own **Minecraft 1.2.5** client files into `ports/mc125/assets/`.\n\nOptional multiplayer: create `ports/mc125/server.txt` with `host:port` (e.g. `192.168.1.10:25565`).",
+    "genres": [
+      "other"
+    ],
+    "image": {},
+    "rtr": false,
+    "exp": true,
+    "runtime": [],
+    "reqs": [
+      "analog_2"
+    ],
+    "arch": [
+      "aarch64"
+    ]
+  }
+}

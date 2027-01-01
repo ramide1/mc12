@@ -82,8 +82,9 @@ struct hud_state {
 [[nodiscard]] mat4 make_view_matrix(const camera& cam) noexcept;
 [[nodiscard]] mat4 multiply_mat4(const mat4& a, const mat4& b) noexcept;
 
-// Generates GLSL shader pair tailored to the negotiated OpenGL 3.x/4.x version.
-[[nodiscard]] core_shader_source make_core_shader_source(int gl_major, int gl_minor);
+// Generates GLSL shader pair tailored to the negotiated OpenGL 3.x/4.x or GL ES 3.0 version.
+[[nodiscard]] core_shader_source make_core_shader_source(
+    int gl_major, int gl_minor, bool use_gles = false);
 
 class renderer {
 public:

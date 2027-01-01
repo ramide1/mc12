@@ -54,6 +54,12 @@ TEST(RendererTest, GeneratesVersionMatchedCoreShaders) {
 
     const auto s46 = make_core_shader_source(4, 6);
     EXPECT_NE(s46.vertex.find("#version 330 core"), std::string::npos);
+
+    const auto gles3 = make_core_shader_source(3, 0, true);
+    EXPECT_NE(gles3.vertex.find("#version 300 es"), std::string::npos);
+    EXPECT_NE(gles3.vertex.find("precision highp float;"), std::string::npos);
+    EXPECT_NE(gles3.fragment.find("#version 300 es"), std::string::npos);
+    EXPECT_NE(gles3.fragment.find("precision mediump float;"), std::string::npos);
 }
 
 TEST(RendererTest, RenderFrameCountsIndexedVerticesHeadlessly) {

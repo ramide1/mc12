@@ -11,6 +11,7 @@ option(MC125_ENABLE_GLFW "Enable GLFW windowing, OpenGL context, and keyboard/mo
 option(MC125_ENABLE_SDL3_GAMEPAD "Enable SDL3 strictly for gamepad/controller compatibility" OFF)
 option(MC125_ENABLE_OPENAL "Enable OpenAL audio output backend" ON)
 option(MC125_ENABLE_VORBIS "Enable libvorbisfile OGG decoding" ON)
+option(MC125_USE_GLES "Target OpenGL ES 3.0 shaders for ARM/RK3326 handhelds (e.g. R36S)" OFF)
 
 add_library(mc125_compiler_flags INTERFACE)
 if(MSVC)
@@ -158,6 +159,9 @@ add_library(mc125_render STATIC
     src/render/ui_mesh.cpp
 )
 target_include_directories(mc125_render PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
+if(MC125_USE_GLES)
+    target_compile_definitions(mc125_render PUBLIC MC125_USE_GLES)
+endif()
 target_link_libraries(mc125_render
     PUBLIC mc125_world_state mc125_registries mc125_assets
     PRIVATE mc125_compiler_flags

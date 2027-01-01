@@ -271,10 +271,15 @@ mat4 make_view_matrix(const camera& cam) noexcept {
     return multiply_mat4(multiply_mat4(rot_x, rot_y), trans);
 }
 
-core_shader_source make_core_shader_source(int gl_major, int gl_minor) {
-    const std::string ver = glsl_version_directive(gl_major, gl_minor);
+core_shader_source make_core_shader_source(int gl_major, int gl_minor, bool use_gles) {
+    const std::string vs_header = use_gles
+        ? std::string("#version 300 es\nprecision highp float;\n")
+        : glsl_version_directive(gl_major, gl_minor);
+    const std::string fs_header = use_gles
+        ? std::string("#version 300 es\nprecision mediump float;\n")
+        : vs_header;
     core_shader_source src;
-    src.vertex = ver +
+    src.vertex = vs_header +
         "in vec3 a_pos;\n"
         "in vec2 a_uv;\n"
         "in float a_shade;\n"
@@ -286,7 +291,7 @@ core_shader_source make_core_shader_source(int gl_major, int gl_minor) {
         "    v_shade = a_shade;\n"
         "    gl_Position = u_mvp * vec4(a_pos, 1.0);\n"
         "}\n";
-    src.fragment = ver +
+    src.fragment = fs_header +
         "in vec2 v_uv;\n"
         "in float v_shade;\n"
         "uniform sampler2D u_tex;\n"
@@ -360,7 +365,12 @@ bool renderer::init_core_pipeline() noexcept {
 
     core_shader_source src;
     try {
-        src = make_core_shader_source(gl_major_, gl_minor_);
+#ifdef MC125_USE_GLES
+        constexpr bool k_use_gles = true;
+#else
+        constexpr bool k_use_gles = false;
+#endif
+        src = make_core_shader_source(gl_major_, gl_minor_, k_use_gles);
     } catch (...) {
         return false;
     }
