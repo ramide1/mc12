@@ -678,7 +678,15 @@ int run_singleplayer(const std::string& world_dir, const play_options& opts) {
     mc125::audio::sound_engine sound;
     sound.set_master_volume(sp_opts.sound);
     sound.set_backend(mc125::audio::create_default_audio_backend());
+    mc125::assets::image_rgba8 terrain_atlas_fx;
+    bool has_terrain_atlas_fx = false;
     if (const auto asset_zip = mc125::assets::zip_reader::open_file(opts.assets_path.empty() ? find_portable_assets() : opts.assets_path); asset_zip.has_value()) {
+        if (const auto tbytes = asset_zip->read_entry("terrain.png"); tbytes.has_value()) {
+            if (auto timg = mc125::assets::decode_png_rgba8(*tbytes); timg.has_value()) {
+                terrain_atlas_fx = std::move(*timg);
+                has_terrain_atlas_fx = true;
+            }
+        }
         if (r.load_terrain_from_zip(*asset_zip)) {
             std::cout << "Loaded terrain.png: " << r.terrain_width()
                       << "x" << r.terrain_height() << '\n';
@@ -899,6 +907,15 @@ int run_singleplayer(const std::string& world_dir, const play_options& opts) {
 
         if (toggle_craft_edge) {
             station_mode = (station_mode == 0U) ? 2U : 0U;
+            if (station_mode == 2U) {
+                for (std::size_t si = 0U; si < mc125::world::hotbar::slot_count; ++si) {
+                    full_inv.set_slot(mc125::world::player_inventory::main_slot_count + si, hotbar.at(si));
+                }
+            } else {
+                for (std::size_t si = 0U; si < mc125::world::hotbar::slot_count; ++si) {
+                    hotbar.set_slot(si, full_inv.at(mc125::world::player_inventory::main_slot_count + si));
+                }
+            }
         }
         if (craft_edge && (station_mode == 2U || station_mode == 3U) && !hotbar.selected().empty()) {
             const int gsize = static_cast<int>(station_mode);
@@ -946,6 +963,41 @@ int run_singleplayer(const std::string& world_dir, const play_options& opts) {
                     sound.play(mc125::audio::sound_event::pickup);
                 }
                 bobber_active = false;
+            }
+        }
+        if (break_edge && station_mode == 0U) {
+            const double yaw_m = static_cast<double>(cam_yaw) * (static_cast<double>(pi_f) / 180.0);
+            const double pitch_m = static_cast<double>(cam_pitch) * (static_cast<double>(pi_f) / 180.0);
+            const double cos_pm = std::cos(pitch_m);
+            const double dx_m = -std::sin(yaw_m) * cos_pm;
+            const double dy_m = std::sin(pitch_m);
+            const double dz_m = std::cos(yaw_m) * cos_pm;
+            for (const auto& mob : mobs.all()) {
+                const double vx = mob.x - cam_x;
+                const double vy = (mob.y + 0.8) - cam_y;
+                const double vz = mob.z - cam_z;
+                const double dist = std::sqrt(vx * vx + vy * vy + vz * vz);
+                if (dist > 0.1 && dist <= 3.5) {
+                    const double dot = (vx * dx_m + vy * dy_m + vz * dz_m) / dist;
+                    if (dot > 0.90) {
+                        const auto mid = mob.entity_id;
+                        const auto mtype = mob.type;
+                        const double mx = mob.x;
+                        const double my = mob.y;
+                        const double mz = mob.z;
+                        (void)mobs.apply_knockback(mid, dx_m, dz_m, 0.45);
+                        const bool killed = mobs.damage(mid, 4);
+                        sound.play_at(mc125::audio::sound_event::hurt,
+                                      static_cast<float>(mx), static_cast<float>(my), static_cast<float>(mz));
+                        if (killed) {
+                            player_xp_total += mc125::world::mob_xp_drop(mtype);
+                            for (const auto& drop : mc125::world::mob_loot_drops(mtype)) {
+                                (void)item_drops.spawn(mx, my + 0.5, mz, drop.item_id, drop.count);
+                            }
+                        }
+                        break;
+                    }
+                }
             }
         }
         if (!input.primary_action) {
@@ -1211,6 +1263,7 @@ int run_singleplayer(const std::string& world_dir, const play_options& opts) {
         sp_hud_vk.armor = armor_pts;
         sp_hud_vk.xp_level = xp_lvl;
         sp_hud_vk.xp_progress = xp_prog;
+        sp_hud_vk.cursor_item_id = full_inv.cursor().empty() ? std::int16_t{-1} : full_inv.cursor().item_id;
         sp_hud_vk.station_open = (station_mode != 0U);
         sp_hud_vk.station_grid_size = station_mode;
         if (use_vk) {
@@ -1228,6 +1281,11 @@ int run_singleplayer(const std::string& world_dir, const play_options& opts) {
             r.set_world_time(lw.time());
             r.set_fog_state(eye_in_water, eye_in_lava, static_cast<float>(render_dist * 16));
             (void)r.update_lightmap_texture(lw.time(), 0.0F);
+            if (has_terrain_atlas_fx && (frames % 4U) == 0U) {
+                mc125::render::patch_terrain_atlas_fx(
+                    terrain_atlas_fx, static_cast<std::uint32_t>(lw.time()));
+                (void)r.upload_terrain_texture(terrain_atlas_fx);
+            }
             r.render_frame(opts.width, opts.height, cam, frame_meshes);
         }
         auto hud_st = make_hud_state(hotbar);
@@ -1236,6 +1294,7 @@ int run_singleplayer(const std::string& world_dir, const play_options& opts) {
         hud_st.armor = armor_pts;
         hud_st.xp_level = xp_lvl;
         hud_st.xp_progress = xp_prog;
+        hud_st.cursor_item_id = full_inv.cursor().empty() ? std::int16_t{-1} : full_inv.cursor().item_id;
         hud_st.station_open = (station_mode != 0U);
         sound.set_listener(static_cast<float>(player.x), static_cast<float>(player.y + 1.62), static_cast<float>(player.z), cam_yaw, cam_pitch);
         (void)sound.flush();

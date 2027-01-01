@@ -4,6 +4,7 @@
 #include "mc125/nbt/nbt.h"
 #include "mc125/rng/java_random.h"
 #include "mc125/storage/anvil_region.h"
+#include "mc125/world/worldgen.h"
 
 #include <algorithm>
 #include <cmath>
@@ -142,11 +143,16 @@ void local_world::generate_terrain_chunk(std::int32_t chunk_x, std::int32_t chun
     const std::int32_t ox = chunk_x * 16;
     const std::int32_t oz = chunk_z * 16;
     constexpr int sea_level = 62;
+    auto* col_mut = const_cast<chunk_column*>(world_.find_chunk(chunk_x, chunk_z));
 
     for (int lz = 0; lz < 16; ++lz) {
         for (int lx = 0; lx < 16; ++lx) {
             const std::int32_t wx = ox + lx;
             const std::int32_t wz = oz + lz;
+            if (col_mut != nullptr) {
+                col_mut->biomes[static_cast<std::size_t>(lz * 16 + lx)] =
+                    sample_genlayer_biome(seed_, wx, wz);
+            }
 
             const double n1 = value_noise_2d(seed_, static_cast<double>(wx) / 32.0,
                                              static_cast<double>(wz) / 32.0);

@@ -98,6 +98,7 @@ struct hud_state {
     int armor{0};                       // 0..20
     float xp_progress{0.0F};            // [0, 1]
     int xp_level{0};
+    std::int16_t cursor_item_id{-1};
     bool station_open{false};
     std::uint8_t station_grid_size{0};  // 2=2x2, 3=3x3, 4=furnace, 5=chest(27)
     bool furnace_burning{false};
