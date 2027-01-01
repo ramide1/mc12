@@ -1,5 +1,6 @@
 #include "mc125/render/frustum.h"
 #include "mc125/render/render_backend.h"
+#include "mc125/render/vulkan_backend.h"
 #include "mc125/render/renderer.h"
 
 #include <gtest/gtest.h>
@@ -269,4 +270,18 @@ TEST(RendererTest, RenderOverlayCountsVerticesHeadlessly) {
     ov.indices = {0, 1, 2, 0, 2, 3};
     r.render_overlay(854, 480, ov);
     EXPECT_EQ(r.last_hud_vertices(), base + 6U);
+}
+
+TEST(RendererTest, VulkanBackendProbesWithoutCrash) {
+    mc125::render::vulkan_render_backend vk;
+    EXPECT_EQ(vk.api(), mc125::render::graphics_api::vulkan);
+    const bool probed = mc125::render::vulkan_render_backend::probe_support();
+#ifndef MC125_HAVE_VULKAN
+    EXPECT_FALSE(probed);
+    EXPECT_FALSE(vk.init(1, 2));
+#else
+    (void)probed;
+#endif
+    vk.shutdown();
+    EXPECT_EQ(vk.last_draw_vertices(), 0U);
 }

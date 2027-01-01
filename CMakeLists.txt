@@ -13,6 +13,7 @@ option(MC125_ENABLE_SDL2 "Enable SDL2 KMSDRM/EGL windowing and GameController ba
 option(MC125_ENABLE_OPENAL "Enable OpenAL audio output backend" ON)
 option(MC125_ENABLE_VORBIS "Enable libvorbisfile OGG decoding" ON)
 option(MC125_USE_GLES "Target OpenGL ES 3.0 shaders for ARM/RK3326 handhelds (e.g. R36S)" OFF)
+option(MC125_ENABLE_VULKAN "Enable optional Vulkan 1.2+ render backend" OFF)
 
 add_library(mc125_compiler_flags INTERFACE)
 if(MSVC)
@@ -155,6 +156,7 @@ target_link_libraries(mc125_world_state
 add_library(mc125_render STATIC
     src/render/chunk_mesher.cpp
     src/render/renderer.cpp
+    src/render/vulkan_backend.cpp
     src/render/mob_models.cpp
     src/render/bitmap_font.cpp
     src/render/ui_mesh.cpp
@@ -162,6 +164,11 @@ add_library(mc125_render STATIC
 target_include_directories(mc125_render PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
 if(MC125_USE_GLES)
     target_compile_definitions(mc125_render PUBLIC MC125_USE_GLES)
+endif()
+if(MC125_ENABLE_VULKAN)
+    find_package(Vulkan REQUIRED)
+    target_compile_definitions(mc125_render PUBLIC MC125_HAVE_VULKAN)
+    target_link_libraries(mc125_render PUBLIC Vulkan::Vulkan)
 endif()
 target_link_libraries(mc125_render
     PUBLIC mc125_world_state mc125_registries mc125_assets

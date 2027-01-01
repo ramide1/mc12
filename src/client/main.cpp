@@ -182,6 +182,7 @@ struct play_options {
     std::size_t max_frames{0};
     std::int64_t seed{0};
     std::string terrain{"procedural"};
+    bool start_on_title{false};
 };
 
 std::string load_portable_username(const std::filesystem::path& path) {
@@ -559,7 +560,7 @@ int run_singleplayer(const std::string& world_dir, const play_options& opts) {
     std::map<std::tuple<std::int32_t, std::int32_t, std::int32_t>, mc125::world::brewing_stand_state> brewing_stands;
     std::int32_t current_dim = 0;
     int portal_cooldown = 0;
-    mc125::ui::screen_manager screens(mc125::ui::screen_kind::playing);
+    mc125::ui::screen_manager screens(opts.start_on_title ? mc125::ui::screen_kind::title : mc125::ui::screen_kind::playing);
     mc125::ui::chat_manager chat_log;
     mc125::ui::chat_input chat_in;
     mc125::ui::game_options sp_opts;
@@ -1182,6 +1183,7 @@ int main(int argc, char** argv) {
         play_options opts;
         opts.username = load_portable_username("username.txt");
         opts.assets_path = find_portable_assets();
+        opts.start_on_title = true;
         std::error_code ec;
         std::filesystem::create_directories("saves/world", ec);
         std::cout << "Starting offline mode as " << opts.username
