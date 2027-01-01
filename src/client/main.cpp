@@ -39,6 +39,7 @@
 #include <algorithm>
 #include <chrono>
 #include <thread>
+#include <cctype>
 #include <cmath>
 #include <cstdint>
 #include <cstdlib>
@@ -790,6 +791,18 @@ int run_singleplayer(const std::string& world_dir, const play_options& opts) {
                 (void)chat_in.submit(chat_log);
             }
         }
+        if (screens.current() == mc125::ui::screen_kind::controls &&
+            sp_rebinding_idx.has_value() && !input.typed_chars.empty()) {
+            const char ch = input.typed_chars.front();
+            const auto u = static_cast<unsigned char>(ch);
+            if (u >= 0x20U && u != 0x7FU && *sp_rebinding_idx < sp_keybinds.size()) {
+                auto& kb = sp_keybinds[*sp_rebinding_idx];
+                const char up = static_cast<char>(std::toupper(u));
+                kb.key_name = (ch == ' ') ? std::string("SPACE") : std::string(1U, up);
+                kb.key_code = static_cast<int>(up);
+                sp_rebinding_idx.reset();
+            }
+        }
         if (!screens.captures_cursor() && !chat_in.is_open() &&
             (screens.current() == mc125::ui::screen_kind::create_world ||
              screens.current() == mc125::ui::screen_kind::direct_connect ||
@@ -918,6 +931,32 @@ int run_singleplayer(const std::string& world_dir, const play_options& opts) {
                             return run_singleplayer("saves/" + chosen, opts);
                         }
                         screens.enter_game();
+                        break;
+                    }
+                    if (btn.action == mc125::ui::menu_action::rename_world) {
+                        sp_worlds = mc125::ui::scan_world_directories("saves");
+                        if (!sp_worlds.empty()) {
+                            const std::size_t idx = std::min(sp_selected_world, sp_worlds.size() - 1U);
+                            const std::string& old_name = sp_worlds[idx];
+                            const std::string new_name = mc125::ui::sanitize_world_folder_name(old_name + "_renamed");
+                            std::error_code ec;
+                            std::filesystem::rename("saves/" + old_name, "saves/" + new_name, ec);
+                            if (!ec) {
+                                sp_worlds = mc125::ui::scan_world_directories("saves");
+                                sp_selected_world = 0U;
+                            }
+                        }
+                        break;
+                    }
+                    if (screens.current() == mc125::ui::screen_kind::add_server &&
+                        btn.action == mc125::ui::menu_action::back &&
+                        btn.label == "Done" && !sp_srv_ip_in.empty()) {
+                        const std::string sname = sp_srv_name_in.empty() ? sp_srv_ip_in : sp_srv_name_in;
+                        sp_servers.push_back(mc125::ui::server_entry{sname, sp_srv_ip_in});
+                        (void)mc125::ui::save_servers_dat("servers.dat", sp_servers);
+                        sp_srv_name_in.clear();
+                        sp_srv_ip_in.clear();
+                        mc125::ui::apply_menu_action(screens, btn.action);
                         break;
                     }
                     if (btn.action == mc125::ui::menu_action::delete_world) {
