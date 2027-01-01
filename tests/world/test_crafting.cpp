@@ -202,3 +202,22 @@ TEST(CraftingTest, MatchesDyesWoolAndMetadataSlabs) {
     EXPECT_EQ(slab_res->count, 6);
     EXPECT_EQ(slab_res->damage, 1);
 }
+
+TEST(CraftingTest, MatchesSmoothSandstoneAndLapisBlockUnpack) {
+    using namespace mc125::world;
+    crafting_grid g2(2, 2);
+    g2.cells = {24, 24, 24, 24};
+    auto r = match_crafting_recipe(g2);
+    ASSERT_TRUE(r.has_value());
+    EXPECT_EQ(r->item_id, 24);
+    EXPECT_EQ(r->count, 4);
+    EXPECT_EQ(r->damage, 2);
+
+    crafting_grid g1(2, 2);
+    g1.cells = {22, -1, -1, -1};
+    auto lapis = match_crafting_recipe(g1);
+    ASSERT_TRUE(lapis.has_value());
+    EXPECT_EQ(lapis->item_id, 351);
+    EXPECT_EQ(lapis->count, 9);
+    EXPECT_EQ(lapis->damage, 4);
+}

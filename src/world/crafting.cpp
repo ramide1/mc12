@@ -9,7 +9,7 @@ namespace {
 constexpr std::int16_t X = -1;
 
 // Vanilla MC 1.2.5 shaped recipes.
-constexpr std::array<crafting_recipe, 124> k_recipes{{
+constexpr std::array<crafting_recipe, 125> k_recipes{{
     // Basics
     {1, 1, {17, X, X, X, X, X, X, X, X}, item_stack{5, 4, 0}},          // planks
     {1, 2, {5, 5, X, X, X, X, X, X, X}, item_stack{280, 4, 0}},         // sticks
@@ -157,6 +157,7 @@ constexpr std::array<crafting_recipe, 124> k_recipes{{
     {3, 3, {45, X, X, 45, 45, X, 45, 45, 45}, item_stack{108, 4, 0}},   // brick stairs
     {3, 3, {98, X, X, 98, 98, X, 98, 98, 98}, item_stack{109, 4, 0}},   // stone brick stairs
     {3, 3, {112, X, X, 112, 112, X, 112, 112, 112}, item_stack{114, 4, 0}}, // nether brick stairs
+    {2, 2, {24, 24, 24, 24, X, X, X, X, X}, item_stack{24, 4, 2}},         // smooth sandstone
 }};
 
 bool matches_at(const crafting_grid& grid, const crafting_recipe& rec, int ox, int oy) noexcept {
@@ -232,6 +233,7 @@ std::optional<item_stack> match_crafting_recipe(const crafting_grid& grid) noexc
         if (a == 352) return item_stack{351, 3, 15}; // bone -> bone meal
         if (a == 37)  return item_stack{351, 2, 11}; // dandelion -> dandelion yellow
         if (a == 38)  return item_stack{351, 2, 1};  // rose -> rose red
+        if (a == 22)  return item_stack{351, 9, 4};  // lapis block -> lapis lazuli
     } else if (non_empty == 2) {
         if ((a == 265 && b == 318) || (a == 318 && b == 265)) return item_stack{259, 1, 0};  // flint & steel
         if ((a == 368 && b == 377) || (a == 377 && b == 368)) return item_stack{381, 1, 0};  // eye of ender

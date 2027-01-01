@@ -83,6 +83,7 @@ public:
     [[nodiscard]] bool send_use_entity(const protocol::pkt_use_entity& pkt);
     [[nodiscard]] bool send_entity_action(const protocol::pkt_entity_action& pkt);
     [[nodiscard]] bool send_enchant_item(const protocol::pkt_enchant_item& pkt);
+    [[nodiscard]] bool send_disconnect(const std::string& reason);
     void disconnect() noexcept { tcp_.close_socket(); }
 
     void set_callbacks(session_callbacks cb) { callbacks_ = std::move(cb); }

@@ -908,4 +908,9 @@ bool client_session::send_enchant_item(const protocol::pkt_enchant_item& pkt) {
     return frame.has_value() && tcp_.send_all(*frame);
 }
 
+bool client_session::send_disconnect(const std::string& reason) {
+    const auto frame = protocol::encode_disconnect(protocol::pkt_disconnect{reason});
+    return frame.has_value() && tcp_.send_all(*frame);
+}
+
 }  // namespace mc125::client

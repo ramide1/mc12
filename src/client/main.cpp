@@ -127,9 +127,11 @@ int run_connect(const std::string& host, std::uint16_t port, const std::string& 
               << " max_players=" << static_cast<int>(p.max_players) << '\n';
 
     std::size_t handled = 0;
+    bool server_disconnected = false;
     while (max_packets == 0U || handled < max_packets) {
         const auto status = session.poll_next_packet(err);
         if (status == mc125::client::poll_status::disconnected) {
+            server_disconnected = true;
             break;
         }
         if (status == mc125::client::poll_status::error) {
@@ -141,6 +143,10 @@ int run_connect(const std::string& host, std::uint16_t port, const std::string& 
             break;
         }
         ++handled;
+    }
+    if (!server_disconnected) {
+        (void)session.send_disconnect("Client finished");
+        session.disconnect();
     }
 
     std::cout << "Session summary: time=" << session.player().world_time
