@@ -3,6 +3,7 @@
 #include "mc125/client/tcp_client.h"
 #include "mc125/input/input_state.h"
 #include "mc125/platform/glfw_window.h"
+#include "mc125/registries/items.h"
 #include "mc125/render/chunk_mesher.h"
 #include "mc125/render/mob_models.h"
 #include "mc125/render/renderer.h"
@@ -768,8 +769,23 @@ int run_singleplayer(const std::string& world_dir, const play_options& opts) {
                         schedule_block_updates(hit->place_x, hit->place_y, hit->place_z);
                         mark_block_dirty(hit->place_x, hit->place_z);
                     }
+                } else if (lw.world().get_block_id(hit->x, hit->y, hit->z) == 84U) {
+                    const auto jkey = std::make_tuple(hit->x, hit->y, hit->z);
+                    auto& rp = lw.record_players()[jkey];
+                    if (rp.record_item_id > 0) {
+                        (void)hotbar.add_item(static_cast<std::int16_t>(rp.record_item_id), 1U);
+                        rp.record_item_id = 0;
+                        sound.play_at(mc125::audio::sound_event::ui_click, static_cast<float>(hit->x) + 0.5F, static_cast<float>(hit->y) + 0.5F, static_cast<float>(hit->z) + 0.5F);
+                    } else if (!hotbar.selected().empty() &&
+                               mc125::registries::get_item_info(hotbar.selected().item_id).category ==
+                                   mc125::registries::item_category::record) {
+                        rp.record_item_id = static_cast<std::int32_t>(hotbar.selected().item_id);
+                        (void)hotbar.consume_selected();
+                        sound.play_at(mc125::audio::sound_event::ui_click, static_cast<float>(hit->x) + 0.5F, static_cast<float>(hit->y) + 0.5F, static_cast<float>(hit->z) + 0.5F);
+                    }
                 } else if (lw.world().get_block_id(hit->x, hit->y, hit->z) == 116U) {
                     station_mode = (station_mode == 6U) ? 0U : 6U;
+                    (void)lw.enchant_tables()[std::make_tuple(hit->x, hit->y, hit->z)];
                     const int shelves = mc125::world::count_bookshelves(lw.world(), hit->x, hit->y, hit->z);
                     (void)mc125::world::compute_enchanting_levels(sp_rng, shelves);
                     sound.play_at(mc125::audio::sound_event::ui_click, static_cast<float>(hit->x) + 0.5F, static_cast<float>(hit->y) + 0.5F, static_cast<float>(hit->z) + 0.5F);
@@ -979,6 +995,7 @@ int run_singleplayer(const std::string& world_dir, const play_options& opts) {
                     portal_cooldown = 80;
                     mark_block_dirty(pbx, pbz);
                 } else if (feet_id == 119U) {
+                    (void)lw.end_portals()[std::make_tuple(pbx, pby, pbz)];
                     current_dim = (current_dim == 1) ? 0 : 1;
                     const auto dcx = static_cast<std::int32_t>(std::floor(player.x / 16.0));
                     const auto dcz = static_cast<std::int32_t>(std::floor(player.z / 16.0));
@@ -992,10 +1009,22 @@ int run_singleplayer(const std::string& world_dir, const play_options& opts) {
                 }
                 item_drops.tick(lw.world());
                 particles.tick();
+                const float fx_exh = effects.hunger_exhaustion_per_tick();
+                if (fx_exh > 0.0F) {
+                    vitals.add_exhaustion(fx_exh);
+                }
+                if (effects.can_breathe_underwater()) {
+                    vitals.air_ticks = mc125::world::player_vitals::max_air_ticks;
+                }
                 vitals.tick();
                 const auto mob_dmg = mobs.tick_with_target(lw.world(), player.x, player.y, player.z);
-                if (mob_dmg > 0 && vitals.apply_damage(mob_dmg)) {
-                    sound.play(mc125::audio::sound_event::hurt);
+                if (mob_dmg > 0) {
+                    const float dmg_mult = effects.damage_reduction_multiplier();
+                    const auto scaled_dmg = static_cast<std::int16_t>(
+                        std::max(0, static_cast<int>(std::lround(static_cast<float>(mob_dmg) * dmg_mult))));
+                    if (scaled_dmg > 0 && vitals.apply_damage(scaled_dmg)) {
+                        sound.play(mc125::audio::sound_event::hurt);
+                    }
                 }
                 const auto fall_dmg = vitals.update_fall(player.y - prev_player_y, player.on_ground);
                 prev_player_y = player.y;

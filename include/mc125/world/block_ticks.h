@@ -34,6 +34,8 @@ constexpr std::uint16_t block_stone_pressure_plate = 70;
 constexpr std::uint16_t block_wood_pressure_plate = 72;
 constexpr std::uint16_t block_stone_button = 77;
 constexpr std::uint16_t block_redstone_repeater_on = 94;
+constexpr std::uint16_t block_redstone_lamp_off = 123;
+constexpr std::uint16_t block_redstone_lamp_on = 124;
 
 constexpr std::int64_t water_tick_delay = 5;
 constexpr std::int64_t lava_tick_delay = 30;
@@ -139,6 +141,7 @@ bool step_random_block_tick(world_cache& world, std::int32_t x, std::int32_t y, 
 
 // Inserts an Eye of Ender into an End portal frame (120) at (x, y, z).
 // When all 12 frames of the 3x3 ring hold an eye (bit 0x04), fills center with portal (119).
+bool step_redstone_lamp(world_cache& world, std::int32_t x, std::int32_t y, std::int32_t z);
 bool try_activate_end_portal(world_cache& world, std::int32_t x, std::int32_t y, std::int32_t z);
 
 // Chargeable bow (261) helpers scaling arrow speed and base damage from draw duration (ticks).

@@ -262,3 +262,24 @@ TEST(BlockTicks, V2QuasiPowerRandomTicksEndPortalAndItems) {
     bob.tick(w, rng);
     EXPECT_TRUE(bob.bite_ready);
 }
+
+TEST(BlockTicks, RedstoneLampTogglesWithPower) {
+    local_world lw;
+    lw.generate_flat_chunk(0, 0);
+    auto& w = lw.world();
+    w.set_block(4, 10, 4, block_redstone_lamp_off, 0U);
+    EXPECT_FALSE(step_redstone_lamp(w, 4, 10, 4));
+    EXPECT_EQ(w.get_block_id(4, 10, 4), block_redstone_lamp_off);
+
+    // Adjacent lit redstone torch powers lamp 123 -> 124
+    w.set_block(5, 10, 4, block_redstone_torch_on, 0U);
+    block_tick_scheduler sched;
+    sched.schedule(4, 10, 4, block_redstone_lamp_off, 0);
+    EXPECT_EQ(sched.tick(w), 1U);
+    EXPECT_EQ(w.get_block_id(4, 10, 4), block_redstone_lamp_on);
+
+    // Removing power turns lamp back 124 -> 123
+    w.set_block(5, 10, 4, block_air, 0U);
+    EXPECT_TRUE(step_redstone_lamp(w, 4, 10, 4));
+    EXPECT_EQ(w.get_block_id(4, 10, 4), block_redstone_lamp_off);
+}

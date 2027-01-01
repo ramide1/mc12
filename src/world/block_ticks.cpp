@@ -163,6 +163,10 @@ std::size_t block_tick_scheduler::tick(world_cache& world) {
                 }
             }
             ++executed;
+        } else if (entry.block_id == block_redstone_lamp_off ||
+                   entry.block_id == block_redstone_lamp_on) {
+            (void)step_redstone_lamp(world, entry.x, entry.y, entry.z);
+            ++executed;
         }
     }
     return executed;
@@ -707,6 +711,29 @@ bool step_random_block_tick(world_cache& world, std::int32_t x, std::int32_t y, 
         return false;
     }
     return false;
+}
+
+bool step_redstone_lamp(world_cache& world, std::int32_t x, std::int32_t y, std::int32_t z) {
+    const std::uint16_t id = world.get_block_id(x, y, z);
+    if (id != block_redstone_lamp_off && id != block_redstone_lamp_on) {
+        return false;
+    }
+    bool powered = is_block_receiving_power(world, x, y, z);
+    if (!powered) {
+        for (const auto& off : k_all_offsets) {
+            const auto nid = world.get_block_id(x + off.dx, y + off.dy, z + off.dz);
+            if (nid == block_redstone_torch_on || nid == block_redstone_repeater_on) {
+                powered = true;
+                break;
+            }
+        }
+    }
+    const std::uint16_t desired = powered ? block_redstone_lamp_on : block_redstone_lamp_off;
+    if (id == desired) {
+        return false;
+    }
+    world.set_block(x, y, z, desired, 0U);
+    return true;
 }
 
 bool try_activate_end_portal(world_cache& world, std::int32_t x, std::int32_t y, std::int32_t z) {
