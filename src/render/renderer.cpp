@@ -69,31 +69,34 @@ std::string glsl_version_directive(int gl_major, int gl_minor) {
 #define GL_TEXTURE0 0x84C0
 #endif
 
-using pfn_create_shader = GLuint (*)(GLenum);
-using pfn_shader_source = void (*)(GLuint, GLsizei, const char* const*, const GLint*);
-using pfn_compile_shader = void (*)(GLuint);
-using pfn_get_shader_iv = void (*)(GLuint, GLenum, GLint*);
-using pfn_create_program = GLuint (*)();
-using pfn_attach_shader = void (*)(GLuint, GLuint);
-using pfn_link_program = void (*)(GLuint);
-using pfn_get_program_iv = void (*)(GLuint, GLenum, GLint*);
-using pfn_delete_shader = void (*)(GLuint);
-using pfn_delete_program = void (*)(GLuint);
-using pfn_use_program = void (*)(GLuint);
-using pfn_bind_attrib_loc = void (*)(GLuint, GLuint, const char*);
-using pfn_get_uniform_loc = GLint (*)(GLuint, const char*);
-using pfn_uniform_mat4 = void (*)(GLint, GLsizei, GLboolean, const GLfloat*);
-using pfn_uniform_1i = void (*)(GLint, GLint);
-using pfn_gen_vertex_arrays = void (*)(GLsizei, GLuint*);
-using pfn_bind_vertex_array = void (*)(GLuint);
-using pfn_delete_vertex_arrays = void (*)(GLsizei, const GLuint*);
-using pfn_gen_buffers = void (*)(GLsizei, GLuint*);
-using pfn_bind_buffer = void (*)(GLenum, GLuint);
-using pfn_buffer_data = void (*)(GLenum, std::ptrdiff_t, const void*, GLenum);
-using pfn_delete_buffers = void (*)(GLsizei, const GLuint*);
-using pfn_enable_vertex_attrib = void (*)(GLuint);
-using pfn_vertex_attrib_ptr = void (*)(GLuint, GLint, GLenum, GLboolean, GLsizei, const void*);
-using pfn_active_texture = void (*)(GLenum);
+#ifndef APIENTRY
+#define APIENTRY
+#endif
+using pfn_create_shader = GLuint (APIENTRY *)(GLenum);
+using pfn_shader_source = void (APIENTRY *)(GLuint, GLsizei, const char* const*, const GLint*);
+using pfn_compile_shader = void (APIENTRY *)(GLuint);
+using pfn_get_shader_iv = void (APIENTRY *)(GLuint, GLenum, GLint*);
+using pfn_create_program = GLuint (APIENTRY *)();
+using pfn_attach_shader = void (APIENTRY *)(GLuint, GLuint);
+using pfn_link_program = void (APIENTRY *)(GLuint);
+using pfn_get_program_iv = void (APIENTRY *)(GLuint, GLenum, GLint*);
+using pfn_delete_shader = void (APIENTRY *)(GLuint);
+using pfn_delete_program = void (APIENTRY *)(GLuint);
+using pfn_use_program = void (APIENTRY *)(GLuint);
+using pfn_bind_attrib_loc = void (APIENTRY *)(GLuint, GLuint, const char*);
+using pfn_get_uniform_loc = GLint (APIENTRY *)(GLuint, const char*);
+using pfn_uniform_mat4 = void (APIENTRY *)(GLint, GLsizei, GLboolean, const GLfloat*);
+using pfn_uniform_1i = void (APIENTRY *)(GLint, GLint);
+using pfn_gen_vertex_arrays = void (APIENTRY *)(GLsizei, GLuint*);
+using pfn_bind_vertex_array = void (APIENTRY *)(GLuint);
+using pfn_delete_vertex_arrays = void (APIENTRY *)(GLsizei, const GLuint*);
+using pfn_gen_buffers = void (APIENTRY *)(GLsizei, GLuint*);
+using pfn_bind_buffer = void (APIENTRY *)(GLenum, GLuint);
+using pfn_buffer_data = void (APIENTRY *)(GLenum, std::ptrdiff_t, const void*, GLenum);
+using pfn_delete_buffers = void (APIENTRY *)(GLsizei, const GLuint*);
+using pfn_enable_vertex_attrib = void (APIENTRY *)(GLuint);
+using pfn_vertex_attrib_ptr = void (APIENTRY *)(GLuint, GLint, GLenum, GLboolean, GLsizei, const void*);
+using pfn_active_texture = void (APIENTRY *)(GLenum);
 
 struct core_gl_procs {
     pfn_create_shader create_shader{nullptr};
@@ -465,23 +468,25 @@ bool renderer::upload_terrain_texture(const assets::image_rgba8& image) noexcept
     }
 
 #ifdef MC125_HAVE_GLFW
-    auto tex_id = static_cast<GLuint>(terrain_tex_id_);
-    if (tex_id == 0U) {
-        glGenTextures(1, &tex_id);
-        terrain_tex_id_ = static_cast<std::uint32_t>(tex_id);
+    if (glfwGetCurrentContext() != nullptr) {
+        auto tex_id = static_cast<GLuint>(terrain_tex_id_);
+        if (tex_id == 0U) {
+            glGenTextures(1, &tex_id);
+            terrain_tex_id_ = static_cast<std::uint32_t>(tex_id);
+        }
+        if (tex_id == 0U) {
+            return false;
+        }
+        glBindTexture(GL_TEXTURE_2D, tex_id);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT);
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA,
+                     static_cast<GLsizei>(image.width),
+                     static_cast<GLsizei>(image.height),
+                     0, GL_RGBA, GL_UNSIGNED_BYTE, image.pixels.data());
     }
-    if (tex_id == 0U) {
-        return false;
-    }
-    glBindTexture(GL_TEXTURE_2D, tex_id);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT);
-    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA,
-                 static_cast<GLsizei>(image.width),
-                 static_cast<GLsizei>(image.height),
-                 0, GL_RGBA, GL_UNSIGNED_BYTE, image.pixels.data());
 #endif
 
     terrain_width_ = image.width;
@@ -501,8 +506,10 @@ bool renderer::load_terrain_from_zip(const assets::zip_reader& archive) {
 void renderer::release_textures() noexcept {
 #ifdef MC125_HAVE_GLFW
     if (terrain_tex_id_ != 0U) {
-        const auto tex_id = static_cast<GLuint>(terrain_tex_id_);
-        glDeleteTextures(1, &tex_id);
+        if (glfwGetCurrentContext() != nullptr) {
+            const auto tex_id = static_cast<GLuint>(terrain_tex_id_);
+            glDeleteTextures(1, &tex_id);
+        }
         terrain_tex_id_ = 0U;
     }
 #endif

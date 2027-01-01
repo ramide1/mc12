@@ -1,3 +1,4 @@
+#include "mc125/render/frustum.h"
 #include "mc125/render/renderer.h"
 
 #include <gtest/gtest.h>
@@ -208,3 +209,25 @@ TEST(RendererTest, BuildsParticleAndProjectileMeshes) {
 }
 
 }  // namespace
+
+TEST(RendererTest, FrustumCullsBehindAndOutsideAabbs) {
+    using namespace mc125::render;
+    camera cam{};
+    cam.x = 0.0F;
+    cam.y = 0.0F;
+    cam.z = 0.0F;
+    cam.yaw_deg = 0.0F;
+    cam.pitch_deg = 0.0F;
+    cam.fov_deg = 70.0F;
+    cam.near_plane = 0.1F;
+    cam.far_plane = 100.0F;
+
+    const mat4 vp = multiply_mat4(make_perspective(cam.fov_deg, 16.0F / 9.0F, cam.near_plane, cam.far_plane),
+                                  make_view_matrix(cam));
+    const view_frustum f = extract_frustum(vp);
+
+    EXPECT_TRUE(is_aabb_visible(f, -1.0F, -1.0F, -10.0F, 1.0F, 1.0F, -8.0F));    // in front
+    EXPECT_FALSE(is_aabb_visible(f, -1.0F, -1.0F, 5.0F, 1.0F, 1.0F, 7.0F));      // behind camera
+    EXPECT_FALSE(is_aabb_visible(f, 50.0F, -1.0F, -10.0F, 52.0F, 1.0F, -8.0F));  // far right
+    EXPECT_FALSE(is_aabb_visible(f, -1.0F, -1.0F, -150.0F, 1.0F, 1.0F, -140.0F)); // beyond far plane
+}

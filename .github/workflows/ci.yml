@@ -26,9 +26,9 @@ jobs:
       - name: Install dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y cmake ninja-build pkg-config zlib1g-dev libgtest-dev python3
+          sudo apt-get install -y cmake ninja-build pkg-config zlib1g-dev libgtest-dev libglfw3-dev libgl1-mesa-dev libopenal-dev libvorbis-dev python3
 
-      - name: Configure (Debug + ASan/UBSan)
+      - name: Configure (Debug + ASan/UBSan, Graphics + Audio)
         run: cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DMC125_SANITIZE=ON
 
       - name: Build
@@ -57,8 +57,12 @@ jobs:
               mingw-w64-ucrt-x86_64-gcc
               mingw-w64-ucrt-x86_64-cmake
               mingw-w64-ucrt-x86_64-ninja
+              mingw-w64-ucrt-x86_64-pkgconf
               mingw-w64-ucrt-x86_64-zlib
               mingw-w64-ucrt-x86_64-gtest
+              mingw-w64-ucrt-x86_64-glfw
+              mingw-w64-ucrt-x86_64-openal
+              mingw-w64-ucrt-x86_64-libvorbis
               mingw-w64-ucrt-x86_64-python
           - arch: arm64
             runner: windows-11-arm
@@ -67,8 +71,12 @@ jobs:
               mingw-w64-clang-aarch64-clang
               mingw-w64-clang-aarch64-cmake
               mingw-w64-clang-aarch64-ninja
+              mingw-w64-clang-aarch64-pkgconf
               mingw-w64-clang-aarch64-zlib
               mingw-w64-clang-aarch64-gtest
+              mingw-w64-clang-aarch64-glfw
+              mingw-w64-clang-aarch64-openal
+              mingw-w64-clang-aarch64-libvorbis
               mingw-w64-clang-aarch64-python
 
     defaults:
@@ -86,7 +94,7 @@ jobs:
           update: true
           install: ${{ matrix.packages }}
 
-      - name: Configure (Release)
+      - name: Configure (Release, Graphics + Audio)
         run: cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
 
       - name: Build
@@ -100,25 +108,3 @@ jobs:
 
       - name: Run clean-room check
         run: python3 scripts/verify_clean_room.py
-
-  linux-audio:
-    name: Linux Audio (OpenAL + Vorbis)
-    runs-on: ubuntu-latest
-
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Install dependencies
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y cmake ninja-build pkg-config zlib1g-dev libgtest-dev libopenal-dev libvorbis-dev python3
-
-      - name: Configure (OpenAL + Vorbis)
-        run: cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DMC125_ENABLE_OPENAL=ON -DMC125_ENABLE_VORBIS=ON
-
-      - name: Build
-        run: cmake --build build --parallel
-
-      - name: Run GoogleTest suite
-        run: ctest --test-dir build --output-on-failure

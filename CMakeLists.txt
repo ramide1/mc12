@@ -7,10 +7,10 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 
 option(MC125_SANITIZE "Enable AddressSanitizer and UndefinedBehaviorSanitizer" OFF)
 option(MC125_BUILD_TESTS "Build GoogleTest unit and golden-binary tests" ON)
-option(MC125_ENABLE_GLFW "Enable GLFW windowing, OpenGL context, and keyboard/mouse input" OFF)
+option(MC125_ENABLE_GLFW "Enable GLFW windowing, OpenGL context, and keyboard/mouse input" ON)
 option(MC125_ENABLE_SDL3_GAMEPAD "Enable SDL3 strictly for gamepad/controller compatibility" OFF)
-option(MC125_ENABLE_OPENAL "Enable OpenAL audio output backend" OFF)
-option(MC125_ENABLE_VORBIS "Enable libvorbisfile OGG decoding" OFF)
+option(MC125_ENABLE_OPENAL "Enable OpenAL audio output backend" ON)
+option(MC125_ENABLE_VORBIS "Enable libvorbisfile OGG decoding" ON)
 
 add_library(mc125_compiler_flags INTERFACE)
 if(MSVC)

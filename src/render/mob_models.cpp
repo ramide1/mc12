@@ -294,6 +294,31 @@ chunk_mesh build_all_mobs_mesh(const world::mob_manager& mobs, float walk_phase)
     return combined;
 }
 
+chunk_mesh build_all_mobs_mesh(const world::mob_manager& mobs,
+                               float walk_phase,
+                               const view_frustum& frustum) {
+    chunk_mesh combined;
+    for (const auto& mob : mobs.all()) {
+        const bool large = (mob.type == world::mob_type::ghast || mob.type == world::mob_type::ender_dragon);
+        const float half_w = large ? 4.0F : 1.0F;
+        const float h = large ? 4.5F : ((mob.type == world::mob_type::enderman) ? 3.2F : 2.2F);
+        const float mx = static_cast<float>(mob.x);
+        const float my = static_cast<float>(mob.y);
+        const float mz = static_cast<float>(mob.z);
+        if (!is_aabb_visible(frustum, mx - half_w, my, mz - half_w, mx + half_w, my + h, mz + half_w)) {
+            continue;
+        }
+        const auto m = build_mob_mesh(mob, walk_phase);
+        const auto base = static_cast<std::uint32_t>(combined.vertices.size());
+        combined.vertices.insert(combined.vertices.end(), m.vertices.begin(), m.vertices.end());
+        combined.indices.reserve(combined.indices.size() + m.indices.size());
+        for (const std::uint32_t idx : m.indices) {
+            combined.indices.push_back(base + idx);
+        }
+    }
+    return combined;
+}
+
 
 chunk_mesh build_non_mob_entity_mesh(non_mob_entity_kind kind,
                                      float x, float y, float z,
