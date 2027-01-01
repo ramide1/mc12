@@ -775,6 +775,13 @@ bool vulkan_render_backend::init_swapchain(void* vk_surface_handle,
         if (vkCreateGraphicsPipelines(dev, VK_NULL_HANDLE, 1U, &gpci, nullptr, &pipe) == VK_SUCCESS) {
             pipeline_ = pipe;
         }
+        rs.cullMode = VK_CULL_MODE_NONE;
+        ds.depthTestEnable = VK_FALSE;
+        ds.depthWriteEnable = VK_FALSE;
+        VkPipeline ov_pipe = VK_NULL_HANDLE;
+        if (vkCreateGraphicsPipelines(dev, VK_NULL_HANDLE, 1U, &gpci, nullptr, &ov_pipe) == VK_SUCCESS) {
+            overlay_pipeline_ = ov_pipe;
+        }
     }
 
     VkCommandPoolCreateInfo cpci{};
@@ -882,6 +889,10 @@ void vulkan_render_backend::destroy_swapchain() noexcept {
     if (command_pool_ != nullptr) {
         vkDestroyCommandPool(dev, static_cast<VkCommandPool>(command_pool_), nullptr);
         command_pool_ = nullptr;
+    }
+    if (overlay_pipeline_ != nullptr) {
+        vkDestroyPipeline(dev, static_cast<VkPipeline>(overlay_pipeline_), nullptr);
+        overlay_pipeline_ = nullptr;
     }
     if (pipeline_ != nullptr) {
         vkDestroyPipeline(dev, static_cast<VkPipeline>(pipeline_), nullptr);
@@ -1176,18 +1187,30 @@ void vulkan_render_backend::set_world_time(std::int64_t world_time) noexcept {
     world_time_ = world_time;
 }
 
+void vulkan_render_backend::set_overlay_meshes(std::vector<chunk_mesh> overlays) {
+    overlay_meshes_ = std::move(overlays);
+}
+
 void vulkan_render_backend::render_world(int width, int height, const camera& cam,
                                          const std::vector<chunk_mesh>& meshes) {
     last_draw_vertices_ = 0U;
     if (!supported_ || width <= 0 || height <= 0) {
         return;
     }
-    std::size_t total_verts = 0U;
-    std::size_t total_indices = 0U;
+    std::size_t world_verts = 0U;
+    std::size_t world_indices = 0U;
     for (const auto& m : meshes) {
-        total_verts += m.vertices.size();
-        total_indices += m.indices.size();
+        world_verts += m.vertices.size();
+        world_indices += m.indices.size();
     }
+    std::size_t ov_verts = 0U;
+    std::size_t ov_indices = 0U;
+    for (const auto& m : overlay_meshes_) {
+        ov_verts += m.vertices.size();
+        ov_indices += m.indices.size();
+    }
+    const std::size_t total_verts = world_verts + ov_verts;
+    const std::size_t total_indices = world_indices + ov_indices;
     last_draw_vertices_ = total_indices;
 
 #ifdef MC125_HAVE_VULKAN
@@ -1228,6 +1251,13 @@ void vulkan_render_backend::render_world(int width, int height, const camera& ca
         merged_v.reserve(total_verts);
         merged_i.reserve(total_indices);
         for (const auto& m : meshes) {
+            const auto base = static_cast<std::uint32_t>(merged_v.size());
+            merged_v.insert(merged_v.end(), m.vertices.begin(), m.vertices.end());
+            for (const std::uint32_t idx : m.indices) {
+                merged_i.push_back(base + idx);
+            }
+        }
+        for (const auto& m : overlay_meshes_) {
             const auto base = static_cast<std::uint32_t>(merged_v.size());
             merged_v.insert(merged_v.end(), m.vertices.begin(), m.vertices.end());
             for (const std::uint32_t idx : m.indices) {
@@ -1290,7 +1320,23 @@ void vulkan_render_backend::render_world(int width, int height, const camera& ca
         const VkDeviceSize offset = 0U;
         vkCmdBindVertexBuffers(cb, 0U, 1U, &vbuf, &offset);
         vkCmdBindIndexBuffer(cb, static_cast<VkBuffer>(index_buffer_), 0U, VK_INDEX_TYPE_UINT32);
-        vkCmdDrawIndexed(cb, static_cast<std::uint32_t>(total_indices), 1U, 0U, 0, 0U);
+        if (world_indices > 0U) {
+            vkCmdDrawIndexed(cb, static_cast<std::uint32_t>(world_indices), 1U, 0U, 0, 0U);
+        }
+        if (ov_indices > 0U && overlay_pipeline_ != nullptr) {
+            vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_GRAPHICS,
+                              static_cast<VkPipeline>(overlay_pipeline_));
+            const std::array<float, 16> ident{{
+                1.0F, 0.0F, 0.0F, 0.0F,
+                0.0F, 1.0F, 0.0F, 0.0F,
+                0.0F, 0.0F, 1.0F, 0.0F,
+                0.0F, 0.0F, 0.0F, 1.0F}};
+            struct push_data ov_pc{ident, 0};
+            vkCmdPushConstants(cb, static_cast<VkPipelineLayout>(pipeline_layout_),
+                               VK_SHADER_STAGE_VERTEX_BIT, 0U, sizeof(ov_pc), &ov_pc);
+            vkCmdDrawIndexed(cb, static_cast<std::uint32_t>(ov_indices), 1U,
+                             static_cast<std::uint32_t>(world_indices), 0, 0U);
+        }
     }
     vkCmdEndRenderPass(cb);
     (void)vkEndCommandBuffer(cb);
@@ -1324,6 +1370,8 @@ void vulkan_render_backend::render_world(int width, int height, const camera& ca
 #else
     (void)cam;
     (void)total_verts;
+    (void)world_indices;
+    (void)ov_indices;
 #endif
 }
 

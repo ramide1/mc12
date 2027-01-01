@@ -70,15 +70,25 @@ void mob_manager::tick(const world_cache& world) {
 
         const double nx = m.x + m.vx;
         const double nz = m.z + m.vz;
+        bool blocked = false;
         if (!is_solid_block(world, nx, m.y + 0.1, m.z)) {
             m.x = nx;
         } else {
+            if (!is_solid_block(world, nx, m.y + 1.1, m.z)) {
+                blocked = true;
+            }
             m.vx = 0.0;
         }
         if (!is_solid_block(world, m.x, m.y + 0.1, nz)) {
             m.z = nz;
         } else {
+            if (!is_solid_block(world, m.x, m.y + 1.1, nz)) {
+                blocked = true;
+            }
             m.vz = 0.0;
+        }
+        if (blocked && std::abs(m.vy) < 1e-4) {
+            m.vy = 0.42;
         }
 
         m.vy -= k_gravity;
@@ -146,6 +156,7 @@ std::int16_t mob_manager::tick_with_target(const world_cache& world,
             if (dist <= k_aggro_radius && dist > 1e-4) {
                 m.vx = (dx / dist) * k_chase_speed;
                 m.vz = (dz / dist) * k_chase_speed;
+                m.yaw_deg = static_cast<float>(std::atan2(-dx, dz) * (180.0 / k_pi));
                 m.wander_ticks_left = 20;
                 if (dist <= k_attack_radius && m.attack_cooldown_ticks == 0) {
                     const std::int16_t dmg = (m.type == mob_type::creeper) ? std::int16_t{6}
@@ -181,6 +192,43 @@ bool mob_manager::try_tame(std::int32_t entity_id, std::int16_t item_id) {
         return false;
     }
     return false;
+}
+
+bool mob_manager::apply_knockback(std::int32_t entity_id, double dir_x, double dir_z,
+                                  double strength) {
+    const double len = std::sqrt(dir_x * dir_x + dir_z * dir_z);
+    if (len < 1e-6) {
+        return false;
+    }
+    const double nx = dir_x / len;
+    const double nz = dir_z / len;
+    for (auto& m : mobs_) {
+        if (m.entity_id != entity_id) continue;
+        m.vx = m.vx * 0.5 + nx * strength;
+        m.vz = m.vz * 0.5 + nz * strength;
+        m.vy = std::min(m.vy * 0.5 + 0.4, 0.4);
+        return true;
+    }
+    return false;
+}
+
+bool mob_manager::can_spawn_mob_at(const world_cache& world, mob_type type,
+                                   int x, int y, int z) noexcept {
+    if (y <= 0 || y >= 254) {
+        return false;
+    }
+    const auto below = world.get_block_id(x, y - 1, z);
+    const auto feet = world.get_block_id(x, y, z);
+    const auto head = world.get_block_id(x, y + 1, z);
+    if (feet != 0U || head != 0U) {
+        return false;
+    }
+    const int light = static_cast<int>(std::max(world.get_block_light(x, y, z),
+                                                world.get_sky_light(x, y, z)));
+    if (is_hostile_mob(type)) {
+        return below != 0U && below != 8U && below != 9U && light <= 7;
+    }
+    return below == 2U && light >= 9;
 }
 
 }  // namespace mc125::world

@@ -76,6 +76,12 @@ public:
     // Returns total damage dealt to the target during this tick.
     std::int16_t tick_with_target(const world_cache& world, double tx, double ty, double tz);
     [[nodiscard]] bool damage(std::int32_t entity_id, std::int16_t amount);
+    // Applies vanilla-style horizontal + upward knockback impulse to a living mob.
+    [[nodiscard]] bool apply_knockback(std::int32_t entity_id, double dir_x, double dir_z,
+                                       double strength = 0.4);
+    // Checks vanilla MC 1.2.5 light-level & clearance rules for spawning a mob.
+    [[nodiscard]] static bool can_spawn_mob_at(const world_cache& world, mob_type type,
+                                               int x, int y, int z) noexcept;
     // Attempts to tame a wolf (bone 352) or ocelot (raw fish 349).
     [[nodiscard]] bool try_tame(std::int32_t entity_id, std::int16_t item_id);
     void sync_to_tracker(entity_tracker& tracker) const;

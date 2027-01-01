@@ -65,3 +65,22 @@ TEST(MobsTest, V2TamingAndHurtTicks) {
     EXPECT_FALSE(mgr.damage(wolf_id, 2));
     EXPECT_GT(mgr.all()[0].hurt_ticks, 0);
 }
+
+TEST(MobsTest, AppliesKnockbackAndChecksVanillaSpawnLightRules) {
+    mc125::world::world_cache w;
+    w.apply_pre_chunk(mc125::protocol::pkt_pre_chunk{0, 0, true});
+    w.set_block(4, 3, 4, 2U, 0U);  // grass below (4,4,4)
+
+    mc125::world::mob_manager mobs(42);
+    const auto id = mobs.spawn(mc125::world::mob_type::zombie, 4.5, 4.0, 4.5);
+    EXPECT_TRUE(mobs.apply_knockback(id, 1.0, 0.0, 0.4));
+    ASSERT_EQ(mobs.all().size(), 1U);
+    EXPECT_GT(mobs.all()[0].vx, 0.3);
+    EXPECT_DOUBLE_EQ(mobs.all()[0].vy, 0.4);
+
+    // Default unlit section has light 0 -> hostile can spawn, passive cannot.
+    EXPECT_TRUE(mc125::world::mob_manager::can_spawn_mob_at(
+        w, mc125::world::mob_type::zombie, 4, 4, 4));
+    EXPECT_FALSE(mc125::world::mob_manager::can_spawn_mob_at(
+        w, mc125::world::mob_type::pig, 4, 4, 4));
+}

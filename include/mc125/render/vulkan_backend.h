@@ -26,6 +26,8 @@ public:
     void set_world_time(std::int64_t world_time) noexcept override;
     void render_world(int width, int height, const camera& cam,
                       const std::vector<chunk_mesh>& meshes) override;
+    // Sets 2D NDC overlay meshes (HUD/menu) drawn on top of the 3D pass with depth test disabled.
+    void set_overlay_meshes(std::vector<chunk_mesh> overlays);
     [[nodiscard]] std::size_t last_draw_vertices() const noexcept override {
         return last_draw_vertices_;
     }
@@ -105,6 +107,7 @@ private:
     void* terrain_sampler_{nullptr};
     void* pipeline_layout_{nullptr};
     void* pipeline_{nullptr};
+    void* overlay_pipeline_{nullptr};
     void* command_pool_{nullptr};
     void* image_available_sem_{nullptr};
     void* render_finished_sem_{nullptr};
@@ -126,6 +129,7 @@ private:
     bool has_terrain_texture_{false};
     std::int64_t world_time_{6000};
     std::size_t last_draw_vertices_{0};
+    std::vector<chunk_mesh> overlay_meshes_;
     std::string device_name_;
 };
 

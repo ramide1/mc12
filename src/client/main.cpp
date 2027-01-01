@@ -355,7 +355,8 @@ int run_play(const std::string& host, std::uint16_t port, const std::string& use
              const play_options& opts) {
     app_window window;
     mc125::render::renderer r;
-    if (!setup_visual_renderer(window, r, opts)) {
+    std::unique_ptr<mc125::render::vulkan_render_backend> active_vk;
+    if (!setup_visual_renderer(window, r, opts, &active_vk)) {
         return 1;
     }
 
@@ -558,11 +559,19 @@ int run_play(const std::string& host, std::uint16_t port, const std::string& use
         cam.yaw_deg = cam_yaw;
         cam.pitch_deg = cam_pitch;
 
-        r.set_world_time(session.player().world_time);
-        r.render_frame(opts.width, opts.height, cam, frame_meshes);
-        r.render_hud(opts.width, opts.height,
-                     make_hud_state(session.hotbar(), session.player().health, session.player().food));
-        window.swap_buffers();
+        const auto mp_hud = make_hud_state(
+            session.hotbar(), session.player().health, session.player().food);
+        if (active_vk && active_vk->has_swapchain() && active_vk->has_pipeline()) {
+            active_vk->set_world_time(session.player().world_time);
+            active_vk->set_overlay_meshes(
+                {mc125::render::build_hud_mesh(opts.width, opts.height, mp_hud)});
+            active_vk->render_world(opts.width, opts.height, cam, frame_meshes);
+        } else {
+            r.set_world_time(session.player().world_time);
+            r.render_frame(opts.width, opts.height, cam, frame_meshes);
+            r.render_hud(opts.width, opts.height, mp_hud);
+            window.swap_buffers();
+        }
         if (!window.is_focused()) {
             std::this_thread::sleep_for(std::chrono::milliseconds(200));
         }
@@ -1123,8 +1132,15 @@ int run_singleplayer(const std::string& world_dir, const play_options& opts) {
             frame_meshes.push_back(std::move(stars));
         }
         const bool use_vk = active_vk && active_vk->has_swapchain() && active_vk->has_pipeline();
+        auto sp_hud_vk = make_hud_state(hotbar);
+        sp_hud_vk.health = vitals.health;
+        sp_hud_vk.food = vitals.food;
+        sp_hud_vk.station_open = (station_mode != 0U);
+        sp_hud_vk.station_grid_size = station_mode;
         if (use_vk) {
             active_vk->set_world_time(lw.time());
+            active_vk->set_overlay_meshes(
+                {mc125::render::build_hud_mesh(opts.width, opts.height, sp_hud_vk)});
             active_vk->render_world(opts.width, opts.height, cam, frame_meshes);
         } else {
             r.set_world_time(lw.time());
