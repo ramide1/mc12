@@ -710,7 +710,7 @@ int run_singleplayer(const std::string& world_dir, const play_options& opts) {
         while (rem >= req) {
             rem -= req;
             ++level;
-            req = 7 + level * 2;
+            req = 7 + ((level * 7) >> 1);  // MC 1.2.5 xpBarCap
         }
         out_level = level;
         out_progress = static_cast<float>(rem) / static_cast<float>(req);
