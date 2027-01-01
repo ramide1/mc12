@@ -1600,6 +1600,28 @@ int run_singleplayer(const std::string& world_dir, const play_options& opts) {
                         snames, sips, sp_selected_server,
                         static_cast<float>(opts.width), static_cast<float>(opts.height));
                     mc125::render::append_list_rows_overlay(menu_layers, rows);
+                } else if (screens.current() == mc125::ui::screen_kind::texture_packs) {
+                    const auto rows = mc125::ui::layout_list_rows(
+                        {"Default"}, {"The default look of Minecraft"}, 0U,
+                        static_cast<float>(opts.width), static_cast<float>(opts.height));
+                    mc125::render::append_list_rows_overlay(menu_layers, rows);
+                } else if (screens.current() == mc125::ui::screen_kind::language) {
+                    const auto rows = mc125::ui::layout_list_rows(
+                        {"English (US)"}, {sp_opts.lang}, 0U,
+                        static_cast<float>(opts.width), static_cast<float>(opts.height));
+                    mc125::render::append_list_rows_overlay(menu_layers, rows);
+                } else if (screens.current() == mc125::ui::screen_kind::achievements) {
+                    const auto rows = mc125::ui::layout_list_rows(
+                        {"Taking Inventory", "Getting Wood", "Benchmarking"},
+                        {"Press 'E'", "Punch a tree", "Craft a workbench"}, 0U,
+                        static_cast<float>(opts.width), static_cast<float>(opts.height));
+                    mc125::render::append_list_rows_overlay(menu_layers, rows);
+                } else if (screens.current() == mc125::ui::screen_kind::statistics) {
+                    const auto rows = mc125::ui::layout_list_rows(
+                        {"World Time", "Player Health", "XP Level"},
+                        {std::to_string(world_time), std::to_string(vitals.health), std::to_string(hud_st.xp_level)}, 0U,
+                        static_cast<float>(opts.width), static_cast<float>(opts.height));
+                    mc125::render::append_list_rows_overlay(menu_layers, rows);
                 } else if (screens.current() == mc125::ui::screen_kind::create_world ||
                            screens.current() == mc125::ui::screen_kind::direct_connect ||
                            screens.current() == mc125::ui::screen_kind::add_server) {
@@ -1733,9 +1755,19 @@ int run_singleplayer(const std::string& world_dir, const play_options& opts) {
                 }
                 sp_weather.tick();
                 vitals.tick();
-                const auto mob_dmg = mobs.tick_with_target(lw.world(), player.x, player.y, player.z);
+                const auto raw_mob_dmg = mobs.tick_with_target(lw.world(), player.x, player.y, player.z);
+                const std::int16_t mob_dmg = [&]() noexcept -> std::int16_t {
+                    switch (sp_opts.difficulty & 3) {
+                        case 0: return 0;  // Peaceful
+                        case 1: return static_cast<std::int16_t>(raw_mob_dmg / 2);  // Easy
+                        case 3: return static_cast<std::int16_t>((raw_mob_dmg * 3) / 2);  // Hard
+                        default: return raw_mob_dmg;  // Normal
+                    }
+                }();
                 for (const auto& exp : mobs.drain_explosions()) {
-                    particles.spawn_block_burst(exp[0], exp[1] + 0.5, exp[2]);
+                    if (sp_opts.particles < 2) {
+                        particles.spawn_block_burst(exp[0], exp[1] + 0.5, exp[2]);
+                    }
                     sound.play_at(mc125::audio::sound_event::hurt,
                                   static_cast<float>(exp[0]),
                                   static_cast<float>(exp[1]),
