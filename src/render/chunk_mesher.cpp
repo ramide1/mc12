@@ -372,16 +372,43 @@ chunk_mesh build_chunk_mesh(
 
 biome_tint biome_tint_for_id(std::uint8_t biome_id) noexcept {
     switch (biome_id) {
-        case 1U:  // plains
+        case 0U:   // ocean
+            return {0.55F, 0.70F, 0.42F};
+        case 1U:   // plains
             return {0.57F, 0.74F, 0.35F};
-        case 2U:  // desert
+        case 2U:   // desert
+        case 17U:  // desert_hills
             return {0.75F, 0.72F, 0.42F};
-        case 4U:  // forest
+        case 3U:   // extreme_hills
+        case 20U:  // extreme_hills_edge
+            return {0.54F, 0.69F, 0.44F};
+        case 4U:   // forest
+        case 18U:  // forest_hills
             return {0.48F, 0.72F, 0.32F};
-        case 5U:  // taiga
+        case 5U:   // taiga
+        case 19U:  // taiga_hills
             return {0.52F, 0.65F, 0.48F};
-        case 6U:  // swamp
+        case 6U:   // swampland
             return {0.42F, 0.44F, 0.22F};
+        case 7U:   // river
+            return {0.55F, 0.72F, 0.40F};
+        case 8U:   // hell
+            return {0.75F, 0.72F, 0.42F};
+        case 9U:   // sky
+            return {0.55F, 0.73F, 0.36F};
+        case 10U:  // frozen_ocean
+        case 11U:  // frozen_river
+        case 12U:  // ice_plains
+        case 13U:  // ice_mountains
+            return {0.50F, 0.64F, 0.50F};
+        case 14U:  // mushroom_island
+        case 15U:  // mushroom_island_shore
+            return {0.33F, 0.78F, 0.24F};
+        case 16U:  // beach
+            return {0.57F, 0.74F, 0.35F};
+        case 21U:  // jungle
+        case 22U:  // jungle_hills
+            return {0.35F, 0.78F, 0.20F};
         default:
             return {0.55F, 0.73F, 0.36F};
     }

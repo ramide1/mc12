@@ -43,3 +43,20 @@ TEST(InventoryTest, PlayerInventoryClickSplitAndMerge) {
 }
 
 }  // namespace
+
+TEST(InventoryTest, RespectsVanillaMaxStackSizesFromItemRegistry) {
+    mc125::world::hotbar hb;
+    // Bow (261): max_stack_size = 1 -> adding 2 occupies 2 separate slots
+    EXPECT_TRUE(hb.add_item(261, 2));
+    EXPECT_EQ(hb.at(0).item_id, 261);
+    EXPECT_EQ(hb.at(0).count, 1U);
+    EXPECT_EQ(hb.at(1).item_id, 261);
+    EXPECT_EQ(hb.at(1).count, 1U);
+
+    // Bucket (325): max_stack_size = 16 -> adding 20 splits into 16 + 4
+    EXPECT_TRUE(hb.add_item(325, 20));
+    EXPECT_EQ(hb.at(2).item_id, 325);
+    EXPECT_EQ(hb.at(2).count, 16U);
+    EXPECT_EQ(hb.at(3).item_id, 325);
+    EXPECT_EQ(hb.at(3).count, 4U);
+}

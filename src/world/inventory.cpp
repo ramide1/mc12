@@ -1,8 +1,20 @@
 #include "mc125/world/inventory.h"
+#include "mc125/registries/items.h"
 
 #include <algorithm>
 
 namespace mc125::world {
+
+namespace {
+
+[[nodiscard]] std::uint8_t max_stack_for_item(std::int16_t item_id) noexcept {
+    if (registries::is_valid_vanilla_item_id(item_id)) {
+        return registries::get_item_info(item_id).max_stack_size;
+    }
+    return 64U;
+}
+
+}  // namespace
 
 bool hotbar::add_item(std::int16_t item_id, std::uint8_t count, std::int16_t damage) noexcept {
     if (item_id < 0 || count == 0U) {
@@ -10,7 +22,7 @@ bool hotbar::add_item(std::int16_t item_id, std::uint8_t count, std::int16_t dam
     }
     std::uint8_t remaining = count;
     bool added_any = false;
-    constexpr std::uint8_t max_stack = 64U;
+    const std::uint8_t max_stack = max_stack_for_item(item_id);
 
     // First pass: merge with existing stacks of the same item/damage
     for (auto& s : slots_) {
@@ -60,7 +72,8 @@ void player_inventory::click_slot(std::size_t slot, bool right_click) noexcept {
     if (!right_click) {
         if (!cursor_.empty() && !target.empty() &&
             cursor_.item_id == target.item_id && cursor_.damage == target.damage) {
-            const std::uint8_t space = static_cast<std::uint8_t>(target.count >= 64U ? 0U : 64U - target.count);
+            const std::uint8_t max_stack = max_stack_for_item(target.item_id);
+            const std::uint8_t space = static_cast<std::uint8_t>(target.count >= max_stack ? 0U : max_stack - target.count);
             const std::uint8_t move = std::min(space, cursor_.count);
             target.count = static_cast<std::uint8_t>(target.count + move);
             cursor_.count = static_cast<std::uint8_t>(cursor_.count - move);
@@ -83,7 +96,7 @@ void player_inventory::click_slot(std::size_t slot, bool right_click) noexcept {
         target = item_stack{cursor_.item_id, 1U, cursor_.damage};
         cursor_.count = static_cast<std::uint8_t>(cursor_.count - 1U);
         if (cursor_.count == 0U) cursor_.clear();
-    } else if (target.item_id == cursor_.item_id && target.damage == cursor_.damage && target.count < 64U) {
+    } else if (target.item_id == cursor_.item_id && target.damage == cursor_.damage && target.count < max_stack_for_item(target.item_id)) {
         target.count = static_cast<std::uint8_t>(target.count + 1U);
         cursor_.count = static_cast<std::uint8_t>(cursor_.count - 1U);
         if (cursor_.count == 0U) cursor_.clear();

@@ -225,3 +225,18 @@ TEST(ChunkMesherTest, BuildsTranslucentPassForWaterGlassAndIce) {
 }
 
 }  // namespace
+
+TEST(ChunkMesherTest, BiomeTintCoversAll23VanillaBiomesInRange) {
+    for (std::uint8_t id = 0U; id <= 22U; ++id) {
+        const auto t = mc125::render::biome_tint_for_id(id);
+        EXPECT_GE(t.r, 0.0F);
+        EXPECT_LE(t.r, 1.0F);
+        EXPECT_GE(t.g, 0.0F);
+        EXPECT_LE(t.g, 1.0F);
+        EXPECT_GE(t.b, 0.0F);
+        EXPECT_LE(t.b, 1.0F);
+    }
+    const auto jungle = mc125::render::biome_tint_for_id(21U);
+    const auto desert = mc125::render::biome_tint_for_id(2U);
+    EXPECT_GT(jungle.g, desert.g);
+}
