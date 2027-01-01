@@ -1109,15 +1109,16 @@ chunk_mesh build_sky_celestial_mesh(std::int64_t world_time) {
     constexpr float sun_half = 12.0F;
     constexpr float moon_half = 9.0F;
 
-    auto push_celestial = [&](float a, float half_size, std::uint8_t shade) {
+    auto push_celestial = [&](float a, float half_size, std::uint8_t shade,
+                              float u0, float v0, float u1, float v1) {
         const float cx = 0.0F;
         const float cy = std::cos(a) * radius;
         const float cz = std::sin(a) * radius;
         const auto base = static_cast<std::uint32_t>(out.vertices.size());
-        out.vertices.push_back(chunk_vertex{cx - half_size, cy, cz - half_size, 0.0F, 0.0F, 0, 15, shade});
-        out.vertices.push_back(chunk_vertex{cx + half_size, cy, cz - half_size, 1.0F, 0.0F, 0, 15, shade});
-        out.vertices.push_back(chunk_vertex{cx + half_size, cy, cz + half_size, 1.0F, 1.0F, 0, 15, shade});
-        out.vertices.push_back(chunk_vertex{cx - half_size, cy, cz + half_size, 0.0F, 1.0F, 0, 15, shade});
+        out.vertices.push_back(chunk_vertex{cx - half_size, cy, cz - half_size, u0, v0, 0, 15, shade});
+        out.vertices.push_back(chunk_vertex{cx + half_size, cy, cz - half_size, u1, v0, 0, 15, shade});
+        out.vertices.push_back(chunk_vertex{cx + half_size, cy, cz + half_size, u1, v1, 0, 15, shade});
+        out.vertices.push_back(chunk_vertex{cx - half_size, cy, cz + half_size, u0, v1, 0, 15, shade});
         out.indices.push_back(base + 0U);
         out.indices.push_back(base + 1U);
         out.indices.push_back(base + 2U);
@@ -1126,11 +1127,66 @@ chunk_mesh build_sky_celestial_mesh(std::int64_t world_time) {
         out.indices.push_back(base + 3U);
     };
 
-    push_celestial(angle, sun_half, 255U);
-    push_celestial(angle + pi_f, moon_half, 200U);
+    // MC 1.2.5 moon_phases.png is a 4x2 grid of 8 lunar phases
+    const std::int64_t day = (world_time >= 0) ? (world_time / 24000LL) : ((world_time - 23999LL) / 24000LL);
+    const int phase = static_cast<int>(((day % 8LL) + 8LL) % 8LL);
+    const float mu0 = static_cast<float>(phase % 4) * 0.25F;
+    const float mv0 = static_cast<float>(phase / 4) * 0.5F;
+
+    push_celestial(angle, sun_half, 255U, 0.0F, 0.0F, 1.0F, 1.0F);
+    push_celestial(angle + pi_f, moon_half, 200U, mu0, mv0, mu0 + 0.25F, mv0 + 0.5F);
     return out;
 }
 
+
+
+chunk_mesh build_sign_text_mesh(
+    float x, float y, float z,
+    std::uint8_t meta, bool wall_sign,
+    const std::array<std::string, 4>& lines) {
+    chunk_mesh out;
+    float yaw_rad = 0.0F;
+    float ox = x + 0.5F;
+    float oy = y + (wall_sign ? 0.62F : 0.92F);
+    float oz = z + 0.5F;
+    if (wall_sign) {
+        switch (meta) {
+            case 2U: yaw_rad = pi_f; oz = z + 0.92F; break;       // facing -Z
+            case 3U: yaw_rad = 0.0F; oz = z + 0.08F; break;       // facing +Z
+            case 4U: yaw_rad = -pi_f * 0.5F; ox = x + 0.92F; break; // facing -X
+            case 5U: yaw_rad = pi_f * 0.5F; ox = x + 0.08F; break;  // facing +X
+            default: yaw_rad = 0.0F; oz = z + 0.08F; break;
+        }
+    } else {
+        yaw_rad = static_cast<float>(meta & 0x0FU) * (2.0F * pi_f / 16.0F);
+    }
+    const float cos_y = std::cos(yaw_rad);
+    const float sin_y = std::sin(yaw_rad);
+    const float nx = sin_y * 0.05F;
+    const float nz = cos_y * 0.05F;
+    constexpr float k_scale = 0.012F;
+
+    for (std::size_t row = 0U; row < lines.size(); ++row) {
+        if (lines[row].empty()) continue;
+        const auto line_mesh = build_text_mesh(lines[row], 0.0F, 0.0F, 1.0F, 0U, 0U, 0U, 255U);
+        const float line_w = measure_text_width(lines[row], 1.0F);
+        const float y_off = (1.5F - static_cast<float>(row)) * 0.115F;
+        const auto base = static_cast<std::uint32_t>(out.vertices.size());
+        for (const auto& v : line_mesh.vertices) {
+            const float lx = (v.x - line_w * 0.5F) * k_scale;
+            const float ly = y_off - v.y * k_scale;
+            out.vertices.push_back(chunk_vertex{
+                ox + lx * cos_y + nx,
+                oy + ly,
+                oz - lx * sin_y + nz,
+                v.u, v.v, 0U, 15U, 255U, v.r, v.g, v.b, v.a});
+        }
+        for (const auto idx : line_mesh.indices) {
+            out.indices.push_back(base + idx);
+        }
+    }
+    return out;
+}
 
 chunk_mesh build_clouds_mesh(std::int64_t world_time) {
     chunk_mesh out;

@@ -377,3 +377,18 @@ TEST(RendererTest, BuildsExtruded3DCloudsMesh) {
     EXPECT_GT(clouds_t1.vertices[0].x, clouds_t0.vertices[0].x);
     EXPECT_EQ(clouds_t0.vertices[0].shade, 255U);
 }
+
+TEST(RendererTest, BuildsLunarPhasesAndSignTextMeshes) {
+    const auto day0 = mc125::render::build_sky_celestial_mesh(0);
+    const auto day2 = mc125::render::build_sky_celestial_mesh(24000LL * 2LL);
+    ASSERT_EQ(day0.quad_count(), 2U);
+    ASSERT_EQ(day2.quad_count(), 2U);
+    // Moon is the second quad (vertex 4..7): phase 0 -> u=0.0, phase 2 -> u=0.5
+    EXPECT_FLOAT_EQ(day0.vertices[4].u, 0.0F);
+    EXPECT_FLOAT_EQ(day2.vertices[4].u, 0.5F);
+
+    const std::array<std::string, 4> lines{{"HI", "", "MC", ""}};
+    const auto sign = mc125::render::build_sign_text_mesh(10.0F, 64.0F, 20.0F, 3U, true, lines);
+    EXPECT_GT(sign.quad_count(), 0U);
+    EXPECT_EQ(sign.indices.size() % 6U, 0U);
+}

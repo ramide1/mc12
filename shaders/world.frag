@@ -11,5 +11,7 @@ layout(location = 0) out vec4 o_color;
 
 void main() {
     vec4 base = (v_has_tex != 0) ? texture(u_tex, v_uv) : vec4(1.0);
-    o_color = vec4(base.rgb * v_shade * v_color.rgb, base.a * v_color.a);
+    float out_a = base.a * v_color.a;
+    if (out_a < 0.1) discard;
+    o_color = vec4(base.rgb * v_shade * v_color.rgb, out_a);
 }

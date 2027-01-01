@@ -72,6 +72,10 @@ struct fog_params {
     std::int64_t world_time, float rain_strength = 0.0F) noexcept;
 [[nodiscard]] float compute_celestial_angle(std::int64_t world_time) noexcept;
 [[nodiscard]] chunk_mesh build_sky_celestial_mesh(std::int64_t world_time);
+[[nodiscard]] chunk_mesh build_sign_text_mesh(
+    float x, float y, float z,
+    std::uint8_t meta, bool wall_sign,
+    const std::array<std::string, 4>& lines);
 [[nodiscard]] chunk_mesh build_clouds_mesh(std::int64_t world_time);
 [[nodiscard]] chunk_mesh build_stars_mesh(std::int64_t world_time);
 // Generates vertical rain streaks or falling snow flakes around camera coords.
