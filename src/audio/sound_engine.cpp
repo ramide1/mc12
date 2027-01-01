@@ -147,19 +147,24 @@ void sound_engine::play_key_at(std::string asset_key, float x, float y, float z,
 
 block_sound_material sound_engine::material_for_block(std::uint16_t block_id) noexcept {
     switch (block_id) {
-        case 2U: case 18U: case 31U: case 37U: case 38U:
+        case 2U: case 6U: case 18U: case 31U: case 32U: case 37U: case 38U:
+        case 39U: case 40U: case 59U: case 81U: case 83U: case 86U: case 91U:
+        case 99U: case 100U: case 103U: case 104U: case 105U: case 106U: case 111U:
+        case 115U:
             return block_sound_material::grass;
-        case 3U: case 60U:
+        case 3U: case 60U: case 110U:
             return block_sound_material::dirt;
-        case 5U: case 17U: case 47U: case 53U: case 54U: case 58U: case 64U: case 85U:
+        case 5U: case 17U: case 25U: case 26U: case 47U: case 50U: case 53U:
+        case 54U: case 58U: case 63U: case 64U: case 68U: case 69U: case 72U:
+        case 75U: case 76U: case 84U: case 85U: case 96U: case 107U:
             return block_sound_material::wood;
-        case 12U:
+        case 12U: case 88U:
             return block_sound_material::sand;
         case 13U:
             return block_sound_material::gravel;
-        case 20U: case 79U: case 89U: case 102U:
+        case 20U: case 79U: case 89U: case 102U: case 123U: case 124U:
             return block_sound_material::glass;
-        case 35U:
+        case 35U: case 78U: case 80U: case 92U:
             return block_sound_material::cloth;
         default:
             return block_sound_material::stone;

@@ -266,3 +266,20 @@ TEST(SoundEngineTest, ResolvesMaterialBlockSoundsAndPlaysByKey) {
     EXPECT_EQ(backend->played_count(), 1U);
     EXPECT_NEAR(backend->last_volume(), 0.9F, 0.001F);
 }
+
+TEST(SoundEngineTest, MapsExtendedVanillaBlockSoundMaterials) {
+    EXPECT_EQ(sound_engine::block_break_key(83U), "dig.grass");
+    EXPECT_EQ(sound_engine::block_break_key(106U), "dig.grass");
+    EXPECT_EQ(sound_engine::block_break_key(111U), "dig.grass");
+    EXPECT_EQ(sound_engine::block_break_key(110U), "dig.gravel");
+    EXPECT_EQ(sound_engine::block_break_key(88U), "dig.sand");
+    EXPECT_EQ(sound_engine::block_break_key(96U), "dig.wood");
+    EXPECT_EQ(sound_engine::block_break_key(107U), "dig.wood");
+    EXPECT_EQ(sound_engine::block_break_key(25U), "dig.wood");
+    EXPECT_EQ(sound_engine::block_break_key(84U), "dig.wood");
+    EXPECT_EQ(sound_engine::block_break_key(80U), "dig.cloth");
+    EXPECT_EQ(sound_engine::block_break_key(123U), "random.glass");
+    EXPECT_EQ(sound_engine::block_step_key(124U), "step.stone");
+    EXPECT_EQ(sound_engine::block_step_key(107U), "step.wood");
+    EXPECT_EQ(sound_engine::block_step_key(112U), "step.stone");
+}

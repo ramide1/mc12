@@ -1,4 +1,5 @@
 #include "mc125/world/inventory.h"
+#include "mc125/world/player_vitals.h"
 #include "mc125/registries/items.h"
 
 #include <algorithm>
@@ -119,18 +120,6 @@ bool is_armor_item_for_slot(std::int16_t item_id, std::size_t armor_slot) noexce
                    item_id == 313 || item_id == 317;
         default:
             return false;
-    }
-}
-
-int armor_defense_points(std::int16_t item_id) noexcept {
-    switch (item_id) {
-        case 298: case 301: case 317: return 1;  // leather helm/boots, gold boots
-        case 299: case 300: case 302: case 305: case 306: case 309: case 314: return 2;
-        case 304: case 310: case 313: case 316: return 3;
-        case 303: case 308: case 315: return 5;
-        case 307: case 312: return 6;
-        case 311: return 8;  // diamond chestplate
-        default: return 0;
     }
 }
 

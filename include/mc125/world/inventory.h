@@ -1,5 +1,7 @@
 #pragma once
 
+#include "mc125/world/player_vitals.h"
+
 #include <array>
 #include <cstdint>
 
@@ -102,6 +104,5 @@ private:
 };
 
 [[nodiscard]] bool is_armor_item_for_slot(std::int16_t item_id, std::size_t armor_slot) noexcept;
-[[nodiscard]] int armor_defense_points(std::int16_t item_id) noexcept;
 
 }  // namespace mc125::world

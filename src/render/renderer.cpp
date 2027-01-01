@@ -1135,24 +1135,42 @@ chunk_mesh build_sky_celestial_mesh(std::int64_t world_time) {
 chunk_mesh build_clouds_mesh(std::int64_t world_time) {
     chunk_mesh out;
     const float drift = static_cast<float>(world_time % 24000LL) * 0.03F;
-    constexpr float y = 128.0F;
+    constexpr float y0 = 128.0F;
+    constexpr float y1 = 132.0F;
     constexpr float tile = 12.0F;
+
+    auto push_quad = [&](float ax, float ay, float az,
+                         float bx, float by, float bz,
+                         float cx, float cy, float cz,
+                         float dx, float dy, float dz,
+                         std::uint8_t shade) {
+        const auto base = static_cast<std::uint32_t>(out.vertices.size());
+        out.vertices.push_back(chunk_vertex{ax, ay, az, 0.0F, 0.0F, 0, 15, shade});
+        out.vertices.push_back(chunk_vertex{bx, by, bz, 1.0F, 0.0F, 0, 15, shade});
+        out.vertices.push_back(chunk_vertex{cx, cy, cz, 1.0F, 1.0F, 0, 15, shade});
+        out.vertices.push_back(chunk_vertex{dx, dy, dz, 0.0F, 1.0F, 0, 15, shade});
+        out.indices.push_back(base + 0U);
+        out.indices.push_back(base + 1U);
+        out.indices.push_back(base + 2U);
+        out.indices.push_back(base + 0U);
+        out.indices.push_back(base + 2U);
+        out.indices.push_back(base + 3U);
+    };
+
     for (int gz = -2; gz <= 2; ++gz) {
         for (int gx = -2; gx <= 2; ++gx) {
             if (((gx * 3 + gz * 5) & 1) != 0) continue;
             const float x0 = static_cast<float>(gx) * tile * 2.0F + drift;
+            const float x1 = x0 + tile;
             const float z0 = static_cast<float>(gz) * tile * 2.0F;
-            const auto base = static_cast<std::uint32_t>(out.vertices.size());
-            out.vertices.push_back(chunk_vertex{x0, y, z0, 0.0F, 0.0F, 0, 15, 240});
-            out.vertices.push_back(chunk_vertex{x0 + tile, y, z0, 1.0F, 0.0F, 0, 15, 240});
-            out.vertices.push_back(chunk_vertex{x0 + tile, y, z0 + tile, 1.0F, 1.0F, 0, 15, 240});
-            out.vertices.push_back(chunk_vertex{x0, y, z0 + tile, 0.0F, 1.0F, 0, 15, 240});
-            out.indices.push_back(base + 0U);
-            out.indices.push_back(base + 1U);
-            out.indices.push_back(base + 2U);
-            out.indices.push_back(base + 0U);
-            out.indices.push_back(base + 2U);
-            out.indices.push_back(base + 3U);
+            const float z1 = z0 + tile;
+            // Top (+Y), bottom (-Y), north/south (-Z/+Z), west/east (-X/+X)
+            push_quad(x0, y1, z1, x1, y1, z1, x1, y1, z0, x0, y1, z0, 255U);
+            push_quad(x0, y0, z0, x1, y0, z0, x1, y0, z1, x0, y0, z1, 178U);
+            push_quad(x1, y0, z0, x0, y0, z0, x0, y1, z0, x1, y1, z0, 230U);
+            push_quad(x0, y0, z1, x1, y0, z1, x1, y1, z1, x0, y1, z1, 230U);
+            push_quad(x0, y0, z0, x0, y0, z1, x0, y1, z1, x0, y1, z0, 204U);
+            push_quad(x1, y0, z1, x1, y0, z0, x1, y1, z0, x1, y1, z1, 204U);
         }
     }
     return out;

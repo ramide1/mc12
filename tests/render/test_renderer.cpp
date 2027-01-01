@@ -367,3 +367,13 @@ TEST(RendererTest, DrawsInventoryMainArmorAndCursorItemIcons) {
     const auto mesh = mc125::render::build_hud_icon_mesh(800, 600, hud);
     EXPECT_EQ(mesh.quad_count(), 3U);
 }
+
+TEST(RendererTest, BuildsExtruded3DCloudsMesh) {
+    const auto clouds_t0 = mc125::render::build_clouds_mesh(0);
+    const auto clouds_t1 = mc125::render::build_clouds_mesh(100);
+    // 5x5 grid with ((gx*3 + gz*5) & 1) == 0 -> 13 cells * 6 faces = 78 quads
+    EXPECT_EQ(clouds_t0.quad_count(), 78U);
+    EXPECT_EQ(clouds_t1.quad_count(), 78U);
+    EXPECT_GT(clouds_t1.vertices[0].x, clouds_t0.vertices[0].x);
+    EXPECT_EQ(clouds_t0.vertices[0].shade, 255U);
+}
