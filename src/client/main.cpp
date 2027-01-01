@@ -11,6 +11,8 @@
 #include "mc125/render/chunk_mesher.h"
 #include "mc125/render/mob_models.h"
 #include "mc125/render/render_backend.h"
+#include "mc125/assets/texture_loader.h"
+#include "mc125/render/vulkan_backend.h"
 #include "mc125/render/renderer.h"
 #include "mc125/render/ui_mesh.h"
 #include "mc125/ui/ui_controller.h"
@@ -269,6 +271,36 @@ bool setup_visual_renderer(app_window& window,
                   << "Rebuild with -DMC125_ENABLE_GLFW=ON to enable visual mode.\n";
         return false;
     }
+    const auto req_enum = (opts.renderer == "vulkan") ? mc125::render::requested_renderer::vulkan : ((opts.renderer == "opengl") ? mc125::render::requested_renderer::opengl : mc125::render::requested_renderer::auto_select);
+    const auto requested_api = mc125::render::select_graphics_api(req_enum, mc125::render::vulkan_render_backend::probe_support(), true);
+    if (requested_api == mc125::render::graphics_api::vulkan) {
+        auto vk_backend = mc125::render::create_render_backend(mc125::render::graphics_api::vulkan);
+        if (vk_backend && vk_backend->api() == mc125::render::graphics_api::vulkan &&
+            vk_backend->init(0, 0)) {
+            auto* vk = static_cast<mc125::render::vulkan_render_backend*>(vk_backend.get());
+            std::cout << "Vulkan initialized: " << vk->device_name()
+                      << " (spirv=" << (vk->has_shader_modules() ? "on" : "off")
+                      << ", queue_family=" << vk->graphics_queue_family() << ")\n";
+#ifndef MC125_HAVE_SDL2
+            void* surface = nullptr;
+            if (window.create_vulkan_surface(vk->instance(), &surface)) {
+                (void)vk->init_swapchain(surface,
+                                         static_cast<std::uint32_t>(opts.width),
+                                         static_cast<std::uint32_t>(opts.height));
+                if (vk->has_swapchain() && !opts.assets_path.empty()) {
+                    if (const auto archive = mc125::assets::zip_reader::open_file(opts.assets_path)) {
+                        if (const auto atlas = mc125::assets::load_terrain_atlas(*archive)) {
+                            (void)vk->upload_terrain_texture(*atlas);
+                        }
+                    }
+                }
+            }
+#endif
+        } else {
+            std::cout << "Vulkan unavailable; falling back to OpenGL\n";
+        }
+    }
+
     if (!r.init(window.gl_major(), window.gl_minor())) {
         std::cerr << "Failed to initialize renderer for OpenGL "
                   << window.gl_major() << "." << window.gl_minor() << '\n';

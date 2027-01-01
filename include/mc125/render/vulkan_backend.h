@@ -1,5 +1,6 @@
 #pragma once
 
+#include "mc125/assets/png_decoder.h"
 #include "mc125/render/render_backend.h"
 
 #include <cstddef>
@@ -36,6 +37,10 @@ public:
     bool init_swapchain(void* vk_surface_handle, std::uint32_t width, std::uint32_t height) noexcept;
     void destroy_swapchain() noexcept;
 
+    // Uploads terrain.png RGBA8 atlas into a Vulkan sampled image with NEAREST filtering.
+    bool upload_terrain_texture(const assets::image_rgba8& image) noexcept;
+    void destroy_terrain_texture() noexcept;
+
     [[nodiscard]] bool is_supported() const noexcept { return supported_; }
 #ifdef MC125_HAVE_VULKAN
     [[nodiscard]] void* instance() const noexcept { return instance_; }
@@ -49,6 +54,7 @@ public:
     [[nodiscard]] bool has_geometry_buffers() const noexcept {
         return vertex_buffer_ != nullptr && index_buffer_ != nullptr;
     }
+    [[nodiscard]] bool has_terrain_texture() const noexcept { return has_terrain_texture_; }
     [[nodiscard]] std::uint32_t graphics_queue_family() const noexcept {
         return graphics_queue_family_;
     }
@@ -60,6 +66,7 @@ public:
     [[nodiscard]] bool has_pipeline() const noexcept { return false; }
     [[nodiscard]] bool has_command_buffers() const noexcept { return false; }
     [[nodiscard]] bool has_geometry_buffers() const noexcept { return false; }
+    [[nodiscard]] bool has_terrain_texture() const noexcept { return false; }
     [[nodiscard]] std::uint32_t graphics_queue_family() const noexcept { return 0U; }
 #endif
     [[nodiscard]] const std::string& device_name() const noexcept { return device_name_; }
@@ -81,6 +88,13 @@ private:
     void* frag_shader_{nullptr};
     void* swapchain_{nullptr};
     void* render_pass_{nullptr};
+    void* descriptor_set_layout_{nullptr};
+    void* descriptor_pool_{nullptr};
+    void* descriptor_set_{nullptr};
+    void* terrain_image_{nullptr};
+    void* terrain_memory_{nullptr};
+    void* terrain_view_{nullptr};
+    void* terrain_sampler_{nullptr};
     void* pipeline_layout_{nullptr};
     void* pipeline_{nullptr};
     void* command_pool_{nullptr};
@@ -101,6 +115,7 @@ private:
     std::uint32_t swapchain_format_{0U};
 #endif
     bool supported_{false};
+    bool has_terrain_texture_{false};
     std::int64_t world_time_{6000};
     std::size_t last_draw_vertices_{0};
     std::string device_name_;
