@@ -33,6 +33,8 @@
 #include <cmath>
 #include <cstdint>
 #include <cstdlib>
+#include <filesystem>
+#include <fstream>
 #include <iostream>
 #include <map>
 #include <set>
@@ -163,12 +165,47 @@ int run_connect(const std::string& host, std::uint16_t port, const std::string& 
 
 struct play_options {
     std::string assets_path;
+    std::string username{"Steve"};
+    std::string renderer{"auto"};
     int width{1280};
     int height{720};
     std::size_t max_frames{0};
     std::int64_t seed{0};
     std::string terrain{"procedural"};
 };
+
+std::string load_portable_username(const std::filesystem::path& path) {
+    std::ifstream in(path);
+    if (!in.is_open()) {
+        return "Steve";
+    }
+    std::string line;
+    if (!std::getline(in, line)) {
+        return "Steve";
+    }
+    const auto is_space = [](unsigned char c) {
+        return c == ' ' || c == '\t' || c == '\r' || c == '\n';
+    };
+    while (!line.empty() && is_space(static_cast<unsigned char>(line.front()))) {
+        line.erase(line.begin());
+    }
+    while (!line.empty() && is_space(static_cast<unsigned char>(line.back()))) {
+        line.pop_back();
+    }
+    return line.empty() ? std::string("Steve") : line;
+}
+
+std::string find_portable_assets() {
+    std::error_code ec;
+    if (std::filesystem::exists("assets/assets.zip", ec) && !ec) {
+        return "assets/assets.zip";
+    }
+    ec.clear();
+    if (std::filesystem::exists("assets/minecraft.jar", ec) && !ec) {
+        return "assets/minecraft.jar";
+    }
+    return {};
+}
 
 bool setup_visual_renderer(mc125::platform::glfw_window& window,
                            mc125::render::renderer& r,
@@ -1106,6 +1143,10 @@ play_options parse_play_options(int argc, char** argv, int start_idx) {
             opts.seed = std::strtoll(val.c_str(), nullptr, 10);
         } else if (flag == "--terrain") {
             opts.terrain = val;
+        } else if (flag == "--username") {
+            opts.username = val;
+        } else if (flag == "--renderer") {
+            opts.renderer = val;
         }
     }
     return opts;
@@ -1114,12 +1155,30 @@ play_options parse_play_options(int argc, char** argv, int start_idx) {
 }  // namespace
 
 int main(int argc, char** argv) {
-    if (argc < 3) {
-        std::cerr << "Usage:\n"
+    // Portable double-click launch: start offline singleplayer in current directory.
+    if (argc == 1) {
+        play_options opts;
+        opts.username = load_portable_username("username.txt");
+        opts.assets_path = find_portable_assets();
+        std::error_code ec;
+        std::filesystem::create_directories("saves/world", ec);
+        std::cout << "Starting offline mode as " << opts.username
+                  << " (options: options.txt, saves: saves/world)\n";
+        return run_singleplayer("saves/world", opts);
+    }
+
+    if (argc == 2 && (std::string(argv[1]) == "--help" || std::string(argv[1]) == "-h")) {
+        std::cout << "Usage:\n"
+                  << "  mc125_client                                (portable offline launch; reads username.txt/options.txt)\n"
                   << "  mc125_client ping <host> <port>\n"
                   << "  mc125_client connect <host> <port> <username> [--max-packets N]\n"
                   << "  mc125_client play <host> <port> <username> [--assets <path>] [--width W] [--height H] [--max-frames N]\n"
                   << "  mc125_client singleplayer <world_dir> [--seed S] [--terrain flat|procedural] [--assets <path>] [--width W] [--height H] [--max-frames N] [--renderer opengl|vulkan|auto]\n";
+        return 0;
+    }
+
+    if (argc < 3) {
+        std::cerr << "Invalid arguments. Run with --help for usage.\n";
         return 2;
     }
 
