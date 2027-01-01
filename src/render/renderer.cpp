@@ -283,23 +283,27 @@ core_shader_source make_core_shader_source(int gl_major, int gl_minor, bool use_
         "in vec3 a_pos;\n"
         "in vec2 a_uv;\n"
         "in float a_shade;\n"
+        "in vec4 a_color;\n"
         "uniform mat4 u_mvp;\n"
         "out vec2 v_uv;\n"
         "out float v_shade;\n"
+        "out vec4 v_color;\n"
         "void main() {\n"
         "    v_uv = a_uv;\n"
         "    v_shade = a_shade;\n"
+        "    v_color = a_color;\n"
         "    gl_Position = u_mvp * vec4(a_pos, 1.0);\n"
         "}\n";
     src.fragment = fs_header +
         "in vec2 v_uv;\n"
         "in float v_shade;\n"
+        "in vec4 v_color;\n"
         "uniform sampler2D u_tex;\n"
         "uniform int u_has_tex;\n"
         "out vec4 o_color;\n"
         "void main() {\n"
         "    vec4 base = (u_has_tex != 0) ? texture(u_tex, v_uv) : vec4(1.0);\n"
-        "    o_color = vec4(base.rgb * v_shade, base.a);\n"
+        "    o_color = vec4(base.rgb * v_shade * v_color.rgb, base.a * v_color.a);\n"
         "}\n";
     return src;
 }
@@ -394,6 +398,7 @@ bool renderer::init_core_pipeline() noexcept {
     gl.bind_attrib_loc(prog, 0U, "a_pos");
     gl.bind_attrib_loc(prog, 1U, "a_uv");
     gl.bind_attrib_loc(prog, 2U, "a_shade");
+    gl.bind_attrib_loc(prog, 3U, "a_color");
     gl.link_program(prog);
     gl.delete_shader(vs);
     gl.delete_shader(fs);
@@ -433,6 +438,9 @@ bool renderer::init_core_pipeline() noexcept {
     gl.enable_vertex_attrib(2U);
     gl.vertex_attrib_ptr(2U, 1, GL_UNSIGNED_BYTE, GL_TRUE, stride,
                          reinterpret_cast<const void*>(offsetof(chunk_vertex, shade)));
+    gl.enable_vertex_attrib(3U);
+    gl.vertex_attrib_ptr(3U, 4, GL_UNSIGNED_BYTE, GL_TRUE, stride,
+                         reinterpret_cast<const void*>(offsetof(chunk_vertex, r)));
     gl.bind_vertex_array(0U);
 
     core_program_id_ = static_cast<std::uint32_t>(prog);
@@ -1165,13 +1173,25 @@ void renderer::render_overlay(int width, int height, const chunk_mesh& overlay) 
     if (glfwGetCurrentContext() == nullptr) {
         return;
     }
+    const float w = static_cast<float>(width);
+    const float h = static_cast<float>(height);
+    mat4 ortho{};
+    ortho[0] = 2.0F / w;
+    ortho[5] = -2.0F / h;
+    ortho[10] = -1.0F;
+    ortho[12] = -1.0F;
+    ortho[13] = 1.0F;
+    ortho[15] = 1.0F;
+
     glDisable(GL_DEPTH_TEST);
+    glDisable(GL_CULL_FACE);
+    glEnable(GL_BLEND);
+    glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
     if (backend_ == gl_backend::gl_3x_4x_core && core_pipeline_ready_) {
         auto& gl = get_core_procs();
-        const mat4 identity = make_identity();
         gl.use_program(static_cast<GLuint>(core_program_id_));
         if (u_mvp_loc_ >= 0) {
-            gl.uniform_mat4(u_mvp_loc_, 1, GL_FALSE, identity.data());
+            gl.uniform_mat4(u_mvp_loc_, 1, GL_FALSE, ortho.data());
         }
         if (u_has_tex_loc_ >= 0) {
             gl.uniform_1i(u_has_tex_loc_, 0);
@@ -1189,20 +1209,20 @@ void renderer::render_overlay(int width, int height, const chunk_mesh& overlay) 
         gl.bind_vertex_array(0U);
         gl.use_program(0U);
     } else if (backend_ == gl_backend::gl_1x_fixed || backend_ == gl_backend::gl_2x_compat) {
-        const mat4 identity = make_identity();
         glMatrixMode(GL_PROJECTION);
-        glLoadMatrixf(identity.data());
+        glLoadMatrixf(ortho.data());
         glMatrixMode(GL_MODELVIEW);
-        glLoadMatrixf(identity.data());
+        glLoadIdentity();
         glDisable(GL_TEXTURE_2D);
         glBegin(GL_TRIANGLES);
         for (const std::uint32_t idx : overlay.indices) {
             const auto& v = overlay.vertices[idx];
-            glColor3ub(v.shade, v.shade, v.shade);
+            glColor4ub(v.r, v.g, v.b, v.a);
             glVertex3f(v.x, v.y, v.z);
         }
         glEnd();
     }
+    glDisable(GL_BLEND);
     glEnable(GL_DEPTH_TEST);
 #endif
 }

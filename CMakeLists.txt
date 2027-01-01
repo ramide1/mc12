@@ -169,6 +169,34 @@ if(MC125_ENABLE_VULKAN)
     find_package(Vulkan REQUIRED)
     target_compile_definitions(mc125_render PUBLIC MC125_HAVE_VULKAN)
     target_link_libraries(mc125_render PUBLIC Vulkan::Vulkan)
+    find_program(MC125_GLSLANG_VALIDATOR glslangValidator)
+    if(MC125_GLSLANG_VALIDATOR)
+        set(MC125_SPV_GEN_DIR "${CMAKE_CURRENT_BINARY_DIR}/generated")
+        file(MAKE_DIRECTORY "${MC125_SPV_GEN_DIR}")
+        set(MC125_SPV_HEADERS "")
+        foreach(SHADER_PAIR "world.vert:world_vert_spv:k_world_vert_spv" "world.frag:world_frag_spv:k_world_frag_spv")
+            string(REPLACE ":" ";" PAIR_LIST "${SHADER_PAIR}")
+            list(GET PAIR_LIST 0 SHADER_SRC_NAME)
+            list(GET PAIR_LIST 1 SHADER_HDR_BASE)
+            list(GET PAIR_LIST 2 SHADER_ARR_NAME)
+            set(SHADER_SRC "${CMAKE_CURRENT_SOURCE_DIR}/shaders/${SHADER_SRC_NAME}")
+            set(SHADER_SPV "${MC125_SPV_GEN_DIR}/${SHADER_SRC_NAME}.spv")
+            set(SHADER_HDR "${MC125_SPV_GEN_DIR}/${SHADER_HDR_BASE}.h")
+            add_custom_command(
+                OUTPUT "${SHADER_HDR}"
+                COMMAND "${MC125_GLSLANG_VALIDATOR}" -V "${SHADER_SRC}" -o "${SHADER_SPV}"
+                COMMAND python3 "${CMAKE_CURRENT_SOURCE_DIR}/scripts/spv_to_header.py" "${SHADER_SPV}" "${SHADER_HDR}" "${SHADER_ARR_NAME}"
+                DEPENDS "${SHADER_SRC}" "${CMAKE_CURRENT_SOURCE_DIR}/scripts/spv_to_header.py"
+                COMMENT "Compiling SPIR-V shader ${SHADER_SRC_NAME}"
+                VERBATIM
+            )
+            list(APPEND MC125_SPV_HEADERS "${SHADER_HDR}")
+        endforeach()
+        add_custom_target(mc125_vulkan_shaders DEPENDS ${MC125_SPV_HEADERS})
+        add_dependencies(mc125_render mc125_vulkan_shaders)
+        target_compile_definitions(mc125_render PRIVATE MC125_HAVE_VULKAN_SPIRV)
+        target_include_directories(mc125_render PRIVATE "${MC125_SPV_GEN_DIR}")
+    endif()
 endif()
 target_link_libraries(mc125_render
     PUBLIC mc125_world_state mc125_registries mc125_assets

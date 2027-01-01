@@ -262,6 +262,10 @@ std::uint8_t terrain_tile_index(std::uint16_t block_id, block_face face) noexcep
         case 4:  return 16U;   // cobblestone
         case 5:  return 4U;    // planks
         case 7:  return 17U;   // bedrock
+        case 8:  return 205U;  // flowing_water
+        case 9:  return 205U;  // water
+        case 10: return 237U;  // flowing_lava
+        case 11: return 237U;  // lava
         case 12: return 18U;   // sand
         case 13: return 19U;   // gravel
         case 14: return 32U;   // gold_ore
@@ -271,15 +275,64 @@ std::uint8_t terrain_tile_index(std::uint16_t block_id, block_face face) noexcep
             return (face == block_face::pos_y || face == block_face::neg_y) ? 21U : 20U;
         case 18: return 52U;   // leaves
         case 20: return 49U;   // glass
+        case 21: return 160U;  // lapis_ore
+        case 22: return 144U;  // lapis_block
         case 24:               // sandstone
             if (face == block_face::pos_y) return 176U;
             if (face == block_face::neg_y) return 208U;
             return 192U;
+        case 31: return 39U;   // tallgrass
         case 35: return 64U;   // wool
+        case 41: return 23U;   // gold_block
+        case 42: return 22U;   // iron_block
+        case 43: return (face == block_face::pos_y || face == block_face::neg_y) ? 6U : 5U;
+        case 44: return (face == block_face::pos_y || face == block_face::neg_y) ? 6U : 5U;
         case 45: return 7U;    // brick_block
+        case 46:               // tnt
+            if (face == block_face::pos_y) return 9U;
+            if (face == block_face::neg_y) return 10U;
+            return 8U;
+        case 47:               // bookshelf
+            return (face == block_face::pos_y || face == block_face::neg_y) ? 4U : 35U;
+        case 48: return 36U;   // mossy_cobblestone
         case 49: return 37U;   // obsidian
+        case 50: return 80U;   // torch
+        case 53: return 4U;    // oak_stairs
         case 56: return 50U;   // diamond_ore
+        case 57: return 24U;   // diamond_block
+        case 58:               // crafting_table
+            if (face == block_face::pos_y) return 43U;
+            if (face == block_face::neg_y) return 4U;
+            return (face == block_face::pos_z || face == block_face::neg_x) ? 59U : 60U;
+        case 60: return (face == block_face::pos_y) ? 87U : 2U;  // farmland
+        case 61:               // furnace
+            if (face == block_face::pos_y || face == block_face::neg_y) return 62U;
+            return (face == block_face::pos_z) ? 44U : 45U;
+        case 62:               // lit_furnace
+            if (face == block_face::pos_y || face == block_face::neg_y) return 62U;
+            return (face == block_face::pos_z) ? 61U : 45U;
+        case 67: return 16U;   // cobblestone_stairs
+        case 73: return 51U;   // redstone_ore
+        case 74: return 51U;   // lit_redstone_ore
+        case 78: return 66U;   // snow_layer
+        case 79: return 67U;   // ice
+        case 80: return 66U;   // snow
+        case 81:               // cactus
+            if (face == block_face::pos_y) return 69U;
+            if (face == block_face::neg_y) return 71U;
+            return 70U;
+        case 82: return 72U;   // clay
+        case 85: return 4U;    // fence
+        case 86:               // pumpkin
+            if (face == block_face::pos_y || face == block_face::neg_y) return 102U;
+            return (face == block_face::pos_z) ? 119U : 118U;
+        case 87: return 103U;  // netherrack
+        case 88: return 104U;  // soul_sand
         case 89: return 105U;  // glowstone
+        case 91:               // lit_pumpkin
+            if (face == block_face::pos_y || face == block_face::neg_y) return 102U;
+            return (face == block_face::pos_z) ? 120U : 118U;
+        case 98: return 54U;   // stonebrick
         default: return 1U;
     }
 }

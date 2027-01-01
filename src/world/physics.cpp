@@ -10,9 +10,16 @@ namespace mc125::world {
 
 namespace {
 
-constexpr double gravity_mps2 = -28.0;
-constexpr double terminal_vy = -50.0;
-constexpr double jump_vy = 8.6;
+// Vanilla MC 1.2.5 constants (20 Hz fixed tick: 0.05 s/tick):
+//   gravity = -0.08 blocks/tick^2  = -32.0 m/s^2
+//   jump    =  0.42 blocks/tick    =   8.4 m/s
+//   v_drag  =  0.9800000190734863 per tick
+//   v_term  = -0.08 * 0.98 / (1 - 0.98) = -3.92 blocks/tick = -78.4 m/s
+constexpr double gravity_mps2 = -32.0;
+constexpr double vertical_drag_per_tick = 0.9800000190734863;
+constexpr double terminal_vy = -78.4;
+constexpr double jump_vy = 8.4;
+constexpr double step_height = 0.5;
 constexpr double skin_eps = 1e-4;
 
 bool is_solid_at(const world_cache& world,
@@ -67,7 +74,12 @@ void step_player_physics(player_body& body,
         body.on_ground = false;
     }
 
-    body.vy = std::max(body.vy + gravity_mps2 * dt, terminal_vy);
+    // Apply gravity then per-tick vertical air drag (vanilla order: move, subtract 0.08, multiply 0.98).
+    body.vy += gravity_mps2 * dt;
+    body.vy *= std::pow(vertical_drag_per_tick, dt * 20.0);
+    if (body.vy < terminal_vy) {
+        body.vy = terminal_vy;
+    }
 
     // Axis 1: Vertical (Y)
     const double next_y = body.y + body.vy * dt;
@@ -84,20 +96,28 @@ void step_player_physics(player_body& body,
         body.on_ground = false;
     }
 
-    // Axis 2: Horizontal (X)
+    // Axis 2: Horizontal (X) with optional 0.5-block step-up when grounded
     body.vx = wish_dx / dt;
     const double next_x = body.x + wish_dx;
     if (!collides_with_world(world, next_x, body.y, body.z)) {
         body.x = next_x;
+    } else if (body.on_ground &&
+               !collides_with_world(world, next_x, body.y + step_height, body.z)) {
+        body.x = next_x;
+        body.y += step_height;
     } else {
         body.vx = 0.0;
     }
 
-    // Axis 3: Horizontal (Z)
+    // Axis 3: Horizontal (Z) with optional 0.5-block step-up when grounded
     body.vz = wish_dz / dt;
     const double next_z = body.z + wish_dz;
     if (!collides_with_world(world, body.x, body.y, next_z)) {
         body.z = next_z;
+    } else if (body.on_ground &&
+               !collides_with_world(world, body.x, body.y + step_height, next_z)) {
+        body.z = next_z;
+        body.y += step_height;
     } else {
         body.vz = 0.0;
     }

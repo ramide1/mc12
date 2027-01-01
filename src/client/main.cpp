@@ -608,6 +608,12 @@ int run_singleplayer(const std::string& world_dir, const play_options& opts) {
     sound.set_master_volume(sp_opts.sound);
     sound.set_backend(mc125::audio::create_default_audio_backend());
     if (const auto asset_zip = mc125::assets::zip_reader::open_file(opts.assets_path.empty() ? find_portable_assets() : opts.assets_path); asset_zip.has_value()) {
+        if (r.load_terrain_from_zip(*asset_zip)) {
+            std::cout << "Loaded terrain.png: " << r.terrain_width()
+                      << "x" << r.terrain_height() << '\n';
+        } else {
+            std::cerr << "Warning: terrain.png missing or invalid in assets archive\n";
+        }
         auto bank = std::make_shared<mc125::audio::sound_bank>();
         if (bank->load_from_zip(*asset_zip) > 0U) {
             sound.set_sound_bank(std::move(bank));

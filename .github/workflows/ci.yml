@@ -21,7 +21,7 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Install dependencies
         run: |
@@ -60,7 +60,7 @@ jobs:
           cp scripts/extract_user_assets.py dist/linux/
 
       - name: Upload Linux build artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: mc125-linux-${{ matrix.arch }}
           path: dist/linux/
@@ -112,7 +112,7 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Setup MSYS2 (${{ matrix.msystem }})
         uses: msys2/setup-msys2@v2
@@ -148,7 +148,7 @@ jobs:
           cp scripts/extract_user_assets.py dist/windows/
 
       - name: Upload Windows build artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: mc125-windows-${{ matrix.arch }}
           path: dist/windows/
@@ -160,7 +160,7 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Install dependencies
         run: |
@@ -195,7 +195,7 @@ jobs:
           (cd dist/r36s && zip -r ../mc125-r36s-portmaster.zip MC125.sh mc125)
 
       - name: Upload R36S PortMaster artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: mc125-r36s-portmaster
           path: dist/mc125-r36s-portmaster.zip
