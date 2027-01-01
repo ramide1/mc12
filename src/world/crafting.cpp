@@ -290,7 +290,6 @@ std::optional<item_stack> match_smelting_recipe(std::int16_t input_item_id) noex
         case 349: return item_stack{350, 1, 0};  // raw fish -> cooked
         case 337: return item_stack{336, 1, 0};  // clay ball -> brick
         case 81:  return item_stack{351, 1, 2};  // cactus -> cactus green
-        case 87:  return item_stack{405, 1, 0};  // netherrack -> nether brick
         case 73:  return item_stack{331, 1, 0};  // redstone ore -> dust
         case 21:  return item_stack{351, 1, 4};  // lapis ore -> lapis dye
         default:  return std::nullopt;
