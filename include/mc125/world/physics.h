@@ -17,15 +17,32 @@ struct player_body {
     double vy{0.0};
     double vz{0.0};
     bool on_ground{false};
+    bool in_water{false};
+    bool on_ladder{false};
 
     [[nodiscard]] double eye_y() const noexcept { return y + eye_height; }
+};
+
+struct movement_modifiers {
+    bool sprint{false};
+    bool sneak{false};
 };
 
 // Returns true if the player's AABB intersects any solid block in world_cache.
 [[nodiscard]] bool collides_with_world(const world_cache& world,
                                        double x, double y, double z) noexcept;
 
-// Advances player physics by dt seconds with gravity, jumping, and axis-separated AABB collision.
+// Advances player physics by dt seconds using vanilla MC 1.2.5 constants:
+// gravity, drag, horizontal friction (0.6*0.91 ground, 0.91 air), sprint/sneak, water, ladders.
+void step_player_physics(player_body& body,
+                         const world_cache& world,
+                         double wish_dx,
+                         double wish_dz,
+                         bool jump,
+                         double dt,
+                         const movement_modifiers& mods) noexcept;
+
+// Convenience overload with default movement modifiers.
 void step_player_physics(player_body& body,
                          const world_cache& world,
                          double wish_dx,

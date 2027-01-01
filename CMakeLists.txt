@@ -227,6 +227,11 @@ if(MC125_ENABLE_SDL3_GAMEPAD)
     target_link_libraries(mc125_platform PUBLIC SDL3::SDL3)
 endif()
 
+if(MC125_ENABLE_VULKAN)
+    target_compile_definitions(mc125_platform PUBLIC MC125_HAVE_VULKAN)
+    target_link_libraries(mc125_platform PUBLIC Vulkan::Vulkan)
+endif()
+
 if(MC125_ENABLE_SDL2)
     find_package(SDL2 REQUIRED)
     target_compile_definitions(mc125_platform PUBLIC MC125_HAVE_SDL2)

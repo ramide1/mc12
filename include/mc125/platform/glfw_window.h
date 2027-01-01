@@ -4,6 +4,7 @@
 
 #include <cstdint>
 #include <string>
+#include <vector>
 
 namespace mc125::platform {
 
@@ -28,6 +29,10 @@ public:
     [[nodiscard]] int gl_major() const noexcept { return gl_major_; }
     [[nodiscard]] int gl_minor() const noexcept { return gl_minor_; }
     [[nodiscard]] bool is_modern_gl() const noexcept { return gl_major_ >= 3; }
+
+    // Vulkan surface creation helpers (clean no-ops when GLFW or Vulkan is disabled).
+    [[nodiscard]] static std::vector<const char*> required_vulkan_instance_extensions() noexcept;
+    [[nodiscard]] bool create_vulkan_surface(void* vk_instance, void** out_surface) const noexcept;
 
 private:
     void* window_{nullptr};

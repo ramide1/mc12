@@ -1,5 +1,8 @@
 #include "mc125/platform/glfw_window.h"
 
+#ifdef MC125_HAVE_VULKAN
+#define GLFW_INCLUDE_VULKAN
+#endif
 #ifdef MC125_HAVE_GLFW
 #include <GLFW/glfw3.h>
 #endif
@@ -262,6 +265,41 @@ void glfw_window::set_cursor_captured(bool captured) noexcept {
         glfwSetInputMode(static_cast<GLFWwindow*>(window_), GLFW_CURSOR,
                          captured ? GLFW_CURSOR_DISABLED : GLFW_CURSOR_NORMAL);
     }
+#endif
+}
+
+std::vector<const char*> glfw_window::required_vulkan_instance_extensions() noexcept {
+    std::vector<const char*> exts;
+#if defined(MC125_HAVE_GLFW) && defined(MC125_HAVE_VULKAN)
+    std::uint32_t count = 0U;
+    const char** raw = glfwGetRequiredInstanceExtensions(&count);
+    if (raw != nullptr) {
+        exts.assign(raw, raw + count);
+    }
+#endif
+    return exts;
+}
+
+bool glfw_window::create_vulkan_surface(void* vk_instance, void** out_surface) const noexcept {
+#if defined(MC125_HAVE_GLFW) && defined(MC125_HAVE_VULKAN)
+    if (window_ == nullptr || vk_instance == nullptr || out_surface == nullptr) {
+        return false;
+    }
+    VkSurfaceKHR surface = VK_NULL_HANDLE;
+    const VkResult res = glfwCreateWindowSurface(
+        static_cast<VkInstance>(vk_instance),
+        static_cast<GLFWwindow*>(window_),
+        nullptr,
+        &surface);
+    if (res != VK_SUCCESS || surface == VK_NULL_HANDLE) {
+        return false;
+    }
+    *out_surface = reinterpret_cast<void*>(surface);
+    return true;
+#else
+    (void)vk_instance;
+    (void)out_surface;
+    return false;
 #endif
 }
 

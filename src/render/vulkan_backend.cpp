@@ -2,8 +2,10 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <cstring>
 #include <vector>
 
 #ifdef MC125_HAVE_VULKAN
@@ -19,7 +21,8 @@ namespace mc125::render {
 
 namespace {
 
-#if defined(MC125_HAVE_VULKAN) && defined(MC125_HAVE_VULKAN_SPIRV)
+#ifdef MC125_HAVE_VULKAN
+#if defined(MC125_HAVE_VULKAN_SPIRV)
 VkShaderModule create_shader_module(VkDevice dev,
                                     const std::uint32_t* code,
                                     std::size_t size_bytes) noexcept {
@@ -32,6 +35,146 @@ VkShaderModule create_shader_module(VkDevice dev,
         return VK_NULL_HANDLE;
     }
     return mod;
+}
+#endif
+
+std::uint32_t find_memory_type(VkPhysicalDevice gpu,
+                               std::uint32_t type_filter,
+                               VkMemoryPropertyFlags properties) noexcept {
+    VkPhysicalDeviceMemoryProperties mem_props{};
+    vkGetPhysicalDeviceMemoryProperties(gpu, &mem_props);
+    for (std::uint32_t i = 0U; i < mem_props.memoryTypeCount; ++i) {
+        if ((type_filter & (1U << i)) != 0U &&
+            (mem_props.memoryTypes[i].propertyFlags & properties) == properties) {
+            return i;
+        }
+    }
+    return UINT32_MAX;
+}
+
+bool create_host_buffer(VkPhysicalDevice gpu,
+                        VkDevice dev,
+                        std::size_t size_bytes,
+                        VkBufferUsageFlags usage,
+                        VkBuffer& out_buf,
+                        VkDeviceMemory& out_mem) noexcept {
+    VkBufferCreateInfo bci{};
+    bci.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO;
+    bci.size = static_cast<VkDeviceSize>(size_bytes);
+    bci.usage = usage;
+    bci.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
+
+    VkBuffer buf = VK_NULL_HANDLE;
+    if (vkCreateBuffer(dev, &bci, nullptr, &buf) != VK_SUCCESS || buf == VK_NULL_HANDLE) {
+        return false;
+    }
+
+    VkMemoryRequirements req{};
+    vkGetBufferMemoryRequirements(dev, buf, &req);
+    const std::uint32_t mem_idx = find_memory_type(
+        gpu, req.memoryTypeBits,
+        VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
+    if (mem_idx == UINT32_MAX) {
+        vkDestroyBuffer(dev, buf, nullptr);
+        return false;
+    }
+
+    VkMemoryAllocateInfo mai{};
+    mai.sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO;
+    mai.allocationSize = req.size;
+    mai.memoryTypeIndex = mem_idx;
+
+    VkDeviceMemory mem = VK_NULL_HANDLE;
+    if (vkAllocateMemory(dev, &mai, nullptr, &mem) != VK_SUCCESS || mem == VK_NULL_HANDLE) {
+        vkDestroyBuffer(dev, buf, nullptr);
+        return false;
+    }
+    if (vkBindBufferMemory(dev, buf, mem, 0U) != VK_SUCCESS) {
+        vkFreeMemory(dev, mem, nullptr);
+        vkDestroyBuffer(dev, buf, nullptr);
+        return false;
+    }
+    out_buf = buf;
+    out_mem = mem;
+    return true;
+}
+
+std::array<float, 16> build_mvp_matrix(const camera& cam, float aspect) noexcept {
+    constexpr float k_deg_to_rad = 3.14159265358979323846F / 180.0F;
+    const float f = 1.0F / std::tan(cam.fov_deg * 0.5F * k_deg_to_rad);
+    const float znear = cam.near_plane;
+    const float zfar = cam.far_plane;
+
+    std::array<float, 16> proj{};
+    proj[0] = f / std::max(aspect, 0.01F);
+    proj[5] = -f;  // Vulkan clip Y points downward
+    proj[10] = zfar / (znear - zfar);
+    proj[11] = -1.0F;
+    proj[14] = (zfar * znear) / (znear - zfar);
+
+    const float yaw = cam.yaw_deg * k_deg_to_rad;
+    const float pitch = cam.pitch_deg * k_deg_to_rad;
+    const float fx = -std::sin(yaw) * std::cos(pitch);
+    const float fy = -std::sin(pitch);
+    const float fz = std::cos(yaw) * std::cos(pitch);
+
+    const float flen = std::sqrt(fx * fx + fy * fy + fz * fz);
+    const float zx = (flen > 1e-6F) ? (-fx / flen) : 0.0F;
+    const float zy = (flen > 1e-6F) ? (-fy / flen) : 0.0F;
+    const float zz = (flen > 1e-6F) ? (-fz / flen) : 1.0F;
+
+    float rx = zz;
+    float ry = 0.0F;
+    float rz = -zx;
+    const float rlen = std::sqrt(rx * rx + ry * ry + rz * rz);
+    if (rlen > 1e-6F) {
+        rx /= rlen;
+        rz /= rlen;
+    } else {
+        rx = 1.0F;
+        rz = 0.0F;
+    }
+
+    const float ux = zy * rz - zz * ry;
+    const float uy = zz * rx - zx * rz;
+    const float uz = zx * ry - zy * rx;
+
+    const float ex = static_cast<float>(cam.x);
+    const float ey = static_cast<float>(cam.y);
+    const float ez = static_cast<float>(cam.z);
+
+    std::array<float, 16> view{};
+    view[0] = rx;  view[4] = ry;  view[8] = rz;   view[12] = -(rx * ex + ry * ey + rz * ez);
+    view[1] = ux;  view[5] = uy;  view[9] = uz;   view[13] = -(ux * ex + uy * ey + uz * ez);
+    view[2] = zx;  view[6] = zy;  view[10] = zz;  view[14] = -(zx * ex + zy * ey + zz * ez);
+    view[15] = 1.0F;
+
+    std::array<float, 16> out{};
+    for (std::size_t col = 0; col < 4U; ++col) {
+        for (std::size_t row = 0; row < 4U; ++row) {
+            float sum = 0.0F;
+            for (std::size_t k = 0; k < 4U; ++k) {
+                sum += proj[k * 4U + row] * view[col * 4U + k];
+            }
+            out[col * 4U + row] = sum;
+        }
+    }
+    return out;
+}
+
+bool device_supports_extension(VkPhysicalDevice gpu, const char* ext_name) noexcept {
+    std::uint32_t count = 0U;
+    if (vkEnumerateDeviceExtensionProperties(gpu, nullptr, &count, nullptr) != VK_SUCCESS) {
+        return false;
+    }
+    std::vector<VkExtensionProperties> props(count);
+    vkEnumerateDeviceExtensionProperties(gpu, nullptr, &count, props.data());
+    for (const auto& p : props) {
+        if (std::strcmp(p.extensionName, ext_name) == 0) {
+            return true;
+        }
+    }
+    return false;
 }
 #endif
 
@@ -142,10 +285,17 @@ bool vulkan_render_backend::init(int gl_major, int gl_minor) noexcept {
     qci.queueCount = 1U;
     qci.pQueuePriorities = &queue_priority;
 
+    std::vector<const char*> dev_exts;
+    if (device_supports_extension(chosen, VK_KHR_SWAPCHAIN_EXTENSION_NAME)) {
+        dev_exts.push_back(VK_KHR_SWAPCHAIN_EXTENSION_NAME);
+    }
+
     VkDeviceCreateInfo dci{};
     dci.sType = VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO;
     dci.queueCreateInfoCount = 1U;
     dci.pQueueCreateInfos = &qci;
+    dci.enabledExtensionCount = static_cast<std::uint32_t>(dev_exts.size());
+    dci.ppEnabledExtensionNames = dev_exts.empty() ? nullptr : dev_exts.data();
 
     VkDevice dev = VK_NULL_HANDLE;
     if (vkCreateDevice(chosen, &dci, nullptr, &dev) != VK_SUCCESS || dev == VK_NULL_HANDLE) {
@@ -180,6 +330,85 @@ bool vulkan_render_backend::init(int gl_major, int gl_minor) noexcept {
     return false;
 #endif
 }
+
+#ifdef MC125_HAVE_VULKAN
+bool vulkan_render_backend::ensure_geometry_buffers(std::size_t vertex_bytes,
+                                                    std::size_t index_bytes) noexcept {
+    if (physical_device_ == nullptr || device_ == nullptr) {
+        return false;
+    }
+    const auto gpu = static_cast<VkPhysicalDevice>(physical_device_);
+    const auto dev = static_cast<VkDevice>(device_);
+
+    if (vertex_bytes > vertex_capacity_bytes_) {
+        if (vertex_buffer_ != nullptr) {
+            vkDestroyBuffer(dev, static_cast<VkBuffer>(vertex_buffer_), nullptr);
+            vertex_buffer_ = nullptr;
+        }
+        if (vertex_memory_ != nullptr) {
+            vkFreeMemory(dev, static_cast<VkDeviceMemory>(vertex_memory_), nullptr);
+            vertex_memory_ = nullptr;
+        }
+        const std::size_t alloc_size = std::max<std::size_t>(vertex_bytes, 64U * 1024U);
+        VkBuffer buf = VK_NULL_HANDLE;
+        VkDeviceMemory mem = VK_NULL_HANDLE;
+        if (!create_host_buffer(gpu, dev, alloc_size, VK_BUFFER_USAGE_VERTEX_BUFFER_BIT, buf, mem)) {
+            vertex_capacity_bytes_ = 0U;
+            return false;
+        }
+        vertex_buffer_ = buf;
+        vertex_memory_ = mem;
+        vertex_capacity_bytes_ = alloc_size;
+    }
+
+    if (index_bytes > index_capacity_bytes_) {
+        if (index_buffer_ != nullptr) {
+            vkDestroyBuffer(dev, static_cast<VkBuffer>(index_buffer_), nullptr);
+            index_buffer_ = nullptr;
+        }
+        if (index_memory_ != nullptr) {
+            vkFreeMemory(dev, static_cast<VkDeviceMemory>(index_memory_), nullptr);
+            index_memory_ = nullptr;
+        }
+        const std::size_t alloc_size = std::max<std::size_t>(index_bytes, 32U * 1024U);
+        VkBuffer buf = VK_NULL_HANDLE;
+        VkDeviceMemory mem = VK_NULL_HANDLE;
+        if (!create_host_buffer(gpu, dev, alloc_size, VK_BUFFER_USAGE_INDEX_BUFFER_BIT, buf, mem)) {
+            index_capacity_bytes_ = 0U;
+            return false;
+        }
+        index_buffer_ = buf;
+        index_memory_ = mem;
+        index_capacity_bytes_ = alloc_size;
+    }
+    return true;
+}
+
+void vulkan_render_backend::destroy_geometry_buffers() noexcept {
+    if (device_ == nullptr) {
+        return;
+    }
+    const auto dev = static_cast<VkDevice>(device_);
+    if (vertex_buffer_ != nullptr) {
+        vkDestroyBuffer(dev, static_cast<VkBuffer>(vertex_buffer_), nullptr);
+        vertex_buffer_ = nullptr;
+    }
+    if (vertex_memory_ != nullptr) {
+        vkFreeMemory(dev, static_cast<VkDeviceMemory>(vertex_memory_), nullptr);
+        vertex_memory_ = nullptr;
+    }
+    vertex_capacity_bytes_ = 0U;
+    if (index_buffer_ != nullptr) {
+        vkDestroyBuffer(dev, static_cast<VkBuffer>(index_buffer_), nullptr);
+        index_buffer_ = nullptr;
+    }
+    if (index_memory_ != nullptr) {
+        vkFreeMemory(dev, static_cast<VkDeviceMemory>(index_memory_), nullptr);
+        index_memory_ = nullptr;
+    }
+    index_capacity_bytes_ = 0U;
+}
+#endif
 
 bool vulkan_render_backend::init_swapchain(void* vk_surface_handle,
                                            std::uint32_t width,
@@ -436,6 +665,56 @@ bool vulkan_render_backend::init_swapchain(void* vk_surface_handle,
             pipeline_ = pipe;
         }
     }
+
+    VkCommandPoolCreateInfo cpci{};
+    cpci.sType = VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO;
+    cpci.flags = VK_COMMAND_POOL_CREATE_RESET_COMMAND_BUFFER_BIT;
+    cpci.queueFamilyIndex = graphics_queue_family_;
+    VkCommandPool cp = VK_NULL_HANDLE;
+    if (vkCreateCommandPool(dev, &cpci, nullptr, &cp) != VK_SUCCESS) {
+        destroy_swapchain();
+        return false;
+    }
+    command_pool_ = cp;
+
+    std::vector<VkCommandBuffer> cbs_raw(framebuffers_.size());
+    VkCommandBufferAllocateInfo cbai{};
+    cbai.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO;
+    cbai.commandPool = cp;
+    cbai.level = VK_COMMAND_BUFFER_LEVEL_PRIMARY;
+    cbai.commandBufferCount = static_cast<std::uint32_t>(cbs_raw.size());
+    if (vkAllocateCommandBuffers(dev, &cbai, cbs_raw.data()) != VK_SUCCESS) {
+        destroy_swapchain();
+        return false;
+    }
+    command_buffers_.reserve(cbs_raw.size());
+    for (VkCommandBuffer cb : cbs_raw) {
+        command_buffers_.push_back(cb);
+    }
+
+    VkSemaphoreCreateInfo semci{};
+    semci.sType = VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO;
+    VkSemaphore sem_a = VK_NULL_HANDLE;
+    VkSemaphore sem_r = VK_NULL_HANDLE;
+    if (vkCreateSemaphore(dev, &semci, nullptr, &sem_a) != VK_SUCCESS ||
+        vkCreateSemaphore(dev, &semci, nullptr, &sem_r) != VK_SUCCESS) {
+        if (sem_a != VK_NULL_HANDLE) vkDestroySemaphore(dev, sem_a, nullptr);
+        if (sem_r != VK_NULL_HANDLE) vkDestroySemaphore(dev, sem_r, nullptr);
+        destroy_swapchain();
+        return false;
+    }
+    image_available_sem_ = sem_a;
+    render_finished_sem_ = sem_r;
+
+    VkFenceCreateInfo fci{};
+    fci.sType = VK_STRUCTURE_TYPE_FENCE_CREATE_INFO;
+    fci.flags = VK_FENCE_CREATE_SIGNALED_BIT;
+    VkFence fence = VK_NULL_HANDLE;
+    if (vkCreateFence(dev, &fci, nullptr, &fence) != VK_SUCCESS) {
+        destroy_swapchain();
+        return false;
+    }
+    in_flight_fence_ = fence;
     return true;
 #else
     (void)vk_surface_handle;
@@ -451,6 +730,25 @@ void vulkan_render_backend::destroy_swapchain() noexcept {
         return;
     }
     const auto dev = static_cast<VkDevice>(device_);
+    (void)vkDeviceWaitIdle(dev);
+    destroy_geometry_buffers();
+    if (in_flight_fence_ != nullptr) {
+        vkDestroyFence(dev, static_cast<VkFence>(in_flight_fence_), nullptr);
+        in_flight_fence_ = nullptr;
+    }
+    if (render_finished_sem_ != nullptr) {
+        vkDestroySemaphore(dev, static_cast<VkSemaphore>(render_finished_sem_), nullptr);
+        render_finished_sem_ = nullptr;
+    }
+    if (image_available_sem_ != nullptr) {
+        vkDestroySemaphore(dev, static_cast<VkSemaphore>(image_available_sem_), nullptr);
+        image_available_sem_ = nullptr;
+    }
+    command_buffers_.clear();
+    if (command_pool_ != nullptr) {
+        vkDestroyCommandPool(dev, static_cast<VkCommandPool>(command_pool_), nullptr);
+        command_pool_ = nullptr;
+    }
     if (pipeline_ != nullptr) {
         vkDestroyPipeline(dev, static_cast<VkPipeline>(pipeline_), nullptr);
         pipeline_ = nullptr;
@@ -487,14 +785,130 @@ void vulkan_render_backend::set_world_time(std::int64_t world_time) noexcept {
 
 void vulkan_render_backend::render_world(int width, int height, const camera& cam,
                                          const std::vector<chunk_mesh>& meshes) {
-    (void)cam;
     last_draw_vertices_ = 0U;
     if (!supported_ || width <= 0 || height <= 0) {
         return;
     }
+    std::size_t total_verts = 0U;
+    std::size_t total_indices = 0U;
     for (const auto& m : meshes) {
-        last_draw_vertices_ += m.indices.size();
+        total_verts += m.vertices.size();
+        total_indices += m.indices.size();
     }
+    last_draw_vertices_ = total_indices;
+
+#ifdef MC125_HAVE_VULKAN
+    if (swapchain_ == nullptr || pipeline_ == nullptr || pipeline_layout_ == nullptr ||
+        render_pass_ == nullptr || command_buffers_.empty() || graphics_queue_ == nullptr ||
+        in_flight_fence_ == nullptr || image_available_sem_ == nullptr ||
+        render_finished_sem_ == nullptr) {
+        (void)cam;
+        return;
+    }
+
+    const auto dev = static_cast<VkDevice>(device_);
+    const auto sc = static_cast<VkSwapchainKHR>(swapchain_);
+    const auto fence = static_cast<VkFence>(in_flight_fence_);
+    const auto sem_acq = static_cast<VkSemaphore>(image_available_sem_);
+    const auto sem_done = static_cast<VkSemaphore>(render_finished_sem_);
+
+    (void)vkWaitForFences(dev, 1U, &fence, VK_TRUE, UINT64_MAX);
+    std::uint32_t img_index = 0U;
+    if (vkAcquireNextImageKHR(dev, sc, UINT64_MAX, sem_acq, VK_NULL_HANDLE, &img_index) != VK_SUCCESS) {
+        return;
+    }
+    (void)vkResetFences(dev, 1U, &fence);
+
+    const std::size_t v_bytes = total_verts * sizeof(chunk_vertex);
+    const std::size_t i_bytes = total_indices * sizeof(std::uint32_t);
+    bool have_draw_geo = false;
+    if (total_verts > 0U && total_indices > 0U && ensure_geometry_buffers(v_bytes, i_bytes)) {
+        std::vector<chunk_vertex> merged_v;
+        std::vector<std::uint32_t> merged_i;
+        merged_v.reserve(total_verts);
+        merged_i.reserve(total_indices);
+        for (const auto& m : meshes) {
+            const auto base = static_cast<std::uint32_t>(merged_v.size());
+            merged_v.insert(merged_v.end(), m.vertices.begin(), m.vertices.end());
+            for (const std::uint32_t idx : m.indices) {
+                merged_i.push_back(base + idx);
+            }
+        }
+        void* mapped = nullptr;
+        if (vkMapMemory(dev, static_cast<VkDeviceMemory>(vertex_memory_), 0U,
+                        static_cast<VkDeviceSize>(v_bytes), 0U, &mapped) == VK_SUCCESS) {
+            std::memcpy(mapped, merged_v.data(), v_bytes);
+            vkUnmapMemory(dev, static_cast<VkDeviceMemory>(vertex_memory_));
+        }
+        if (vkMapMemory(dev, static_cast<VkDeviceMemory>(index_memory_), 0U,
+                        static_cast<VkDeviceSize>(i_bytes), 0U, &mapped) == VK_SUCCESS) {
+            std::memcpy(mapped, merged_i.data(), i_bytes);
+            vkUnmapMemory(dev, static_cast<VkDeviceMemory>(index_memory_));
+            have_draw_geo = true;
+        }
+    }
+
+    const auto cb = static_cast<VkCommandBuffer>(command_buffers_[img_index]);
+    (void)vkResetCommandBuffer(cb, 0U);
+    VkCommandBufferBeginInfo cbbi{};
+    cbbi.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO;
+    if (vkBeginCommandBuffer(cb, &cbbi) != VK_SUCCESS) {
+        return;
+    }
+
+    const float sky_mul = (world_time_ % 24000 >= 13000 && world_time_ % 24000 <= 23000) ? 0.08F : 1.0F;
+    VkClearValue clear{};
+    clear.color = {{0.49F * sky_mul, 0.67F * sky_mul, 1.0F * sky_mul, 1.0F}};
+
+    VkRenderPassBeginInfo rpbi{};
+    rpbi.sType = VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO;
+    rpbi.renderPass = static_cast<VkRenderPass>(render_pass_);
+    rpbi.framebuffer = static_cast<VkFramebuffer>(framebuffers_[img_index]);
+    rpbi.renderArea = {{0, 0}, {swapchain_width_, swapchain_height_}};
+    rpbi.clearValueCount = 1U;
+    rpbi.pClearValues = &clear;
+
+    vkCmdBeginRenderPass(cb, &rpbi, VK_SUBPASS_CONTENTS_INLINE);
+    if (have_draw_geo) {
+        vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, static_cast<VkPipeline>(pipeline_));
+        struct push_data {
+            std::array<float, 16> mvp;
+            std::int32_t has_tex;
+        } pc{build_mvp_matrix(cam, static_cast<float>(swapchain_width_) / static_cast<float>(swapchain_height_)), 0};
+        vkCmdPushConstants(cb, static_cast<VkPipelineLayout>(pipeline_layout_),
+                           VK_SHADER_STAGE_VERTEX_BIT, 0U, sizeof(pc), &pc);
+        const VkBuffer vbuf = static_cast<VkBuffer>(vertex_buffer_);
+        const VkDeviceSize offset = 0U;
+        vkCmdBindVertexBuffers(cb, 0U, 1U, &vbuf, &offset);
+        vkCmdBindIndexBuffer(cb, static_cast<VkBuffer>(index_buffer_), 0U, VK_INDEX_TYPE_UINT32);
+        vkCmdDrawIndexed(cb, static_cast<std::uint32_t>(total_indices), 1U, 0U, 0, 0U);
+    }
+    vkCmdEndRenderPass(cb);
+    (void)vkEndCommandBuffer(cb);
+
+    const VkPipelineStageFlags wait_stage = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
+    VkSubmitInfo si{};
+    si.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO;
+    si.waitSemaphoreCount = 1U;
+    si.pWaitSemaphores = &sem_acq;
+    si.pWaitDstStageMask = &wait_stage;
+    si.commandBufferCount = 1U;
+    si.pCommandBuffers = &cb;
+    si.signalSemaphoreCount = 1U;
+    si.pSignalSemaphores = &sem_done;
+    if (vkQueueSubmit(static_cast<VkQueue>(graphics_queue_), 1U, &si, fence) == VK_SUCCESS) {
+        VkPresentInfoKHR pi{};
+        pi.sType = VK_STRUCTURE_TYPE_PRESENT_INFO_KHR;
+        pi.waitSemaphoreCount = 1U;
+        pi.pWaitSemaphores = &sem_done;
+        pi.swapchainCount = 1U;
+        pi.pSwapchains = &sc;
+        pi.pImageIndices = &img_index;
+        (void)vkQueuePresentKHR(static_cast<VkQueue>(graphics_queue_), &pi);
+    }
+#else
+    (void)cam;
+#endif
 }
 
 void vulkan_render_backend::shutdown() noexcept {

@@ -30,27 +30,36 @@ public:
     }
     void shutdown() noexcept override;
 
-    // Creates VkSwapchainKHR, image views, render pass, framebuffers, and graphics pipeline
-    // for an externally created VkSurfaceKHR handle (passed as void* to keep header Vulkan-free).
+    // Creates VkSwapchainKHR, image views, render pass, framebuffers, graphics pipeline,
+    // command pool/buffers, sync primitives, and dynamic geometry buffers for an externally
+    // created VkSurfaceKHR handle (passed as void* to keep this header Vulkan-free).
     bool init_swapchain(void* vk_surface_handle, std::uint32_t width, std::uint32_t height) noexcept;
     void destroy_swapchain() noexcept;
 
     [[nodiscard]] bool is_supported() const noexcept { return supported_; }
 #ifdef MC125_HAVE_VULKAN
+    [[nodiscard]] void* instance() const noexcept { return instance_; }
     [[nodiscard]] bool has_device() const noexcept { return device_ != nullptr; }
     [[nodiscard]] bool has_shader_modules() const noexcept {
         return vert_shader_ != nullptr && frag_shader_ != nullptr;
     }
     [[nodiscard]] bool has_swapchain() const noexcept { return swapchain_ != nullptr; }
     [[nodiscard]] bool has_pipeline() const noexcept { return pipeline_ != nullptr; }
+    [[nodiscard]] bool has_command_buffers() const noexcept { return !command_buffers_.empty(); }
+    [[nodiscard]] bool has_geometry_buffers() const noexcept {
+        return vertex_buffer_ != nullptr && index_buffer_ != nullptr;
+    }
     [[nodiscard]] std::uint32_t graphics_queue_family() const noexcept {
         return graphics_queue_family_;
     }
 #else
+    [[nodiscard]] void* instance() const noexcept { return nullptr; }
     [[nodiscard]] bool has_device() const noexcept { return false; }
     [[nodiscard]] bool has_shader_modules() const noexcept { return false; }
     [[nodiscard]] bool has_swapchain() const noexcept { return false; }
     [[nodiscard]] bool has_pipeline() const noexcept { return false; }
+    [[nodiscard]] bool has_command_buffers() const noexcept { return false; }
+    [[nodiscard]] bool has_geometry_buffers() const noexcept { return false; }
     [[nodiscard]] std::uint32_t graphics_queue_family() const noexcept { return 0U; }
 #endif
     [[nodiscard]] const std::string& device_name() const noexcept { return device_name_; }
@@ -60,6 +69,9 @@ public:
 
 private:
 #ifdef MC125_HAVE_VULKAN
+    bool ensure_geometry_buffers(std::size_t vertex_bytes, std::size_t index_bytes) noexcept;
+    void destroy_geometry_buffers() noexcept;
+
     void* instance_{nullptr};
     void* physical_device_{nullptr};
     void* device_{nullptr};
@@ -71,8 +83,19 @@ private:
     void* render_pass_{nullptr};
     void* pipeline_layout_{nullptr};
     void* pipeline_{nullptr};
+    void* command_pool_{nullptr};
+    void* image_available_sem_{nullptr};
+    void* render_finished_sem_{nullptr};
+    void* in_flight_fence_{nullptr};
+    void* vertex_buffer_{nullptr};
+    void* vertex_memory_{nullptr};
+    std::size_t vertex_capacity_bytes_{0U};
+    void* index_buffer_{nullptr};
+    void* index_memory_{nullptr};
+    std::size_t index_capacity_bytes_{0U};
     std::vector<void*> swapchain_image_views_;
     std::vector<void*> framebuffers_;
+    std::vector<void*> command_buffers_;
     std::uint32_t swapchain_width_{0U};
     std::uint32_t swapchain_height_{0U};
     std::uint32_t swapchain_format_{0U};
