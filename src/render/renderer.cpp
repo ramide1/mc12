@@ -339,6 +339,9 @@ renderer::renderer(renderer&& other) noexcept
       icons_tex_id_(std::exchange(other.icons_tex_id_, 0U)),
       has_inventory_texture_(std::exchange(other.has_inventory_texture_, false)),
       inventory_tex_id_(std::exchange(other.inventory_tex_id_, 0U)),
+      has_lightmap_texture_(std::exchange(other.has_lightmap_texture_, false)),
+      lightmap_tex_id_(std::exchange(other.lightmap_tex_id_, 0U)),
+      cached_lightmap_time_mod_(std::exchange(other.cached_lightmap_time_mod_, -1)),
       core_program_id_(std::exchange(other.core_program_id_, 0U)),
       core_vao_id_(std::exchange(other.core_vao_id_, 0U)),
       core_vbo_id_(std::exchange(other.core_vbo_id_, 0U)),
@@ -377,6 +380,9 @@ renderer& renderer::operator=(renderer&& other) noexcept {
         icons_tex_id_ = std::exchange(other.icons_tex_id_, 0U);
         has_inventory_texture_ = std::exchange(other.has_inventory_texture_, false);
         inventory_tex_id_ = std::exchange(other.inventory_tex_id_, 0U);
+        has_lightmap_texture_ = std::exchange(other.has_lightmap_texture_, false);
+        lightmap_tex_id_ = std::exchange(other.lightmap_tex_id_, 0U);
+        cached_lightmap_time_mod_ = std::exchange(other.cached_lightmap_time_mod_, -1);
         core_program_id_ = std::exchange(other.core_program_id_, 0U);
         core_vao_id_ = std::exchange(other.core_vao_id_, 0U);
         core_vbo_id_ = std::exchange(other.core_vbo_id_, 0U);
@@ -772,6 +778,21 @@ bool renderer::load_inventory_from_zip(const assets::zip_reader& archive) {
     return upload_inventory_texture(*img);
 }
 
+bool renderer::update_lightmap_texture(std::int64_t world_time, float rain_strength) noexcept {
+    std::int64_t mod = world_time % 24000LL;
+    if (mod < 0) mod += 24000LL;
+    if (has_lightmap_texture_ && mod == cached_lightmap_time_mod_) {
+        return true;
+    }
+    const assets::image_rgba8 img = build_lightmap_image(mod, rain_strength);
+    if (!upload_rgba_texture_2d(lightmap_tex_id_, img, true)) {
+        return false;
+    }
+    has_lightmap_texture_ = true;
+    cached_lightmap_time_mod_ = mod;
+    return true;
+}
+
 void renderer::release_textures() noexcept {
 #ifdef MC125_HAVE_GLFW
     if (terrain_tex_id_ != 0U) {
@@ -827,7 +848,16 @@ void renderer::release_textures() noexcept {
         }
         inventory_tex_id_ = 0U;
     }
+    if (lightmap_tex_id_ != 0U) {
+        if (glfwGetCurrentContext() != nullptr) {
+            const auto id = static_cast<GLuint>(lightmap_tex_id_);
+            glDeleteTextures(1, &id);
+        }
+        lightmap_tex_id_ = 0U;
+    }
 #endif
+    has_lightmap_texture_ = false;
+    cached_lightmap_time_mod_ = -1;
     has_gui_texture_ = false;
     has_icons_texture_ = false;
     has_inventory_texture_ = false;
@@ -1081,8 +1111,74 @@ sky_color compute_sky_color(std::int64_t world_time) noexcept {
     return sky_color{0.47F * factor, 0.65F * factor, 1.0F * factor};
 }
 
+std::array<std::uint8_t, 16U * 16U * 4U> compute_lightmap_rgba(
+    std::int64_t world_time, float rain_strength) noexcept {
+    std::array<std::uint8_t, 16U * 16U * 4U> out{};
+    const std::int64_t mod = ((world_time % 24000LL) + 24000LL) % 24000LL;
+    const float angle = (static_cast<float>(mod) / 24000.0F) * 2.0F * pi_f;
+    const float daylight = std::clamp(std::sin(angle) * 0.5F + 0.5F, 0.0F, 1.0F);
+    const float rain_att = 1.0F - std::clamp(rain_strength, 0.0F, 1.0F) * 0.35F;
+    const float sky_brightness = (0.20F + 0.80F * daylight) * rain_att;
+
+    auto lift = [](float v) noexcept {
+        const float c = std::clamp(v, 0.0F, 1.0F);
+        const float iv = 1.0F - c;
+        const float gamma = 1.0F - iv * iv * iv * iv;
+        return std::clamp(0.5F * c + 0.5F * gamma, 0.0F, 1.0F);
+    };
+
+    for (std::size_t sky_i = 0U; sky_i < 16U; ++sky_i) {
+        const float sky_f = static_cast<float>(sky_i) / 15.0F;
+        // Cool moonlight tint at night, neutral daylight at noon.
+        const float sr = sky_f * sky_brightness * (0.78F + 0.22F * daylight);
+        const float sg = sky_f * sky_brightness * (0.85F + 0.15F * daylight);
+        const float sb = sky_f * sky_brightness;
+        for (std::size_t blk_i = 0U; blk_i < 16U; ++blk_i) {
+            const float blk_f = static_cast<float>(blk_i) / 15.0F;
+            const float blk_pow = blk_f * blk_f * 0.6F + blk_f * 0.4F;
+            // Warm torch/lava/glowstone ramp.
+            const float br = blk_pow * 1.00F;
+            const float bg = blk_pow * (0.70F + 0.20F * blk_f);
+            const float bb = blk_pow * (0.35F + 0.35F * blk_f * blk_f);
+
+            const float r = lift(std::max(sr, br) * 0.96F + 0.04F);
+            const float g = lift(std::max(sg, bg) * 0.96F + 0.04F);
+            const float b = lift(std::max(sb, bb) * 0.96F + 0.04F);
+
+            const std::size_t idx = (sky_i * 16U + blk_i) * 4U;
+            out[idx + 0U] = static_cast<std::uint8_t>(std::clamp(std::lround(r * 255.0F), 0L, 255L));
+            out[idx + 1U] = static_cast<std::uint8_t>(std::clamp(std::lround(g * 255.0F), 0L, 255L));
+            out[idx + 2U] = static_cast<std::uint8_t>(std::clamp(std::lround(b * 255.0F), 0L, 255L));
+            out[idx + 3U] = 255U;
+        }
+    }
+    return out;
+}
+
+assets::image_rgba8 build_lightmap_image(std::int64_t world_time, float rain_strength) {
+    const auto rgba = compute_lightmap_rgba(world_time, rain_strength);
+    assets::image_rgba8 img;
+    img.width = 16U;
+    img.height = 16U;
+    img.pixels.assign(rgba.begin(), rgba.end());
+    return img;
+}
+
+sky_color sample_lightmap_rgb(std::uint8_t block_light, std::uint8_t sky_light,
+                              std::int64_t world_time, float rain_strength) noexcept {
+    const auto rgba = compute_lightmap_rgba(world_time, rain_strength);
+    const std::size_t bx = std::min<std::size_t>(block_light, 15U);
+    const std::size_t sy = std::min<std::size_t>(sky_light, 15U);
+    const std::size_t idx = (sy * 16U + bx) * 4U;
+    return sky_color{
+        static_cast<float>(rgba[idx + 0U]) / 255.0F,
+        static_cast<float>(rgba[idx + 1U]) / 255.0F,
+        static_cast<float>(rgba[idx + 2U]) / 255.0F};
+}
+
 chunk_mesh build_hud_mesh(int width, int height, const hud_state& hud,
-                          bool include_crosshair, bool include_hotbar_bg) {
+                          bool include_crosshair, bool include_hotbar_bg,
+                          bool include_stat_bars) {
     chunk_mesh out;
     if (width <= 0 || height <= 0) {
         return out;
@@ -1137,11 +1233,13 @@ chunk_mesh build_hud_mesh(int width, int height, const hud_state& hud,
     constexpr float seg_gap = 2.0F;
     const int full_hp = std::clamp(static_cast<int>(hud.health) / 2, 0, 10);
     const int full_food = std::clamp(static_cast<int>(hud.food) / 2, 0, 10);
-    for (int i = 0; i < 10; ++i) {
-        const float hx0 = bar_x0 + static_cast<float>(i) * (seg_w + seg_gap);
-        push_quad(hx0, stat_y0, hx0 + seg_w, stat_y1, (i < full_hp) ? 235 : 64);
-        const float fx1 = (bar_x0 + total_w) - static_cast<float>(i) * (seg_w + seg_gap);
-        push_quad(fx1 - seg_w, stat_y0, fx1, stat_y1, (i < full_food) ? 200 : 64);
+    if (include_stat_bars) {
+        for (int i = 0; i < 10; ++i) {
+            const float hx0 = bar_x0 + static_cast<float>(i) * (seg_w + seg_gap);
+            push_quad(hx0, stat_y0, hx0 + seg_w, stat_y1, (i < full_hp) ? 235 : 64);
+            const float fx1 = (bar_x0 + total_w) - static_cast<float>(i) * (seg_w + seg_gap);
+            push_quad(fx1 - seg_w, stat_y0, fx1, stat_y1, (i < full_food) ? 200 : 64);
+        }
     }
 
     const std::size_t sel = hud.selected_slot % 9U;
@@ -1398,7 +1496,10 @@ void renderer::render_hud(int width, int height, const hud_state& hud) noexcept 
     }
     const bool use_gui_tex = has_gui_texture_ && gui_tex_id_ != 0U;
     const bool use_icons_tex = has_icons_texture_ && icons_tex_id_ != 0U;
-    const chunk_mesh mesh = build_hud_mesh(width, height, hud, !use_icons_tex, !use_gui_tex);
+    const bool use_inv_tex = has_inventory_texture_ && inventory_tex_id_ != 0U &&
+                             hud.station_open && hud.station_grid_size == 2U;
+    const chunk_mesh mesh = build_hud_mesh(width, height, hud, !use_icons_tex, !use_gui_tex, !use_icons_tex);
+    chunk_mesh inv_panel;
     const chunk_mesh icons = (has_terrain_texture_ && terrain_tex_id_ != 0U)
                                  ? build_hud_icon_mesh(width, height, hud)
                                  : chunk_mesh{};
@@ -1452,10 +1553,71 @@ void renderer::render_hud(int width, int height, const hud_state& hud) noexcept 
             // icons.png crosshair: (0,0)-(15,15) on 256x256
             push_uv_quad(icons_crosshair, cx - hs, cy - hs, cx + hs, cy + hs,
                          0.0F, 0.0F, 15.0F / 256.0F, 15.0F / 256.0F);
+
+            // Hearts (left) & Food drumsticks (right) above hotbar from gui/icons.png (256x256).
+            constexpr float slot_size = 36.0F;
+            constexpr float pad = 4.0F;
+            constexpr float total_w = 9.0F * slot_size + 10.0F * pad;
+            const float bar_x0 = (fw - total_w) * 0.5F;
+            const float stat_y0 = 16.0F + slot_size + 2.0F * pad + 6.0F;
+            constexpr float icon_sz = 18.0F;
+            constexpr float icon_step = 16.0F;
+            const int hp = std::clamp(static_cast<int>(hud.health), 0, 20);
+            const int food = std::clamp(static_cast<int>(hud.food), 0, 20);
+            for (int i = 0; i < 10; ++i) {
+                const float hx0 = bar_x0 + static_cast<float>(i) * icon_step;
+                // Heart empty container: (16,0)-(25,9)
+                push_uv_quad(icons_crosshair, hx0, stat_y0, hx0 + icon_sz, stat_y0 + icon_sz,
+                             16.0F / 256.0F, 0.0F, 25.0F / 256.0F, 9.0F / 256.0F);
+                if (i * 2 + 1 < hp) {
+                    // Heart full: (52,0)-(61,9)
+                    push_uv_quad(icons_crosshair, hx0, stat_y0, hx0 + icon_sz, stat_y0 + icon_sz,
+                                 52.0F / 256.0F, 0.0F, 61.0F / 256.0F, 9.0F / 256.0F);
+                } else if (i * 2 < hp) {
+                    // Heart half: (61,0)-(70,9)
+                    push_uv_quad(icons_crosshair, hx0, stat_y0, hx0 + icon_sz, stat_y0 + icon_sz,
+                                 61.0F / 256.0F, 0.0F, 70.0F / 256.0F, 9.0F / 256.0F);
+                }
+
+                const float fx1 = (bar_x0 + total_w) - static_cast<float>(i) * icon_step;
+                const float fx0 = fx1 - icon_sz;
+                // Food empty container: (16,27)-(25,36)
+                push_uv_quad(icons_crosshair, fx0, stat_y0, fx1, stat_y0 + icon_sz,
+                             16.0F / 256.0F, 27.0F / 256.0F, 25.0F / 256.0F, 36.0F / 256.0F);
+                if (i * 2 + 1 < food) {
+                    // Food full: (52,27)-(61,36)
+                    push_uv_quad(icons_crosshair, fx0, stat_y0, fx1, stat_y0 + icon_sz,
+                                 52.0F / 256.0F, 27.0F / 256.0F, 61.0F / 256.0F, 36.0F / 256.0F);
+                } else if (i * 2 < food) {
+                    // Food half: (61,27)-(70,36)
+                    push_uv_quad(icons_crosshair, fx0, stat_y0, fx1, stat_y0 + icon_sz,
+                                 61.0F / 256.0F, 27.0F / 256.0F, 70.0F / 256.0F, 36.0F / 256.0F);
+                }
+            }
         }
     }
+    if (use_inv_tex) {
+        const float fw = static_cast<float>(width);
+        const float fh = static_cast<float>(height);
+        auto to_ndc_x = [fw](float px) noexcept { return (px / fw) * 2.0F - 1.0F; };
+        auto to_ndc_y = [fh](float py) noexcept { return (py / fh) * 2.0F - 1.0F; };
+        constexpr float panel_w = 176.0F * 2.0F;
+        constexpr float panel_h = 166.0F * 2.0F;
+        const float nx0 = to_ndc_x((fw - panel_w) * 0.5F);
+        const float ny0 = to_ndc_y((fh - panel_h) * 0.5F);
+        const float nx1 = to_ndc_x((fw + panel_w) * 0.5F);
+        const float ny1 = to_ndc_y((fh + panel_h) * 0.5F);
+        constexpr float u1 = 176.0F / 256.0F;
+        constexpr float v1 = 166.0F / 256.0F;
+        inv_panel.vertices.push_back(chunk_vertex{nx0, ny0, 0.0F, 0.0F, v1,   15U, 15U, 255U, 255U, 255U, 255U, 255U});
+        inv_panel.vertices.push_back(chunk_vertex{nx1, ny0, 0.0F, u1,   v1,   15U, 15U, 255U, 255U, 255U, 255U, 255U});
+        inv_panel.vertices.push_back(chunk_vertex{nx1, ny1, 0.0F, u1,   0.0F, 15U, 15U, 255U, 255U, 255U, 255U, 255U});
+        inv_panel.vertices.push_back(chunk_vertex{nx0, ny1, 0.0F, 0.0F, 0.0F, 15U, 15U, 255U, 255U, 255U, 255U, 255U});
+        inv_panel.indices = {0U, 1U, 2U, 0U, 2U, 3U};
+    }
     last_hud_vertices_ = mesh.indices.size() + icons.indices.size() +
-                         gui_hotbar.indices.size() + icons_crosshair.indices.size();
+                         gui_hotbar.indices.size() + icons_crosshair.indices.size() +
+                         inv_panel.indices.size();
 #ifdef MC125_HAVE_GLFW
     if (mesh.vertices.empty() || mesh.indices.empty()) {
         return;
@@ -1492,6 +1654,7 @@ void renderer::render_hud(int width, int height, const hud_state& hud) noexcept 
         };
         glEnable(GL_BLEND);
         glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+        draw_batch(inv_panel, use_inv_tex ? inventory_tex_id_ : 0U);
         draw_batch(gui_hotbar, use_gui_tex ? gui_tex_id_ : 0U);
         draw_batch(mesh, 0U);
         draw_batch(icons_crosshair, use_icons_tex ? icons_tex_id_ : 0U);
@@ -1743,9 +1906,9 @@ void renderer::render_gui_buttons(int width, int height,
         batch.indices.push_back(base + 2U);
         batch.indices.push_back(base + 3U);
     };
-    constexpr float v0 = 66.0F / 256.0F;
-    constexpr float v1 = 86.0F / 256.0F;
     for (const auto& b : buttons) {
+        const float v0 = b.hovered ? (86.0F / 256.0F) : (66.0F / 256.0F);
+        const float v1 = b.hovered ? (106.0F / 256.0F) : (86.0F / 256.0F);
         const float half_w = b.w * 0.5F;
         const float slice_px = std::min(half_w, 100.0F);
         // Left half of vanilla button slice + right half of vanilla button slice.

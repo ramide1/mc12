@@ -299,3 +299,18 @@ TEST(RendererTest, CreateRenderBackendMatchesCompileFlags) {
     EXPECT_NE(vk_backend_ptr->api(), mc125::render::graphics_api::vulkan);
 #endif
 }
+
+TEST(RendererTest, BuildsDynamic16x16LightmapWithWarmBlockAndCoolNightSky) {
+    const auto noon_sky = mc125::render::sample_lightmap_rgb(0U, 15U, 6000);
+    const auto night_sky = mc125::render::sample_lightmap_rgb(0U, 15U, 18000);
+    EXPECT_GT(noon_sky.r, night_sky.r);
+    EXPECT_GT(night_sky.b, night_sky.r);  // cool moonlight tint
+
+    const auto torch_dark = mc125::render::sample_lightmap_rgb(15U, 0U, 18000);
+    EXPECT_GT(torch_dark.r, torch_dark.b);  // warm torchlight tint
+
+    mc125::render::renderer r;
+    EXPECT_TRUE(r.init(3, 3));
+    EXPECT_TRUE(r.update_lightmap_texture(6000, 0.0F));
+    EXPECT_TRUE(r.has_lightmap_texture());
+}

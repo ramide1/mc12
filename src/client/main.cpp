@@ -283,7 +283,9 @@ bool setup_visual_renderer(
             std::cout << "Vulkan initialized: " << vk->device_name()
                       << " (spirv=" << (vk->has_shader_modules() ? "on" : "off")
                       << ", queue_family=" << vk->graphics_queue_family() << ")\n";
-#ifndef MC125_HAVE_SDL2
+#ifdef MC125_HAVE_SDL2
+            (void)out_vk;
+#else
             void* surface = nullptr;
             if (window.create_vulkan_surface(vk->instance(), &surface)) {
                 (void)vk->init_swapchain(surface,
@@ -1126,6 +1128,7 @@ int run_singleplayer(const std::string& world_dir, const play_options& opts) {
             active_vk->render_world(opts.width, opts.height, cam, frame_meshes);
         } else {
             r.set_world_time(lw.time());
+            (void)r.update_lightmap_texture(lw.time(), 0.0F);
             r.render_frame(opts.width, opts.height, cam, frame_meshes);
         }
         auto hud_st = make_hud_state(hotbar);
@@ -1144,7 +1147,9 @@ int run_singleplayer(const std::string& world_dir, const play_options& opts) {
                     screens, btns, static_cast<float>(opts.width), static_cast<float>(opts.height));
                 menu_btn_rects.reserve(btns.size());
                 for (const auto& b : btns) {
-                    menu_btn_rects.push_back(mc125::render::ui_quad_rect{b.x, b.y, b.width, b.height});
+                    const bool hov = input.cursor_x >= b.x && input.cursor_x <= b.x + b.width &&
+                                     input.cursor_y >= b.y && input.cursor_y <= b.y + b.height;
+                    menu_btn_rects.push_back(mc125::render::ui_quad_rect{b.x, b.y, b.width, b.height, hov});
                 }
             }
             mc125::render::ui_overlay_layers chat_layers;

@@ -48,6 +48,14 @@ struct sky_color {
 
 // Computes MC 1.2.5 day/night sky RGB from world time ticks (24000 ticks = 1 day).
 [[nodiscard]] sky_color compute_sky_color(std::int64_t world_time) noexcept;
+// Builds a vanilla MC 1.2.5-style 16x16 dynamic lightmap (X = block light 0..15, Y = sky light 0..15).
+[[nodiscard]] std::array<std::uint8_t, 16U * 16U * 4U> compute_lightmap_rgba(
+    std::int64_t world_time, float rain_strength = 0.0F) noexcept;
+[[nodiscard]] assets::image_rgba8 build_lightmap_image(
+    std::int64_t world_time, float rain_strength = 0.0F);
+[[nodiscard]] sky_color sample_lightmap_rgb(
+    std::uint8_t block_light, std::uint8_t sky_light,
+    std::int64_t world_time, float rain_strength = 0.0F) noexcept;
 [[nodiscard]] float compute_celestial_angle(std::int64_t world_time) noexcept;
 [[nodiscard]] chunk_mesh build_sky_celestial_mesh(std::int64_t world_time);
 [[nodiscard]] chunk_mesh build_clouds_mesh(std::int64_t world_time);
@@ -71,12 +79,14 @@ struct ui_quad_rect {
     float y{0.0F};
     float w{0.0F};
     float h{0.0F};
+    bool hovered{false};
 };
 
 // Builds a 2D NDC crosshair + 9-slot hotbar overlay mesh (reuses chunk_mesh layout).
 [[nodiscard]] chunk_mesh build_hud_mesh(int width, int height, const hud_state& hud,
                                         bool include_crosshair = true,
-                                        bool include_hotbar_bg = true);
+                                        bool include_hotbar_bg = true,
+                                        bool include_stat_bars = true);
 // Builds textured 2D NDC icon quads mapped from terrain.png for occupied hotbar block slots.
 [[nodiscard]] chunk_mesh build_hud_icon_mesh(int width, int height, const hud_state& hud);
 // Builds simple 3D bounding-box meshes for tracked multiplayer entities.
@@ -154,6 +164,8 @@ public:
     [[nodiscard]] bool has_gui_texture() const noexcept { return has_gui_texture_; }
     [[nodiscard]] bool has_icons_texture() const noexcept { return has_icons_texture_; }
     [[nodiscard]] bool has_inventory_texture() const noexcept { return has_inventory_texture_; }
+    [[nodiscard]] bool has_lightmap_texture() const noexcept { return has_lightmap_texture_; }
+    [[nodiscard]] bool update_lightmap_texture(std::int64_t world_time, float rain_strength = 0.0F) noexcept;
     [[nodiscard]] std::uint32_t terrain_width() const noexcept { return terrain_width_; }
     [[nodiscard]] std::uint32_t terrain_height() const noexcept { return terrain_height_; }
     [[nodiscard]] bool core_pipeline_ready() const noexcept { return core_pipeline_ready_; }
@@ -187,6 +199,9 @@ private:
     std::uint32_t icons_tex_id_{0};
     bool has_inventory_texture_{false};
     std::uint32_t inventory_tex_id_{0};
+    bool has_lightmap_texture_{false};
+    std::uint32_t lightmap_tex_id_{0};
+    std::int64_t cached_lightmap_time_mod_{-1};
     std::uint32_t core_program_id_{0};
     std::uint32_t core_vao_id_{0};
     std::uint32_t core_vbo_id_{0};
