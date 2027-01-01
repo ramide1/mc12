@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <memory>
 
 namespace mc125::render {
 
@@ -35,9 +36,81 @@ struct corner_light {
     std::uint8_t shade{255};
 };
 
-bool is_opaque(const world::world_cache& world,
-               std::int32_t wx, std::int32_t wy, std::int32_t wz) noexcept {
-    return registries::get_block_info(world.get_block_id(wx, wy, wz)).opaque;
+constexpr int cache_dim = 18;
+constexpr std::size_t cache_vol = static_cast<std::size_t>(cache_dim * cache_dim * cache_dim);
+
+struct section_neighbor_cache {
+    std::array<std::uint16_t, cache_vol> block_ids{};
+    std::array<std::uint8_t, cache_vol> block_light{};
+    std::array<std::uint8_t, cache_vol> sky_light{};
+
+    static constexpr std::size_t idx(int px, int py, int pz) noexcept {
+        return static_cast<std::size_t>((py * cache_dim + pz) * cache_dim + px);
+    }
+
+    // lx, ly, lz are in [-1, 16] relative to the current 16x16x16 section origin.
+    [[nodiscard]] std::uint16_t get_block_id(int lx, int ly, int lz) const noexcept {
+        return block_ids[idx(lx + 1, ly + 1, lz + 1)];
+    }
+    [[nodiscard]] std::uint8_t get_block_light(int lx, int ly, int lz) const noexcept {
+        return block_light[idx(lx + 1, ly + 1, lz + 1)];
+    }
+    [[nodiscard]] std::uint8_t get_sky_light(int lx, int ly, int lz) const noexcept {
+        return sky_light[idx(lx + 1, ly + 1, lz + 1)];
+    }
+};
+
+void fill_section_cache(section_neighbor_cache& cache,
+                        const world::world_cache& world,
+                        std::int32_t chunk_x,
+                        std::int32_t chunk_z,
+                        const world::chunk_column* col,
+                        int base_y) noexcept {
+    // Cache 3x3 column pointers once per section to avoid repeated std::map lookups.
+    std::array<const world::chunk_column*, 9> cols{};
+    for (int dz = -1; dz <= 1; ++dz) {
+        for (int dx = -1; dx <= 1; ++dx) {
+            cols[static_cast<std::size_t>((dz + 1) * 3 + (dx + 1))] =
+                (dx == 0 && dz == 0) ? col : world.find_chunk(chunk_x + dx, chunk_z + dz);
+        }
+    }
+
+    for (int py = 0; py < cache_dim; ++py) {
+        const int wy = base_y + (py - 1);
+        const bool y_valid = (wy >= 0 && wy < 256);
+        for (int pz = 0; pz < cache_dim; ++pz) {
+            const int lz_raw = pz - 1;
+            const int cz_off = (lz_raw < 0) ? -1 : ((lz_raw >= 16) ? 1 : 0);
+            const int clz = lz_raw - cz_off * 16;
+            for (int px = 0; px < cache_dim; ++px) {
+                const std::size_t out_i = section_neighbor_cache::idx(px, py, pz);
+                if (!y_valid) {
+                    cache.block_ids[out_i] = 0U;
+                    cache.block_light[out_i] = 0U;
+                    cache.sky_light[out_i] = (wy >= 256) ? 15U : 0U;
+                    continue;
+                }
+                const int lx_raw = px - 1;
+                const int cx_off = (lx_raw < 0) ? -1 : ((lx_raw >= 16) ? 1 : 0);
+                const int clx = lx_raw - cx_off * 16;
+                const auto* src = cols[static_cast<std::size_t>((cz_off + 1) * 3 + (cx_off + 1))];
+                if (src == nullptr) {
+                    cache.block_ids[out_i] = 0U;
+                    cache.block_light[out_i] = 0U;
+                    cache.sky_light[out_i] = 15U;
+                    continue;
+                }
+                cache.block_ids[out_i] = src->get_block_id(clx, wy, clz);
+                cache.block_light[out_i] = src->get_block_light(clx, wy, clz);
+                cache.sky_light[out_i] = src->get_sky_light(clx, wy, clz);
+            }
+        }
+    }
+}
+
+bool is_opaque(const section_neighbor_cache& cache,
+               int lx, int ly, int lz) noexcept {
+    return registries::get_block_info(cache.get_block_id(lx, ly, lz)).opaque;
 }
 
 std::uint8_t compute_final_shade(std::uint8_t face_shade, float avg_block, float avg_sky,
@@ -48,17 +121,17 @@ std::uint8_t compute_final_shade(std::uint8_t face_shade, float avg_block, float
     return static_cast<std::uint8_t>(std::clamp(std::lround(raw), 0L, 255L));
 }
 
-corner_light sample_corner_light(const world::world_cache& world,
-                                 std::int32_t wx, std::int32_t wy, std::int32_t wz,
+corner_light sample_corner_light(const section_neighbor_cache& cache,
+                                 int lx, int ly, int lz,
                                  const face_desc& f,
                                  const std::array<float, 3>& corner,
                                  bool smooth_lighting) noexcept {
-    const std::int32_t nx = wx + f.dx;
-    const std::int32_t ny = wy + f.dy;
-    const std::int32_t nz = wz + f.dz;
+    const int nx = lx + f.dx;
+    const int ny = ly + f.dy;
+    const int nz = lz + f.dz;
 
-    const std::uint8_t c_bl = world.get_block_light(nx, ny, nz);
-    const std::uint8_t c_sl = world.get_sky_light(nx, ny, nz);
+    const std::uint8_t c_bl = cache.get_block_light(nx, ny, nz);
+    const std::uint8_t c_sl = cache.get_sky_light(nx, ny, nz);
 
     if (!smooth_lighting) {
         return corner_light{
@@ -82,13 +155,13 @@ corner_light sample_corner_light(const world::world_cache& world,
         t2y = (corner[1] > 0.5F) ? 1 : -1;
     }
 
-    const std::int32_t s1x = nx + t1x, s1y = ny + t1y, s1z = nz + t1z;
-    const std::int32_t s2x = nx + t2x, s2y = ny + t2y, s2z = nz + t2z;
-    const std::int32_t dx = nx + t1x + t2x, dy = ny + t1y + t2y, dz = nz + t1z + t2z;
+    const int s1x = nx + t1x, s1y = ny + t1y, s1z = nz + t1z;
+    const int s2x = nx + t2x, s2y = ny + t2y, s2z = nz + t2z;
+    const int dx = nx + t1x + t2x, dy = ny + t1y + t2y, dz = nz + t1z + t2z;
 
-    const bool o1 = is_opaque(world, s1x, s1y, s1z);
-    const bool o2 = is_opaque(world, s2x, s2y, s2z);
-    const bool od = is_opaque(world, dx, dy, dz);
+    const bool o1 = is_opaque(cache, s1x, s1y, s1z);
+    const bool o2 = is_opaque(cache, s2x, s2y, s2z);
+    const bool od = is_opaque(cache, dx, dy, dz);
 
     // Classic vertex AO curve: 0 (darkest) .. 3 (unoccluded)
     constexpr std::array<float, 4> ao_curve{{0.50F, 0.67F, 0.83F, 1.00F}};
@@ -97,14 +170,14 @@ corner_light sample_corner_light(const world::world_cache& world,
 
     // Smooth light average across center + side1 + side2 + diagonal.
     // Opaque neighbors fall back to center light so walls do not bleed false zero-light.
-    const float bl1 = static_cast<float>(o1 ? c_bl : world.get_block_light(s1x, s1y, s1z));
-    const float bl2 = static_cast<float>(o2 ? c_bl : world.get_block_light(s2x, s2y, s2z));
-    const float bld = static_cast<float>(od ? c_bl : world.get_block_light(dx, dy, dz));
+    const float bl1 = static_cast<float>(o1 ? c_bl : cache.get_block_light(s1x, s1y, s1z));
+    const float bl2 = static_cast<float>(o2 ? c_bl : cache.get_block_light(s2x, s2y, s2z));
+    const float bld = static_cast<float>(od ? c_bl : cache.get_block_light(dx, dy, dz));
     const float avg_bl = (static_cast<float>(c_bl) + bl1 + bl2 + bld) * 0.25F;
 
-    const float sl1 = static_cast<float>(o1 ? c_sl : world.get_sky_light(s1x, s1y, s1z));
-    const float sl2 = static_cast<float>(o2 ? c_sl : world.get_sky_light(s2x, s2y, s2z));
-    const float sld = static_cast<float>(od ? c_sl : world.get_sky_light(dx, dy, dz));
+    const float sl1 = static_cast<float>(o1 ? c_sl : cache.get_sky_light(s1x, s1y, s1z));
+    const float sl2 = static_cast<float>(o2 ? c_sl : cache.get_sky_light(s2x, s2y, s2z));
+    const float sld = static_cast<float>(od ? c_sl : cache.get_sky_light(dx, dy, dz));
     const float avg_sl = (static_cast<float>(c_sl) + sl1 + sl2 + sld) * 0.25F;
 
     return corner_light{
@@ -115,8 +188,8 @@ corner_light sample_corner_light(const world::world_cache& world,
 }
 
 void append_quad(chunk_mesh& mesh,
-                 const world::world_cache& world,
-                 std::int32_t wx, std::int32_t wy, std::int32_t wz,
+                 const section_neighbor_cache& cache,
+                 int lx, int ly, int lz,
                  float bx, float by, float bz,
                  const face_desc& f,
                  std::uint8_t tile_idx,
@@ -143,7 +216,7 @@ void append_quad(chunk_mesh& mesh,
     std::array<corner_light, 4> lights{};
     const auto base = static_cast<std::uint32_t>(mesh.vertices.size());
     for (std::size_t i = 0; i < 4U; ++i) {
-        lights[i] = sample_corner_light(world, wx, wy, wz, f, f.corners[i], smooth_lighting);
+        lights[i] = sample_corner_light(cache, lx, ly, lz, f, f.corners[i], smooth_lighting);
         mesh.vertices.push_back(chunk_vertex{
             bx + f.corners[i][0],
             by + f.corners[i][1],
@@ -222,19 +295,22 @@ chunk_mesh build_chunk_mesh(
         return mesh;
     }
 
-    const std::int32_t world_ox = chunk_x * 16;
-    const std::int32_t world_oz = chunk_z * 16;
+    std::unique_ptr<section_neighbor_cache> cache;
 
     for (std::size_t s = 0; s < world::chunk_section_count; ++s) {
         if (!col->sections[s].has_value()) {
             continue;
         }
         const int base_y = static_cast<int>(s) * 16;
+        if (!cache) {
+            cache = std::make_unique<section_neighbor_cache>();
+        }
+        fill_section_cache(*cache, world, chunk_x, chunk_z, col, base_y);
         for (int ly = 0; ly < 16; ++ly) {
             const int wy = base_y + ly;
             for (int lz = 0; lz < 16; ++lz) {
                 for (int lx = 0; lx < 16; ++lx) {
-                    const std::uint16_t id = col->get_block_id(lx, wy, lz);
+                    const std::uint16_t id = cache->get_block_id(lx, ly, lz);
                     if (id == 0U) continue;
                     const auto& info = registries::get_block_info(id);
                     const bool is_slab = (id == 44U);
@@ -249,8 +325,6 @@ chunk_mesh build_chunk_mesh(
                         continue;
                     }
                     if (is_slab || is_torch || is_fluid || is_fence || is_door || is_stairs || is_sign) {
-                        const std::int32_t wx = world_ox + lx;
-                        const std::int32_t wz = world_oz + lz;
                         float fluid_h = 0.875F;
                         if (is_fluid) {
                             const std::uint8_t meta = col->get_metadata(lx, wy, lz);
@@ -272,11 +346,11 @@ chunk_mesh build_chunk_mesh(
                         const float v0 = static_cast<float>(tile / 16U) / 16.0F;
                         const float u1 = u0 + 1.0F / 16.0F;
                         const float v1 = v0 + 1.0F / 16.0F;
-                        const std::uint8_t bl = world.get_block_light(wx, wy, wz);
-                        const std::uint8_t sl = world.get_sky_light(wx, wy, wz);
+                        const std::uint8_t bl = cache->get_block_light(lx, ly, lz);
+                        const std::uint8_t sl = cache->get_sky_light(lx, ly, lz);
                         for (const auto& f : all_faces) {
                             if (is_fluid) {
-                                const auto nid = world.get_block_id(wx + f.dx, wy + f.dy, wz + f.dz);
+                                const auto nid = cache->get_block_id(lx + f.dx, ly + f.dy, lz + f.dz);
                                 if (nid == 8U || nid == 9U || nid == 10U || nid == 11U) continue;
                                 if (registries::get_block_info(nid).opaque) continue;
                             }
@@ -326,11 +400,9 @@ chunk_mesh build_chunk_mesh(
                         continue;
                     }
 
-                    const std::int32_t wx = world_ox + lx;
-                    const std::int32_t wz = world_oz + lz;
                     for (const auto& f : all_faces) {
                         const std::uint16_t neighbor_id =
-                            world.get_block_id(wx + f.dx, wy + f.dy, wz + f.dz);
+                            cache->get_block_id(lx + f.dx, ly + f.dy, lz + f.dz);
                         const auto& ninfo = registries::get_block_info(neighbor_id);
                         if (ninfo.opaque) {
                             continue;
@@ -344,8 +416,8 @@ chunk_mesh build_chunk_mesh(
                         }
                         append_quad(
                             mesh,
-                            world,
-                            wx, wy, wz,
+                            *cache,
+                            lx, ly, lz,
                             static_cast<float>(lx),
                             static_cast<float>(wy),
                             static_cast<float>(lz),
@@ -430,19 +502,22 @@ chunk_mesh build_chunk_translucent_mesh(
         return mesh;
     }
 
-    const std::int32_t world_ox = chunk_x * 16;
-    const std::int32_t world_oz = chunk_z * 16;
+    std::unique_ptr<section_neighbor_cache> cache;
 
     for (std::size_t s = 0; s < world::chunk_section_count; ++s) {
         if (!col->sections[s].has_value()) {
             continue;
         }
         const int base_y = static_cast<int>(s) * 16;
+        if (!cache) {
+            cache = std::make_unique<section_neighbor_cache>();
+        }
+        fill_section_cache(*cache, world, chunk_x, chunk_z, col, base_y);
         for (int ly = 0; ly < 16; ++ly) {
             const int wy = base_y + ly;
             for (int lz = 0; lz < 16; ++lz) {
                 for (int lx = 0; lx < 16; ++lx) {
-                    const std::uint16_t id = col->get_block_id(lx, wy, lz);
+                    const std::uint16_t id = cache->get_block_id(lx, ly, lz);
                     if (!is_translucent_block(id)) {
                         continue;
                     }
@@ -453,11 +528,9 @@ chunk_mesh build_chunk_translucent_mesh(
                     const std::uint8_t tb = is_water ? 230U : 255U;
                     const std::uint8_t ta = is_water ? 178U : (is_ice ? 190U : 220U);
 
-                    const std::int32_t wx = world_ox + lx;
-                    const std::int32_t wz = world_oz + lz;
                     for (const auto& f : all_faces) {
                         const std::uint16_t nid =
-                            world.get_block_id(wx + f.dx, wy + f.dy, wz + f.dz);
+                            cache->get_block_id(lx + f.dx, ly + f.dy, lz + f.dz);
                         if (nid == id || registries::get_block_info(nid).opaque) {
                             continue;
                         }
@@ -466,8 +539,8 @@ chunk_mesh build_chunk_translucent_mesh(
                         }
                         append_quad(
                             mesh,
-                            world,
-                            wx, wy, wz,
+                            *cache,
+                            lx, ly, lz,
                             static_cast<float>(lx),
                             static_cast<float>(wy),
                             static_cast<float>(lz),

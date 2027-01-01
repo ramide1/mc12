@@ -333,32 +333,73 @@ void world_cache::set_sky_light(std::int32_t wx, std::int32_t wy,
 
 
 void world_cache::relight_block(std::int32_t wx, std::int32_t wy, std::int32_t wz) {
-    if (wy < 0 || wy >= 256 || find_chunk(floor_div_16(wx), floor_div_16(wz)) == nullptr) {
+    const std::int32_t base_cx = floor_div_16(wx);
+    const std::int32_t base_cz = floor_div_16(wz);
+    if (wy < 0 || wy >= 256) {
+        return;
+    }
+    // Cache 3x3 chunk pointers to avoid repeated std::map lookups during BFS relighting.
+    std::array<chunk_column*, 9> cached_cols{};
+    for (int dz = -1; dz <= 1; ++dz) {
+        for (int dx = -1; dx <= 1; ++dx) {
+            auto it = chunks_.find({base_cx + dx, base_cz + dz});
+            cached_cols[static_cast<std::size_t>((dz + 1) * 3 + (dx + 1))] =
+                (it == chunks_.end()) ? nullptr : &it->second;
+        }
+    }
+    if (cached_cols[4] == nullptr) {
         return;
     }
 
+    auto find_col_mut = [&](std::int32_t x, std::int32_t z) -> chunk_column* {
+        const std::int32_t dx = floor_div_16(x) - base_cx;
+        const std::int32_t dz = floor_div_16(z) - base_cz;
+        if (dx >= -1 && dx <= 1 && dz >= -1 && dz <= 1) {
+            return cached_cols[static_cast<std::size_t>((dz + 1) * 3 + (dx + 1))];
+        }
+        auto it = chunks_.find({base_cx + dx, base_cz + dz});
+        return (it == chunks_.end()) ? nullptr : &it->second;
+    };
+
+    auto get_b = [&](std::int32_t x, std::int32_t y, std::int32_t z) -> std::uint16_t {
+        if (y < 0 || y >= 256) return 0U;
+        const auto* col = find_col_mut(x, z);
+        return (col == nullptr) ? 0U : col->get_block_id(mod_16(x), y, mod_16(z));
+    };
+
     auto propagate = [&](bool is_sky) {
         auto get_l = [&](std::int32_t x, std::int32_t y, std::int32_t z) -> std::uint8_t {
-            return is_sky ? get_sky_light(x, y, z) : get_block_light(x, y, z);
+            if (y < 0 || y >= 256) return is_sky ? 15U : 0U;
+            const auto* col = find_col_mut(x, z);
+            if (col == nullptr) return is_sky ? 15U : 0U;
+            return is_sky ? col->get_sky_light(mod_16(x), y, mod_16(z))
+                          : col->get_block_light(mod_16(x), y, mod_16(z));
         };
         auto set_l = [&](std::int32_t x, std::int32_t y, std::int32_t z, std::uint8_t v) {
+            if (y < 0 || y >= 256) return;
+            auto* col = find_col_mut(x, z);
+            if (col == nullptr) return;
             if (is_sky) {
-                set_sky_light(x, y, z, v);
+                col->set_sky_light(mod_16(x), y, mod_16(z), v);
             } else {
-                set_block_light(x, y, z, v);
+                col->set_block_light(mod_16(x), y, mod_16(z), v);
             }
         };
 
         auto is_open_to_sky = [&](std::int32_t x, std::int32_t y, std::int32_t z) -> bool {
+            const auto* col = find_col_mut(x, z);
+            if (col == nullptr) return true;
+            const int lx = mod_16(x);
+            const int lz = mod_16(z);
             for (std::int32_t cy = y; cy < 256; ++cy) {
-                if (registries::get_block_info(get_block_id(x, cy, z)).light_opacity > 0U) {
+                if (registries::get_block_info(col->get_block_id(lx, cy, lz)).light_opacity > 0U) {
                     return false;
                 }
             }
             return true;
         };
 
-        const auto& self_info = registries::get_block_info(get_block_id(wx, wy, wz));
+        const auto& self_info = registries::get_block_info(get_b(wx, wy, wz));
         const int self_opacity = std::max(1, static_cast<int>(self_info.light_opacity));
 
         int direct_target = 0;
@@ -402,7 +443,7 @@ void world_cache::relight_block(std::int32_t wx, std::int32_t wy, std::int32_t w
                     const std::int32_t ny = cur.y + d[1];
                     const std::int32_t nz = cur.z + d[2];
                     if (ny < 0 || ny >= 256) continue;
-                    if (find_chunk(floor_div_16(nx), floor_div_16(nz)) == nullptr) continue;
+                    if (find_col_mut(nx, nz) == nullptr) continue;
                     const std::uint8_t n_val = get_l(nx, ny, nz);
                     const bool sky_beam_down = is_sky && d[1] == -1 && cur.val == 15U;
                     if (n_val != 0U && (n_val < cur.val || (sky_beam_down && n_val == 15U))) {
@@ -431,7 +472,7 @@ void world_cache::relight_block(std::int32_t wx, std::int32_t wy, std::int32_t w
                 const std::int32_t ny = cur.y + d[1];
                 const std::int32_t nz = cur.z + d[2];
                 if (ny < 0 || ny >= 256) continue;
-                if (find_chunk(floor_div_16(nx), floor_div_16(nz)) == nullptr) continue;
+                if (find_col_mut(nx, nz) == nullptr) continue;
                 const auto& n_info = registries::get_block_info(get_block_id(nx, ny, nz));
                 if (n_info.opaque) continue;
                 const int step = std::max(1, static_cast<int>(n_info.light_opacity));
