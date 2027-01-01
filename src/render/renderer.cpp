@@ -48,6 +48,9 @@ std::string glsl_version_directive(int gl_major, int gl_minor) {
 #ifndef GL_CLAMP_TO_EDGE
 #define GL_CLAMP_TO_EDGE 0x812F
 #endif
+#ifndef GL_TEXTURE1
+#define GL_TEXTURE1 0x84C1
+#endif
 #ifndef GL_VERTEX_SHADER
 #define GL_VERTEX_SHADER 0x8B31
 #endif
@@ -91,6 +94,8 @@ using pfn_bind_attrib_loc = void (APIENTRY *)(GLuint, GLuint, const char*);
 using pfn_get_uniform_loc = GLint (APIENTRY *)(GLuint, const char*);
 using pfn_uniform_mat4 = void (APIENTRY *)(GLint, GLsizei, GLboolean, const GLfloat*);
 using pfn_uniform_1i = void (APIENTRY *)(GLint, GLint);
+using pfn_uniform_1f = void (APIENTRY *)(GLint, GLfloat);
+using pfn_uniform_3f = void (APIENTRY *)(GLint, GLfloat, GLfloat, GLfloat);
 using pfn_gen_vertex_arrays = void (APIENTRY *)(GLsizei, GLuint*);
 using pfn_bind_vertex_array = void (APIENTRY *)(GLuint);
 using pfn_delete_vertex_arrays = void (APIENTRY *)(GLsizei, const GLuint*);
@@ -118,6 +123,8 @@ struct core_gl_procs {
     pfn_get_uniform_loc get_uniform_loc{nullptr};
     pfn_uniform_mat4 uniform_mat4{nullptr};
     pfn_uniform_1i uniform_1i{nullptr};
+    pfn_uniform_1f uniform_1f{nullptr};
+    pfn_uniform_3f uniform_3f{nullptr};
     pfn_gen_vertex_arrays gen_vertex_arrays{nullptr};
     pfn_bind_vertex_array bind_vertex_array{nullptr};
     pfn_delete_vertex_arrays delete_vertex_arrays{nullptr};
@@ -150,6 +157,8 @@ struct core_gl_procs {
         get_uniform_loc = load_fn<pfn_get_uniform_loc>("glGetUniformLocation");
         uniform_mat4 = load_fn<pfn_uniform_mat4>("glUniformMatrix4fv");
         uniform_1i = load_fn<pfn_uniform_1i>("glUniform1i");
+        uniform_1f = load_fn<pfn_uniform_1f>("glUniform1f");
+        uniform_3f = load_fn<pfn_uniform_3f>("glUniform3f");
         gen_vertex_arrays = load_fn<pfn_gen_vertex_arrays>("glGenVertexArrays");
         bind_vertex_array = load_fn<pfn_bind_vertex_array>("glBindVertexArray");
         delete_vertex_arrays = load_fn<pfn_delete_vertex_arrays>("glDeleteVertexArrays");
@@ -288,26 +297,52 @@ core_shader_source make_core_shader_source(int gl_major, int gl_minor, bool use_
         "in vec2 a_uv;\n"
         "in float a_shade;\n"
         "in vec4 a_color;\n"
+        "in vec2 a_light;\n"
         "uniform mat4 u_mvp;\n"
         "out vec2 v_uv;\n"
         "out float v_shade;\n"
         "out vec4 v_color;\n"
+        "out vec2 v_light;\n"
+        "out float v_fog_dist;\n"
         "void main() {\n"
         "    v_uv = a_uv;\n"
         "    v_shade = a_shade;\n"
         "    v_color = a_color;\n"
-        "    gl_Position = u_mvp * vec4(a_pos, 1.0);\n"
+        "    v_light = clamp(a_light / 15.0, 0.0, 1.0);\n"
+        "    vec4 clip = u_mvp * vec4(a_pos, 1.0);\n"
+        "    v_fog_dist = abs(clip.w);\n"
+        "    gl_Position = clip;\n"
         "}\n";
     src.fragment = fs_header +
         "in vec2 v_uv;\n"
         "in float v_shade;\n"
         "in vec4 v_color;\n"
+        "in vec2 v_light;\n"
+        "in float v_fog_dist;\n"
         "uniform sampler2D u_tex;\n"
         "uniform int u_has_tex;\n"
+        "uniform sampler2D u_lightmap;\n"
+        "uniform int u_use_lightmap;\n"
+        "uniform vec3 u_fog_color;\n"
+        "uniform float u_fog_start;\n"
+        "uniform float u_fog_end;\n"
+        "uniform int u_fog_enabled;\n"
         "out vec4 o_color;\n"
         "void main() {\n"
         "    vec4 base = (u_has_tex != 0) ? texture(u_tex, v_uv) : vec4(1.0);\n"
-        "    o_color = vec4(base.rgb * v_shade * v_color.rgb, base.a * v_color.a);\n"
+        "    if (u_has_tex != 0 && base.a < 0.1) discard;\n"
+        "    vec3 lit = base.rgb * v_shade * v_color.rgb;\n"
+        "    if (u_use_lightmap != 0) {\n"
+        "        float static_lf = 0.05 + 0.95 * max(v_light.x, v_light.y);\n"
+        "        vec2 lm_uv = clamp((v_light * 15.0 + 0.5) / 16.0, 0.0, 1.0);\n"
+        "        vec3 lm = texture(u_lightmap, lm_uv).rgb;\n"
+        "        lit = base.rgb * v_color.rgb * (v_shade / max(static_lf, 0.05)) * lm;\n"
+        "    }\n"
+        "    if (u_fog_enabled != 0 && u_fog_end > u_fog_start) {\n"
+        "        float f = clamp((v_fog_dist - u_fog_start) / (u_fog_end - u_fog_start), 0.0, 1.0);\n"
+        "        lit = mix(lit, u_fog_color, f);\n"
+        "    }\n"
+        "    o_color = vec4(lit, base.a * v_color.a);\n"
         "}\n";
     return src;
 }
@@ -349,6 +384,15 @@ renderer::renderer(renderer&& other) noexcept
       u_mvp_loc_(std::exchange(other.u_mvp_loc_, -1)),
       u_tex_loc_(std::exchange(other.u_tex_loc_, -1)),
       u_has_tex_loc_(std::exchange(other.u_has_tex_loc_, -1)),
+      u_lightmap_loc_(std::exchange(other.u_lightmap_loc_, -1)),
+      u_use_lightmap_loc_(std::exchange(other.u_use_lightmap_loc_, -1)),
+      u_fog_color_loc_(std::exchange(other.u_fog_color_loc_, -1)),
+      u_fog_start_loc_(std::exchange(other.u_fog_start_loc_, -1)),
+      u_fog_end_loc_(std::exchange(other.u_fog_end_loc_, -1)),
+      u_fog_enabled_loc_(std::exchange(other.u_fog_enabled_loc_, -1)),
+      fog_in_water_(other.fog_in_water_),
+      fog_in_lava_(other.fog_in_lava_),
+      fog_render_distance_(other.fog_render_distance_),
       core_pipeline_ready_(std::exchange(other.core_pipeline_ready_, false)) {
     other.has_terrain_texture_ = false;
     other.terrain_width_ = 0U;
@@ -390,6 +434,15 @@ renderer& renderer::operator=(renderer&& other) noexcept {
         u_mvp_loc_ = std::exchange(other.u_mvp_loc_, -1);
         u_tex_loc_ = std::exchange(other.u_tex_loc_, -1);
         u_has_tex_loc_ = std::exchange(other.u_has_tex_loc_, -1);
+        u_lightmap_loc_ = std::exchange(other.u_lightmap_loc_, -1);
+        u_use_lightmap_loc_ = std::exchange(other.u_use_lightmap_loc_, -1);
+        u_fog_color_loc_ = std::exchange(other.u_fog_color_loc_, -1);
+        u_fog_start_loc_ = std::exchange(other.u_fog_start_loc_, -1);
+        u_fog_end_loc_ = std::exchange(other.u_fog_end_loc_, -1);
+        u_fog_enabled_loc_ = std::exchange(other.u_fog_enabled_loc_, -1);
+        fog_in_water_ = other.fog_in_water_;
+        fog_in_lava_ = other.fog_in_lava_;
+        fog_render_distance_ = other.fog_render_distance_;
         core_pipeline_ready_ = std::exchange(other.core_pipeline_ready_, false);
         other.has_terrain_texture_ = false;
         other.terrain_width_ = 0U;
@@ -437,6 +490,7 @@ bool renderer::init_core_pipeline() noexcept {
     gl.bind_attrib_loc(prog, 1U, "a_uv");
     gl.bind_attrib_loc(prog, 2U, "a_shade");
     gl.bind_attrib_loc(prog, 3U, "a_color");
+    gl.bind_attrib_loc(prog, 4U, "a_light");
     gl.link_program(prog);
     gl.delete_shader(vs);
     gl.delete_shader(fs);
@@ -479,6 +533,9 @@ bool renderer::init_core_pipeline() noexcept {
     gl.enable_vertex_attrib(3U);
     gl.vertex_attrib_ptr(3U, 4, GL_UNSIGNED_BYTE, GL_TRUE, stride,
                          reinterpret_cast<const void*>(offsetof(chunk_vertex, r)));
+    gl.enable_vertex_attrib(4U);
+    gl.vertex_attrib_ptr(4U, 2, GL_UNSIGNED_BYTE, GL_FALSE, stride,
+                         reinterpret_cast<const void*>(offsetof(chunk_vertex, block_light)));
     gl.bind_vertex_array(0U);
 
     core_program_id_ = static_cast<std::uint32_t>(prog);
@@ -488,6 +545,12 @@ bool renderer::init_core_pipeline() noexcept {
     u_mvp_loc_ = gl.get_uniform_loc(prog, "u_mvp");
     u_tex_loc_ = gl.get_uniform_loc(prog, "u_tex");
     u_has_tex_loc_ = gl.get_uniform_loc(prog, "u_has_tex");
+    u_lightmap_loc_ = gl.get_uniform_loc(prog, "u_lightmap");
+    u_use_lightmap_loc_ = gl.get_uniform_loc(prog, "u_use_lightmap");
+    u_fog_color_loc_ = gl.get_uniform_loc(prog, "u_fog_color");
+    u_fog_start_loc_ = gl.get_uniform_loc(prog, "u_fog_start");
+    u_fog_end_loc_ = gl.get_uniform_loc(prog, "u_fog_end");
+    u_fog_enabled_loc_ = gl.get_uniform_loc(prog, "u_fog_enabled");
     core_pipeline_ready_ = true;
     return true;
 #else
@@ -898,6 +961,12 @@ void renderer::release_resources() noexcept {
     u_mvp_loc_ = -1;
     u_tex_loc_ = -1;
     u_has_tex_loc_ = -1;
+    u_lightmap_loc_ = -1;
+    u_use_lightmap_loc_ = -1;
+    u_fog_color_loc_ = -1;
+    u_fog_start_loc_ = -1;
+    u_fog_end_loc_ = -1;
+    u_fog_enabled_loc_ = -1;
     core_pipeline_ready_ = false;
 }
 
@@ -915,7 +984,8 @@ void renderer::render_frame(int width, int height, const camera& cam,
 #ifdef MC125_HAVE_GLFW
     glViewport(0, 0, width, height);
     const sky_color sky = cached_sky_color();
-    glClearColor(sky.r, sky.g, sky.b, 1.0F);
+    const fog_params fog = compute_fog_params(sky, fog_render_distance_, fog_in_water_, fog_in_lava_);
+    glClearColor(fog.r, fog.g, fog.b, 1.0F);
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
     glEnable(GL_DEPTH_TEST);
 
@@ -940,6 +1010,30 @@ void renderer::render_frame(int width, int height, const camera& cam,
             if (u_tex_loc_ >= 0) {
                 gl.uniform_1i(u_tex_loc_, 0);
             }
+        }
+        const bool bind_lm = has_lightmap_texture_ && lightmap_tex_id_ != 0U;
+        if (bind_lm) {
+            gl.active_texture(GL_TEXTURE1);
+            glBindTexture(GL_TEXTURE_2D, static_cast<GLuint>(lightmap_tex_id_));
+            if (u_lightmap_loc_ >= 0) {
+                gl.uniform_1i(u_lightmap_loc_, 1);
+            }
+            gl.active_texture(GL_TEXTURE0);
+        }
+        if (u_use_lightmap_loc_ >= 0) {
+            gl.uniform_1i(u_use_lightmap_loc_, bind_lm ? 1 : 0);
+        }
+        if (u_fog_enabled_loc_ >= 0) {
+            gl.uniform_1i(u_fog_enabled_loc_, fog.enabled ? 1 : 0);
+        }
+        if (u_fog_color_loc_ >= 0 && gl.uniform_3f) {
+            gl.uniform_3f(u_fog_color_loc_, fog.r, fog.g, fog.b);
+        }
+        if (u_fog_start_loc_ >= 0 && gl.uniform_1f) {
+            gl.uniform_1f(u_fog_start_loc_, fog.start);
+        }
+        if (u_fog_end_loc_ >= 0 && gl.uniform_1f) {
+            gl.uniform_1f(u_fog_end_loc_, fog.end);
         }
 
         gl.bind_vertex_array(static_cast<GLuint>(core_vao_id_));
@@ -1109,6 +1203,25 @@ sky_color compute_sky_color(std::int64_t world_time) noexcept {
     const float daylight = std::clamp(std::sin(angle) * 0.5F + 0.5F, 0.0F, 1.0F);
     const float factor = 0.08F + 0.92F * daylight;
     return sky_color{0.47F * factor, 0.65F * factor, 1.0F * factor};
+}
+
+fog_params compute_fog_params(sky_color sky, float render_distance_blocks,
+                              bool in_water, bool in_lava) noexcept {
+    if (in_lava) {
+        return fog_params{0.60F, 0.10F, 0.00F, 0.25F, 2.0F, true};
+    }
+    if (in_water) {
+        return fog_params{0.02F, 0.02F, 0.20F, 0.5F, 14.0F, true};
+    }
+    const float end = std::max(render_distance_blocks, 16.0F);
+    const float start = end * 0.75F;
+    return fog_params{sky.r, sky.g, sky.b, start, end, true};
+}
+
+void renderer::set_fog_state(bool in_water, bool in_lava, float render_distance_blocks) noexcept {
+    fog_in_water_ = in_water;
+    fog_in_lava_ = in_lava;
+    fog_render_distance_ = std::max(render_distance_blocks, 16.0F);
 }
 
 std::array<std::uint8_t, 16U * 16U * 4U> compute_lightmap_rgba(
@@ -1630,6 +1743,8 @@ void renderer::render_hud(int width, int height, const hud_state& hud) noexcept 
         if (u_mvp_loc_ >= 0) {
             gl.uniform_mat4(u_mvp_loc_, 1, GL_FALSE, identity.data());
         }
+        if (u_use_lightmap_loc_ >= 0) gl.uniform_1i(u_use_lightmap_loc_, 0);
+        if (u_fog_enabled_loc_ >= 0) gl.uniform_1i(u_fog_enabled_loc_, 0);
         gl.bind_vertex_array(static_cast<GLuint>(core_vao_id_));
         auto draw_batch = [&](const chunk_mesh& batch, std::uint32_t tex_id) {
             if (batch.vertices.empty() || batch.indices.empty()) return;
@@ -1743,6 +1858,8 @@ void renderer::render_overlay(int width, int height, const chunk_mesh& overlay, 
         if (u_has_tex_loc_ >= 0) {
             gl.uniform_1i(u_has_tex_loc_, bind_font ? 1 : 0);
         }
+        if (u_use_lightmap_loc_ >= 0) gl.uniform_1i(u_use_lightmap_loc_, 0);
+        if (u_fog_enabled_loc_ >= 0) gl.uniform_1i(u_fog_enabled_loc_, 0);
         gl.bind_vertex_array(static_cast<GLuint>(core_vao_id_));
         gl.bind_buffer(GL_ARRAY_BUFFER, static_cast<GLuint>(core_vbo_id_));
         gl.buffer_data(GL_ARRAY_BUFFER,
@@ -1813,6 +1930,8 @@ void renderer::render_title_backdrop(int width, int height) noexcept {
             if (u_tex_loc_ >= 0) gl.uniform_1i(u_tex_loc_, 0);
         }
         if (u_has_tex_loc_ >= 0) gl.uniform_1i(u_has_tex_loc_, bind_bg ? 1 : 0);
+        if (u_use_lightmap_loc_ >= 0) gl.uniform_1i(u_use_lightmap_loc_, 0);
+        if (u_fog_enabled_loc_ >= 0) gl.uniform_1i(u_fog_enabled_loc_, 0);
         gl.bind_vertex_array(static_cast<GLuint>(core_vao_id_));
         gl.bind_buffer(GL_ARRAY_BUFFER, static_cast<GLuint>(core_vbo_id_));
         gl.buffer_data(GL_ARRAY_BUFFER, static_cast<std::ptrdiff_t>(quad.vertices.size() * sizeof(chunk_vertex)), quad.vertices.data(), GL_DYNAMIC_DRAW);
@@ -1865,6 +1984,8 @@ void renderer::render_title_logo(int width, int height) noexcept {
         glBindTexture(GL_TEXTURE_2D, static_cast<GLuint>(title_logo_tex_id_));
         if (u_tex_loc_ >= 0) gl.uniform_1i(u_tex_loc_, 0);
         if (u_has_tex_loc_ >= 0) gl.uniform_1i(u_has_tex_loc_, 1);
+        if (u_use_lightmap_loc_ >= 0) gl.uniform_1i(u_use_lightmap_loc_, 0);
+        if (u_fog_enabled_loc_ >= 0) gl.uniform_1i(u_fog_enabled_loc_, 0);
         gl.bind_vertex_array(static_cast<GLuint>(core_vao_id_));
         gl.bind_buffer(GL_ARRAY_BUFFER, static_cast<GLuint>(core_vbo_id_));
         gl.buffer_data(GL_ARRAY_BUFFER, static_cast<std::ptrdiff_t>(quad.vertices.size() * sizeof(chunk_vertex)), quad.vertices.data(), GL_DYNAMIC_DRAW);
@@ -1936,6 +2057,8 @@ void renderer::render_gui_buttons(int width, int height,
         glBindTexture(GL_TEXTURE_2D, static_cast<GLuint>(gui_tex_id_));
         if (u_tex_loc_ >= 0) gl.uniform_1i(u_tex_loc_, 0);
         if (u_has_tex_loc_ >= 0) gl.uniform_1i(u_has_tex_loc_, 1);
+        if (u_use_lightmap_loc_ >= 0) gl.uniform_1i(u_use_lightmap_loc_, 0);
+        if (u_fog_enabled_loc_ >= 0) gl.uniform_1i(u_fog_enabled_loc_, 0);
         gl.bind_vertex_array(static_cast<GLuint>(core_vao_id_));
         gl.bind_buffer(GL_ARRAY_BUFFER, static_cast<GLuint>(core_vbo_id_));
         gl.buffer_data(GL_ARRAY_BUFFER,

@@ -19,6 +19,7 @@
 #include "mc125/world/block_ticks.h"
 #include "mc125/world/enchant_potion.h"
 #include "mc125/world/minecart.h"
+#include "mc125/world/tools.h"
 #include "mc125/world/worldgen.h"
 #include "mc125/world/crafting.h"
 #include "mc125/world/furnace.h"
@@ -690,6 +691,11 @@ int run_singleplayer(const std::string& world_dir, const play_options& opts) {
         }
     }
     double prev_player_y = player.y;
+    bool mining_active = false;
+    std::int32_t mining_x = 0;
+    std::int32_t mining_y = 0;
+    std::int32_t mining_z = 0;
+    float mining_elapsed_s = 0.0F;
     (void)mobs.spawn(mc125::world::mob_type::pig, player.x + 4.0, player.y, player.z + 4.0);
     (void)mobs.spawn(mc125::world::mob_type::sheep, player.x - 4.0, player.y, player.z + 3.0);
     auto schedule_block_updates = [&](std::int32_t bx, std::int32_t by, std::int32_t bz) {
@@ -837,8 +843,15 @@ int run_singleplayer(const std::string& world_dir, const play_options& opts) {
         const double cam_y = player.eye_y();
         const double cam_z = player.z;
 
-        // Stream chunks dynamically within render_dist around the player
-        constexpr std::int32_t render_dist = 2;
+        // Stream chunks dynamically within render_dist derived from options.txt view_distance
+        const std::int32_t render_dist = [&]() noexcept -> std::int32_t {
+            switch (sp_opts.view_distance) {
+                case 0: return 8;   // Far
+                case 1: return 6;   // Normal
+                case 2: return 4;   // Short
+                default: return 2;  // Tiny
+            }
+        }();
         const std::int32_t pcx = floor_div_16(static_cast<std::int32_t>(std::floor(player.x)));
         const std::int32_t pcz = floor_div_16(static_cast<std::int32_t>(std::floor(player.z)));
         for (std::int32_t cz = pcz - render_dist; cz <= pcz + render_dist; ++cz) {
@@ -921,7 +934,11 @@ int run_singleplayer(const std::string& world_dir, const play_options& opts) {
                 bobber_active = false;
             }
         }
-        if (break_edge || place_edge) {
+        if (!input.primary_action) {
+            mining_active = false;
+            mining_elapsed_s = 0.0F;
+        }
+        if (input.primary_action || place_edge) {
             const double yaw_rad = static_cast<double>(cam_yaw) * (static_cast<double>(pi_f) / 180.0);
             const double pitch_rad = static_cast<double>(cam_pitch) * (static_cast<double>(pi_f) / 180.0);
             const double cos_p = std::cos(pitch_rad);
@@ -931,21 +948,51 @@ int run_singleplayer(const std::string& world_dir, const play_options& opts) {
 
             if (const auto hit = mc125::world::raycast_blocks(
                     lw.world(), cam_x, cam_y, cam_z, dir_x, dir_y, dir_z, 5.0)) {
-                if (break_edge) {
-                    const std::uint16_t broken = lw.world().get_block_id(hit->x, hit->y, hit->z);
-                    if (broken > 0U && broken <= 255U) {
-                        (void)item_drops.spawn(
-                            static_cast<double>(hit->x) + 0.5,
-                            static_cast<double>(hit->y) + 0.5,
-                            static_cast<double>(hit->z) + 0.5,
-                            static_cast<std::int16_t>(broken), 1U);
+                if (input.primary_action && !place_edge) {
+                    const std::uint16_t target = lw.world().get_block_id(hit->x, hit->y, hit->z);
+                    const std::int16_t held_id = hotbar.selected().empty() ? std::int16_t{0} : hotbar.selected().item_id;
+                    const float required_s = mc125::world::mining_break_seconds(target, held_id);
+                    if (required_s >= 0.0F) {
+                        if (!mining_active || mining_x != hit->x || mining_y != hit->y || mining_z != hit->z) {
+                            mining_active = true;
+                            mining_x = hit->x;
+                            mining_y = hit->y;
+                            mining_z = hit->z;
+                            mining_elapsed_s = 0.0F;
+                        }
+                        if (required_s == 0.0F && break_edge) {
+                            mining_elapsed_s = required_s;
+                        } else {
+                            mining_elapsed_s += dt;
+                        }
+                        if (mining_elapsed_s >= required_s) {
+                            if (target > 0U && target <= 255U &&
+                                mc125::world::can_tool_harvest_block(held_id, target)) {
+                                (void)item_drops.spawn(
+                                    static_cast<double>(hit->x) + 0.5,
+                                    static_cast<double>(hit->y) + 0.5,
+                                    static_cast<double>(hit->z) + 0.5,
+                                    static_cast<std::int16_t>(target), 1U);
+                            }
+                            if (!hotbar.selected().empty()) {
+                                auto held_copy = hotbar.selected();
+                                if (mc125::world::apply_tool_damage(held_copy, 1) || held_copy.damage != hotbar.selected().damage) {
+                                    hotbar.set_slot(hotbar.selected_index(), held_copy);
+                                }
+                            }
+                            lw.world().set_block(hit->x, hit->y, hit->z, 0, 0);
+                            sound.play_key_at(mc125::audio::sound_engine::block_break_key(target), static_cast<float>(hit->x) + 0.5F, static_cast<float>(hit->y) + 0.5F, static_cast<float>(hit->z) + 0.5F);
+                            particles.spawn_block_burst(static_cast<double>(hit->x) + 0.5, static_cast<double>(hit->y) + 0.5, static_cast<double>(hit->z) + 0.5);
+                            lw.world().relight_block(hit->x, hit->y, hit->z);
+                            schedule_block_updates(hit->x, hit->y, hit->z);
+                            mark_block_dirty(hit->x, hit->z);
+                            mining_active = false;
+                            mining_elapsed_s = 0.0F;
+                        }
+                    } else {
+                        mining_active = false;
+                        mining_elapsed_s = 0.0F;
                     }
-                    lw.world().set_block(hit->x, hit->y, hit->z, 0, 0);
-                    sound.play_key_at(mc125::audio::sound_engine::block_break_key(broken), static_cast<float>(hit->x) + 0.5F, static_cast<float>(hit->y) + 0.5F, static_cast<float>(hit->z) + 0.5F);
-                    particles.spawn_block_burst(static_cast<double>(hit->x) + 0.5, static_cast<double>(hit->y) + 0.5, static_cast<double>(hit->z) + 0.5);
-                    lw.world().relight_block(hit->x, hit->y, hit->z);
-                    schedule_block_updates(hit->x, hit->y, hit->z);
-                    mark_block_dirty(hit->x, hit->z);
                 } else if (lw.world().get_block_id(hit->x, hit->y, hit->z) == 64U ||
                            lw.world().get_block_id(hit->x, hit->y, hit->z) == 71U) {
                     const auto did = lw.world().get_block_id(hit->x, hit->y, hit->z);
@@ -1143,7 +1190,14 @@ int run_singleplayer(const std::string& world_dir, const play_options& opts) {
                 {mc125::render::build_hud_mesh(opts.width, opts.height, sp_hud_vk)});
             active_vk->render_world(opts.width, opts.height, cam, frame_meshes);
         } else {
+            const std::uint16_t eye_block = lw.world().get_block_id(
+                static_cast<std::int32_t>(std::floor(cam_x)),
+                static_cast<std::int32_t>(std::floor(cam_y)),
+                static_cast<std::int32_t>(std::floor(cam_z)));
+            const bool eye_in_water = (eye_block == 8U || eye_block == 9U);
+            const bool eye_in_lava = (eye_block == 10U || eye_block == 11U);
             r.set_world_time(lw.time());
+            r.set_fog_state(eye_in_water, eye_in_lava, static_cast<float>(render_dist * 16));
             (void)r.update_lightmap_texture(lw.time(), 0.0F);
             r.render_frame(opts.width, opts.height, cam, frame_meshes);
         }

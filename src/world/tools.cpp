@@ -54,6 +54,75 @@ float tool_mining_speed(std::int16_t held_item_id, std::uint16_t block_id) noexc
     return 1.0F;
 }
 
+float block_hardness(std::uint16_t block_id) noexcept {
+    switch (block_id) {
+        case 0: return 0.0F;
+        case 7: case 120: return -1.0F;  // bedrock, end portal frame
+        case 6: case 31: case 32: case 37: case 38: case 39: case 40:
+        case 50: case 51: case 55: case 59: case 69: case 75: case 76:
+        case 83: case 93: case 94: case 104: case 105: case 106: case 111:
+            return 0.0F;  // instant break plants/torches/redstone
+        case 18: case 78: return 0.2F;  // leaves, snow layer
+        case 20: case 89: case 102: return 0.3F;  // glass, glowstone, glass pane
+        case 3: case 12: case 13: case 82: case 87: case 88: return 0.5F;  // dirt, sand, gravel, clay, netherrack, soulsand
+        case 2: case 80: return 0.6F;  // grass, snow block
+        case 35: return 0.8F;  // wool
+        case 1: return 1.5F;   // stone
+        case 4: case 5: case 17: case 43: case 44: case 45: case 48:
+        case 53: case 67: case 85: case 98: case 108: case 109: case 112:
+        case 113: case 114:
+            return 2.0F;  // cobble, planks, logs, slabs, bricks, fences
+        case 54: case 58: return 2.5F;  // chest, workbench
+        case 14: case 15: case 16: case 21: case 22: case 41: case 56:
+        case 73: case 74: case 96: case 121:
+            return 3.0F;  // ores, gold/lapis blocks, trapdoor, endstone
+        case 61: case 62: return 3.5F;  // furnace
+        case 42: case 57: case 71: return 5.0F;  // iron/diamond block, iron door
+        case 49: return 50.0F;  // obsidian
+        case 8: case 9: case 10: case 11: return -1.0F;  // fluids
+        default: return 1.0F;
+    }
+}
+
+bool can_tool_harvest_block(std::int16_t held_item_id, std::uint16_t block_id) noexcept {
+    const auto pick_tier = [](std::int16_t id) noexcept -> int {
+        if (id == 270 || id == 285) return 1;  // wood, gold
+        if (id == 274) return 2;               // stone
+        if (id == 257) return 3;               // iron
+        if (id == 278) return 4;               // diamond
+        return 0;
+    };
+    const int tier = pick_tier(held_item_id);
+    switch (block_id) {
+        case 49: return tier >= 4;  // obsidian requires diamond
+        case 14: case 41: case 56: case 57: case 73: case 74:
+            return tier >= 3;  // gold, diamond, redstone require iron+
+        case 15: case 21: case 22: case 42:
+            return tier >= 2;  // iron, lapis require stone+
+        case 1: case 4: case 16: case 24: case 43: case 44: case 45:
+        case 48: case 61: case 62: case 67: case 71: case 87: case 98:
+        case 108: case 109: case 112: case 113: case 114: case 121:
+            return tier >= 1;  // stone-tier blocks require any pickaxe
+        default:
+            return true;
+    }
+}
+
+float mining_break_seconds(std::uint16_t block_id, std::int16_t held_item_id) noexcept {
+    const float h = block_hardness(block_id);
+    if (h < 0.0F) return -1.0F;
+    if (h == 0.0F) return 0.0F;
+    const bool harvestable = can_tool_harvest_block(held_item_id, block_id);
+    const float speed = tool_mining_speed(held_item_id, block_id);
+    return (h * (harvestable ? 1.5F : 5.0F)) / (speed > 0.0F ? speed : 1.0F);
+}
+
+int mining_crack_stage(float progress) noexcept {
+    if (progress <= 0.0F) return -1;
+    if (progress >= 1.0F) return 9;
+    return static_cast<int>(progress * 10.0F);
+}
+
 bool apply_tool_damage(item_stack& stack, std::int16_t amount) noexcept {
     const auto max_dur = tool_max_durability(stack.item_id);
     if (max_dur <= 0 || amount <= 0 || stack.empty()) {

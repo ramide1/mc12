@@ -46,6 +46,20 @@ struct sky_color {
     float b{1.0F};
 };
 
+struct fog_params {
+    float r{0.47F};
+    float g{0.65F};
+    float b{1.0F};
+    float start{48.0F};
+    float end{64.0F};
+    bool enabled{true};
+};
+
+// Computes distance fog and underwater/lava tint matching vanilla MC 1.2.5 behavior.
+[[nodiscard]] fog_params compute_fog_params(
+    sky_color sky, float render_distance_blocks,
+    bool in_water = false, bool in_lava = false) noexcept;
+
 // Computes MC 1.2.5 day/night sky RGB from world time ticks (24000 ticks = 1 day).
 [[nodiscard]] sky_color compute_sky_color(std::int64_t world_time) noexcept;
 // Builds a vanilla MC 1.2.5-style 16x16 dynamic lightmap (X = block light 0..15, Y = sky light 0..15).
@@ -166,6 +180,7 @@ public:
     [[nodiscard]] bool has_inventory_texture() const noexcept { return has_inventory_texture_; }
     [[nodiscard]] bool has_lightmap_texture() const noexcept { return has_lightmap_texture_; }
     [[nodiscard]] bool update_lightmap_texture(std::int64_t world_time, float rain_strength = 0.0F) noexcept;
+    void set_fog_state(bool in_water, bool in_lava, float render_distance_blocks) noexcept;
     [[nodiscard]] std::uint32_t terrain_width() const noexcept { return terrain_width_; }
     [[nodiscard]] std::uint32_t terrain_height() const noexcept { return terrain_height_; }
     [[nodiscard]] bool core_pipeline_ready() const noexcept { return core_pipeline_ready_; }
@@ -209,6 +224,15 @@ private:
     std::int32_t u_mvp_loc_{-1};
     std::int32_t u_tex_loc_{-1};
     std::int32_t u_has_tex_loc_{-1};
+    std::int32_t u_lightmap_loc_{-1};
+    std::int32_t u_use_lightmap_loc_{-1};
+    std::int32_t u_fog_color_loc_{-1};
+    std::int32_t u_fog_start_loc_{-1};
+    std::int32_t u_fog_end_loc_{-1};
+    std::int32_t u_fog_enabled_loc_{-1};
+    bool fog_in_water_{false};
+    bool fog_in_lava_{false};
+    float fog_render_distance_{64.0F};
     bool core_pipeline_ready_{false};
 };
 
