@@ -41,6 +41,7 @@
 #include <fstream>
 #include <iostream>
 #include <map>
+#include <optional>
 #include <set>
 #include <string>
 #include <tuple>
@@ -204,6 +205,44 @@ std::string load_portable_username(const std::filesystem::path& path) {
         line.pop_back();
     }
     return line.empty() ? std::string("Steve") : line;
+}
+
+std::optional<std::pair<std::string, std::uint16_t>> load_portable_server(
+    const std::filesystem::path& path) {
+    std::ifstream in(path);
+    if (!in.is_open()) {
+        return std::nullopt;
+    }
+    std::string line;
+    if (!std::getline(in, line)) {
+        return std::nullopt;
+    }
+    const auto is_space = [](unsigned char c) {
+        return c == ' ' || c == '\t' || c == '\r' || c == '\n';
+    };
+    while (!line.empty() && is_space(static_cast<unsigned char>(line.front()))) {
+        line.erase(line.begin());
+    }
+    while (!line.empty() && is_space(static_cast<unsigned char>(line.back()))) {
+        line.pop_back();
+    }
+    if (line.empty()) {
+        return std::nullopt;
+    }
+    const std::size_t colon = line.rfind(':');
+    if (colon == std::string::npos) {
+        return std::make_pair(line, std::uint16_t{25565});
+    }
+    const std::string host = line.substr(0U, colon);
+    const std::string port_str = line.substr(colon + 1U);
+    if (host.empty()) {
+        return std::nullopt;
+    }
+    const int parsed = std::atoi(port_str.c_str());
+    const std::uint16_t port = (parsed > 0 && parsed <= 65535)
+        ? static_cast<std::uint16_t>(parsed)
+        : std::uint16_t{25565};
+    return std::make_pair(host, port);
 }
 
 std::string find_portable_assets() {
@@ -639,6 +678,37 @@ int run_singleplayer(const std::string& world_dir, const play_options& opts) {
             for (const auto& btn : btns) {
                 if (btn.hit_test(input.cursor_x, input.cursor_y)) {
                     mc125::ui::apply_menu_action(screens, btn.action);
+                    if (screens.current() == mc125::ui::screen_kind::server_list) {
+                        std::optional<std::pair<std::string, std::uint16_t>> target =
+                            load_portable_server("server.txt");
+                        if (!target.has_value()) {
+                            std::vector<mc125::ui::server_entry> saved_servers;
+                            if (mc125::ui::load_servers_dat("servers.dat", saved_servers) &&
+                                !saved_servers.empty() && !saved_servers.front().ip.empty()) {
+                                const auto& ip = saved_servers.front().ip;
+                                const std::size_t colon = ip.rfind(':');
+                                if (colon == std::string::npos) {
+                                    target = std::make_pair(ip, std::uint16_t{25565});
+                                } else {
+                                    const int pnum = std::atoi(ip.substr(colon + 1U).c_str());
+                                    target = std::make_pair(
+                                        ip.substr(0U, colon),
+                                        (pnum > 0 && pnum <= 65535)
+                                            ? static_cast<std::uint16_t>(pnum)
+                                            : std::uint16_t{25565});
+                                }
+                            }
+                        }
+                        if (target.has_value()) {
+                            window.destroy();
+                            (void)mc125::ui::save_options_txt("options.txt", sp_opts);
+                            lw.set_player_pos(player.x, player.y, player.z);
+                            (void)lw.save_level_dat(world_dir);
+                            return run_play(target->first, target->second, opts.username, opts);
+                        }
+                        std::cerr << "No server configured. Add host:port to server.txt.\n";
+                        screens.back();
+                    }
                     break;
                 }
             }

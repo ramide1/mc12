@@ -53,13 +53,19 @@ public:
     [[nodiscard]] int drawable_height() const noexcept { return drawable_height_; }
     [[nodiscard]] float render_scale() const noexcept { return render_scale_; }
     [[nodiscard]] bool is_modern_gl() const noexcept { return gl_major_ >= 3; }
+#ifdef MC125_HAVE_SDL2
     [[nodiscard]] bool has_controller() const noexcept { return controller_ != nullptr; }
+#else
+    [[nodiscard]] bool has_controller() const noexcept { return false; }
+#endif
 
 private:
+#ifdef MC125_HAVE_SDL2
     void* window_{nullptr};
     void* gl_context_{nullptr};
     void* controller_{nullptr};
     bool initialized_{false};
+#endif
     bool should_close_{false};
     bool focused_{true};
     bool cursor_captured_{false};

@@ -285,3 +285,17 @@ TEST(RendererTest, VulkanBackendProbesWithoutCrash) {
     vk.shutdown();
     EXPECT_EQ(vk.last_draw_vertices(), 0U);
 }
+
+TEST(RendererTest, CreateRenderBackendMatchesCompileFlags) {
+    auto gl_backend_ptr = mc125::render::create_render_backend(mc125::render::graphics_api::opengl);
+    ASSERT_NE(gl_backend_ptr, nullptr);
+    EXPECT_NE(gl_backend_ptr->api(), mc125::render::graphics_api::vulkan);
+
+    auto vk_backend_ptr = mc125::render::create_render_backend(mc125::render::graphics_api::vulkan);
+    ASSERT_NE(vk_backend_ptr, nullptr);
+#ifdef MC125_HAVE_VULKAN
+    EXPECT_EQ(vk_backend_ptr->api(), mc125::render::graphics_api::vulkan);
+#else
+    EXPECT_NE(vk_backend_ptr->api(), mc125::render::graphics_api::vulkan);
+#endif
+}

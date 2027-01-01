@@ -20,7 +20,9 @@ public:
 
 private:
     bool initialized_{false};
+#ifdef MC125_HAVE_SDL3
     void* handle_{nullptr};
+#endif
 };
 
 }  // namespace mc125::input

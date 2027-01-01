@@ -86,8 +86,50 @@ bool vulkan_render_backend::init(int gl_major, int gl_minor) noexcept {
         }
     }
 
+    std::uint32_t qf_count = 0U;
+    vkGetPhysicalDeviceQueueFamilyProperties(chosen, &qf_count, nullptr);
+    std::vector<VkQueueFamilyProperties> qfs(qf_count);
+    vkGetPhysicalDeviceQueueFamilyProperties(chosen, &qf_count, qfs.data());
+    std::uint32_t gfx_family = 0U;
+    bool found_gfx = false;
+    for (std::uint32_t i = 0U; i < qf_count; ++i) {
+        if ((qfs[i].queueFlags & VK_QUEUE_GRAPHICS_BIT) != 0U) {
+            gfx_family = i;
+            found_gfx = true;
+            break;
+        }
+    }
+    if (!found_gfx) {
+        vkDestroyInstance(inst, nullptr);
+        return false;
+    }
+
+    const float queue_priority = 1.0F;
+    VkDeviceQueueCreateInfo qci{};
+    qci.sType = VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO;
+    qci.queueFamilyIndex = gfx_family;
+    qci.queueCount = 1U;
+    qci.pQueuePriorities = &queue_priority;
+
+    VkDeviceCreateInfo dci{};
+    dci.sType = VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO;
+    dci.queueCreateInfoCount = 1U;
+    dci.pQueueCreateInfos = &qci;
+
+    VkDevice dev = VK_NULL_HANDLE;
+    if (vkCreateDevice(chosen, &dci, nullptr, &dev) != VK_SUCCESS || dev == VK_NULL_HANDLE) {
+        vkDestroyInstance(inst, nullptr);
+        return false;
+    }
+
+    VkQueue gfx_queue = VK_NULL_HANDLE;
+    vkGetDeviceQueue(dev, gfx_family, 0U, &gfx_queue);
+
     instance_ = inst;
     physical_device_ = chosen;
+    device_ = dev;
+    graphics_queue_ = gfx_queue;
+    graphics_queue_family_ = gfx_family;
     supported_ = true;
     try {
         device_name_ = chosen_props.deviceName;
@@ -118,15 +160,32 @@ void vulkan_render_backend::render_world(int width, int height, const camera& ca
 
 void vulkan_render_backend::shutdown() noexcept {
 #ifdef MC125_HAVE_VULKAN
+    if (device_ != nullptr) {
+        vkDestroyDevice(static_cast<VkDevice>(device_), nullptr);
+        device_ = nullptr;
+    }
     if (instance_ != nullptr) {
         vkDestroyInstance(static_cast<VkInstance>(instance_), nullptr);
         instance_ = nullptr;
     }
-#endif
+    graphics_queue_ = nullptr;
+    graphics_queue_family_ = 0U;
     physical_device_ = nullptr;
+#endif
     supported_ = false;
     last_draw_vertices_ = 0U;
     device_name_.clear();
+}
+
+std::unique_ptr<render_backend> create_render_backend(graphics_api api) {
+#ifdef MC125_HAVE_VULKAN
+    if (api == graphics_api::vulkan) {
+        return std::make_unique<vulkan_render_backend>();
+    }
+#else
+    (void)api;
+#endif
+    return std::make_unique<opengl_render_backend>();
 }
 
 }  // namespace mc125::render

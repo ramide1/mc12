@@ -112,11 +112,7 @@ private:
     renderer renderer_;
 };
 
-[[nodiscard]] inline std::unique_ptr<render_backend> create_render_backend(
-    graphics_api api) {
-    (void)api;
-    // Vulkan backend implementation attaches here when MC125_ENABLE_VULKAN=ON (Phase 2+).
-    return std::make_unique<opengl_render_backend>();
-}
+// Implemented in src/render/vulkan_backend.cpp so Vulkan headers stay isolated.
+[[nodiscard]] std::unique_ptr<render_backend> create_render_backend(graphics_api api);
 
 }  // namespace mc125::render

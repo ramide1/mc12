@@ -31,14 +31,28 @@ public:
     void shutdown() noexcept override;
 
     [[nodiscard]] bool is_supported() const noexcept { return supported_; }
+#ifdef MC125_HAVE_VULKAN
+    [[nodiscard]] bool has_device() const noexcept { return device_ != nullptr; }
+    [[nodiscard]] std::uint32_t graphics_queue_family() const noexcept {
+        return graphics_queue_family_;
+    }
+#else
+    [[nodiscard]] bool has_device() const noexcept { return false; }
+    [[nodiscard]] std::uint32_t graphics_queue_family() const noexcept { return 0U; }
+#endif
     [[nodiscard]] const std::string& device_name() const noexcept { return device_name_; }
 
     // Probes whether the host can create a Vulkan 1.2 instance with at least one GPU.
     [[nodiscard]] static bool probe_support() noexcept;
 
 private:
+#ifdef MC125_HAVE_VULKAN
     void* instance_{nullptr};
     void* physical_device_{nullptr};
+    void* device_{nullptr};
+    void* graphics_queue_{nullptr};
+    std::uint32_t graphics_queue_family_{0U};
+#endif
     bool supported_{false};
     std::int64_t world_time_{6000};
     std::size_t last_draw_vertices_{0};
