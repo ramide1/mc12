@@ -23,6 +23,9 @@ struct biome_surface_rule {
 // 21=jungle, 22=jungle_hills.
 [[nodiscard]] std::uint8_t sample_biome_id(std::int64_t seed,
                                            std::int32_t wx, std::int32_t wz) noexcept;
+// Applies MC 1.2.5-style GenLayer edge transitions (beaches, frozen rivers, biome hills).
+[[nodiscard]] std::uint8_t sample_genlayer_biome(std::int64_t seed,
+                                                 std::int32_t wx, std::int32_t wz) noexcept;
 
 // Returns surface block / cover / tree metadata rules for a vanilla biome ID.
 struct biome_info {

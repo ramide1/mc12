@@ -144,7 +144,9 @@ std::int16_t mob_manager::tick_with_target(const world_cache& world,
     constexpr double k_chase_speed = 0.09;
     std::int16_t dealt_damage = 0;
 
-    for (auto& m : mobs_) {
+    std::vector<std::size_t> exploded_indices;
+    for (std::size_t i = 0; i < mobs_.size(); ++i) {
+        auto& m = mobs_[i];
         if (m.attack_cooldown_ticks > 0) {
             --m.attack_cooldown_ticks;
         }
@@ -158,19 +160,32 @@ std::int16_t mob_manager::tick_with_target(const world_cache& world,
                 m.vz = (dz / dist) * k_chase_speed;
                 m.yaw_deg = static_cast<float>(std::atan2(-dx, dz) * (180.0 / k_pi));
                 m.wander_ticks_left = 20;
-                if (dist <= k_attack_radius && m.attack_cooldown_ticks == 0) {
-                    const std::int16_t dmg = (m.type == mob_type::creeper) ? std::int16_t{6}
-                                             : (m.type == mob_type::zombie) ? std::int16_t{3}
-                                                                            : std::int16_t{2};
+                if (m.type == mob_type::skeleton && dist >= 3.5 && dist <= 14.0 && m.attack_cooldown_ticks == 0) {
+                    const double spd = 1.6;
+                    pending_arrows_.push_back({m.x, m.y + 1.4, m.z,
+                                               (dx / dist) * spd, (dy / dist) * spd + 0.12, (dz / dist) * spd});
+                    m.attack_cooldown_ticks = 40;
+                    m.attack_swing_ticks = 8;
+                } else if (m.type == mob_type::creeper && dist <= 3.0) {
+                    ++m.fuse_ticks;
+                    if (m.fuse_ticks >= 30) {
+                        pending_explosions_.push_back({m.x, m.y, m.z});
+                        dealt_damage = static_cast<std::int16_t>(dealt_damage + 12);
+                        exploded_indices.push_back(i);
+                    }
+                } else if (m.type == mob_type::creeper && m.fuse_ticks > 0) {
+                    --m.fuse_ticks;
+                } else if (dist <= k_attack_radius && m.attack_cooldown_ticks == 0) {
+                    const std::int16_t dmg = (m.type == mob_type::zombie) ? std::int16_t{3} : std::int16_t{2};
                     dealt_damage = static_cast<std::int16_t>(dealt_damage + dmg);
                     m.attack_cooldown_ticks = 20;
                     m.attack_swing_ticks = 8;
-                    if (m.type == mob_type::creeper) {
-                        m.fuse_ticks = std::min(30, m.fuse_ticks + 10);
-                    }
                 }
             }
         }
+    }
+    for (auto it = exploded_indices.rbegin(); it != exploded_indices.rend(); ++it) {
+        mobs_.erase(mobs_.begin() + static_cast<std::ptrdiff_t>(*it));
     }
     tick(world);
     return dealt_damage;
@@ -229,6 +244,129 @@ bool mob_manager::can_spawn_mob_at(const world_cache& world, mob_type type,
         return below != 0U && below != 8U && below != 9U && light <= 7;
     }
     return below == 2U && light >= 9;
+}
+
+int mob_xp_drop(mob_type type) noexcept {
+    if (type == mob_type::ender_dragon) return 20000;
+    if (type == mob_type::blaze) return 10;
+    if (is_hostile_mob(type)) return 5;
+    if (type == mob_type::villager) return 0;
+    return 2;
+}
+
+std::vector<mob_drop_item> mob_loot_drops(mob_type type) {
+    switch (type) {
+        case mob_type::zombie: return {{367, 1U}};                // rotten flesh
+        case mob_type::skeleton: return {{352, 1U}, {262, 1U}};   // bone, arrow
+        case mob_type::spider:
+        case mob_type::cave_spider: return {{287, 1U}};           // string
+        case mob_type::creeper: return {{289, 1U}};               // gunpowder
+        case mob_type::slime: return {{341, 1U}};                 // slimeball
+        case mob_type::enderman: return {{368, 1U}};              // ender pearl
+        case mob_type::pig: return {{319, 1U}};                   // raw porkchop
+        case mob_type::sheep: return {{35, 1U}};                  // white wool
+        case mob_type::cow: return {{363, 1U}, {334, 1U}};        // raw beef, leather
+        case mob_type::chicken: return {{365, 1U}, {288, 1U}};    // raw chicken, feather
+        case mob_type::squid: return {{351, 1U}};                 // ink sac
+        default: return {};
+    }
+}
+
+std::size_t mob_manager::despawn_far_mobs(double px, double py, double pz, double max_dist) {
+    const double max_sq = max_dist * max_dist;
+    const std::size_t before = mobs_.size();
+    mobs_.erase(std::remove_if(mobs_.begin(), mobs_.end(), [&](const passive_mob& m) {
+        if (m.tamed) return false;
+        const double dx = m.x - px;
+        const double dy = m.y - py;
+        const double dz = m.z - pz;
+        return (dx * dx + dy * dy + dz * dz) > max_sq;
+    }), mobs_.end());
+    return before - mobs_.size();
+}
+
+std::size_t mob_manager::apply_sunlight_burn(const world_cache& world, std::int64_t world_time) {
+    const std::int64_t mod = ((world_time % 24000LL) + 24000LL) % 24000LL;
+    if (mod >= 12500LL) {
+        return 0U;  // nighttime
+    }
+    std::size_t burned = 0U;
+    for (auto it = mobs_.begin(); it != mobs_.end();) {
+        if (burns_in_sunlight(it->type)) {
+            const int mx = static_cast<int>(std::floor(it->x));
+            const int my = static_cast<int>(std::floor(it->y + 1.5));
+            const int mz = static_cast<int>(std::floor(it->z));
+            if (world.get_sky_light(mx, my, mz) >= 14U) {
+                ++burned;
+                if (it->hurt_ticks == 0) {
+                    it->health = static_cast<std::int16_t>(it->health - 1);
+                    it->hurt_ticks = 20;
+                }
+                if (it->health <= 0) {
+                    it = mobs_.erase(it);
+                    continue;
+                }
+            }
+        }
+        ++it;
+    }
+    return burned;
+}
+
+std::size_t mob_manager::try_natural_spawn(const world_cache& world,
+                                           double px, double py, double pz,
+                                           std::int64_t world_time,
+                                           std::size_t max_hostile,
+                                           std::size_t max_passive) {
+    std::size_t hostiles = 0U;
+    std::size_t passives = 0U;
+    for (const auto& m : mobs_) {
+        if (is_hostile_mob(m.type)) ++hostiles;
+        else ++passives;
+    }
+    const std::int64_t mod = ((world_time % 24000LL) + 24000LL) % 24000LL;
+    const bool is_night = mod >= 12500LL;
+    std::size_t spawned = 0U;
+    for (int attempt = 0; attempt < 8; ++attempt) {
+        const double ox = static_cast<double>(rng_.next_int(65) - 32);
+        const double oz = static_cast<double>(rng_.next_int(65) - 32);
+        if (ox * ox + oz * oz < 24.0 * 24.0) continue;
+        const int sx = static_cast<int>(std::floor(px + ox));
+        const int sy = static_cast<int>(std::floor(py));
+        const int sz = static_cast<int>(std::floor(pz + oz));
+        if (is_night && hostiles < max_hostile) {
+            constexpr std::array<mob_type, 4> pool{
+                mob_type::zombie, mob_type::skeleton, mob_type::spider, mob_type::creeper};
+            const mob_type t = pool[static_cast<std::size_t>(rng_.next_int(static_cast<int>(pool.size())))];
+            if (can_spawn_mob_at(world, t, sx, sy, sz)) {
+                (void)spawn(t, static_cast<double>(sx) + 0.5, static_cast<double>(sy), static_cast<double>(sz) + 0.5);
+                ++hostiles;
+                ++spawned;
+            }
+        } else if (!is_night && passives < max_passive) {
+            constexpr std::array<mob_type, 4> pool{
+                mob_type::pig, mob_type::sheep, mob_type::cow, mob_type::chicken};
+            const mob_type t = pool[static_cast<std::size_t>(rng_.next_int(static_cast<int>(pool.size())))];
+            if (can_spawn_mob_at(world, t, sx, sy, sz)) {
+                (void)spawn(t, static_cast<double>(sx) + 0.5, static_cast<double>(sy), static_cast<double>(sz) + 0.5);
+                ++passives;
+                ++spawned;
+            }
+        }
+    }
+    return spawned;
+}
+
+std::vector<std::array<double, 3>> mob_manager::drain_explosions() {
+    std::vector<std::array<double, 3>> out;
+    out.swap(pending_explosions_);
+    return out;
+}
+
+std::vector<std::array<double, 6>> mob_manager::drain_arrows() {
+    std::vector<std::array<double, 6>> out;
+    out.swap(pending_arrows_);
+    return out;
 }
 
 }  // namespace mc125::world

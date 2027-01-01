@@ -75,6 +75,19 @@ struct fog_params {
 [[nodiscard]] chunk_mesh build_clouds_mesh(std::int64_t world_time);
 [[nodiscard]] chunk_mesh build_stars_mesh(std::int64_t world_time);
 
+enum class texture_fx_kind : std::uint8_t {
+    water_still = 0,
+    lava_still = 1,
+    fire = 2,
+    portal = 3
+};
+
+// Generates a procedural 16x16 RGBA8 animated tile frame matching vanilla MC 1.2.5 TextureFX.
+[[nodiscard]] std::array<std::uint8_t, 16U * 16U * 4U> compute_texture_fx_tile(
+    texture_fx_kind kind, std::uint32_t tick) noexcept;
+// Patches animated TextureFX tiles (water 205, lava 237, fire 31, portal 224) into a 16x16 terrain atlas.
+void patch_terrain_atlas_fx(assets::image_rgba8& atlas, std::uint32_t tick) noexcept;
+
 struct hud_state {
     std::size_t selected_slot{0};
     std::array<bool, 9> slot_occupied{};

@@ -196,6 +196,35 @@ constexpr std::array<biome_info, 23> k_vanilla_biomes{{
 
 }  // namespace
 
+std::uint8_t sample_genlayer_biome(std::int64_t seed,
+                                   std::int32_t wx, std::int32_t wz) noexcept {
+    const std::uint8_t c = sample_biome_id(seed, wx, wz);
+    if (c == 7U || c == 11U) return c;
+    const std::uint8_t n = sample_biome_id(seed, wx, wz - 8);
+    const std::uint8_t s = sample_biome_id(seed, wx, wz + 8);
+    const std::uint8_t w = sample_biome_id(seed, wx - 8, wz);
+    const std::uint8_t e = sample_biome_id(seed, wx + 8, wz);
+    const bool touches_ocean = (n == 0U || s == 0U || w == 0U || e == 0U ||
+                                n == 10U || s == 10U || w == 10U || e == 10U);
+    if (c != 0U && c != 10U && touches_ocean) {
+        if (c == 14U) return 15U;  // mushroom island shore
+        if (c != 6U && c != 3U) return 16U;  // beach
+    }
+    if (n == c && s == c && w == c && e == c) {
+        const double h = smooth_value_noise(seed ^ 0x55AA1122LL,
+                                            static_cast<double>(wx) * 0.015,
+                                            static_cast<double>(wz) * 0.015);
+        if (h > 0.72) {
+            if (c == 2U) return 17U;   // desert hills
+            if (c == 4U) return 18U;   // forest hills
+            if (c == 5U) return 19U;   // taiga hills
+            if (c == 12U) return 13U;  // ice mountains
+            if (c == 21U) return 22U;  // jungle hills
+        }
+    }
+    return c;
+}
+
 const biome_info& get_biome_info(std::uint8_t biome_id) noexcept {
     if (biome_id < k_vanilla_biomes.size()) {
         return k_vanilla_biomes[biome_id];

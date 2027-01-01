@@ -1158,6 +1158,77 @@ chunk_mesh build_clouds_mesh(std::int64_t world_time) {
     return out;
 }
 
+std::array<std::uint8_t, 16U * 16U * 4U> compute_texture_fx_tile(
+    texture_fx_kind kind, std::uint32_t tick) noexcept {
+    std::array<std::uint8_t, 16U * 16U * 4U> out{};
+    const float phase = static_cast<float>(tick) * 0.18F;
+    for (int y = 0; y < 16; ++y) {
+        for (int x = 0; x < 16; ++x) {
+            const float fx = static_cast<float>(x) / 16.0F;
+            const float fy = static_cast<float>(y) / 16.0F;
+            const float wave = 0.5F + 0.5F * std::sin((fx * 2.0F + fy) * 3.1415926F + phase);
+            const std::size_t idx = static_cast<std::size_t>((y * 16 + x) * 4);
+            switch (kind) {
+                case texture_fx_kind::water_still:
+                    out[idx + 0U] = static_cast<std::uint8_t>(38.0F + 24.0F * wave);
+                    out[idx + 1U] = static_cast<std::uint8_t>(92.0F + 48.0F * wave);
+                    out[idx + 2U] = static_cast<std::uint8_t>(210.0F + 40.0F * wave);
+                    out[idx + 3U] = 190U;
+                    break;
+                case texture_fx_kind::lava_still:
+                    out[idx + 0U] = static_cast<std::uint8_t>(215.0F + 40.0F * wave);
+                    out[idx + 1U] = static_cast<std::uint8_t>(70.0F + 115.0F * wave);
+                    out[idx + 2U] = static_cast<std::uint8_t>(12.0F + 25.0F * wave);
+                    out[idx + 3U] = 255U;
+                    break;
+                case texture_fx_kind::fire: {
+                    const float heat = std::clamp((1.0F - fy) * 1.15F + 0.25F * wave, 0.0F, 1.0F);
+                    out[idx + 0U] = 255U;
+                    out[idx + 1U] = static_cast<std::uint8_t>(220.0F * heat);
+                    out[idx + 2U] = static_cast<std::uint8_t>(40.0F * heat * heat);
+                    out[idx + 3U] = (heat > 0.28F) ? 255U : 0U;
+                    break;
+                }
+                case texture_fx_kind::portal: {
+                    const float swirl = 0.5F + 0.5F * std::sin((fx - fy) * 12.566F + phase * 1.4F);
+                    out[idx + 0U] = static_cast<std::uint8_t>(95.0F + 90.0F * swirl);
+                    out[idx + 1U] = static_cast<std::uint8_t>(20.0F + 40.0F * swirl);
+                    out[idx + 2U] = static_cast<std::uint8_t>(170.0F + 80.0F * swirl);
+                    out[idx + 3U] = 210U;
+                    break;
+                }
+            }
+        }
+    }
+    return out;
+}
+
+void patch_terrain_atlas_fx(assets::image_rgba8& atlas, std::uint32_t tick) noexcept {
+    if (atlas.width < 256U || atlas.height < 256U ||
+        atlas.pixels.size() < static_cast<std::size_t>(atlas.width) * atlas.height * 4U) {
+        return;
+    }
+    auto blit_tile = [&](std::uint32_t tile_idx, texture_fx_kind kind) noexcept {
+        const auto tile = compute_texture_fx_tile(kind, tick);
+        const std::uint32_t tx = (tile_idx % 16U) * 16U;
+        const std::uint32_t ty = (tile_idx / 16U) * 16U;
+        for (std::uint32_t y = 0U; y < 16U; ++y) {
+            for (std::uint32_t x = 0U; x < 16U; ++x) {
+                const std::size_t src = static_cast<std::size_t>((y * 16U + x) * 4U);
+                const std::size_t dst = static_cast<std::size_t>(((ty + y) * atlas.width + (tx + x)) * 4U);
+                atlas.pixels[dst + 0U] = tile[src + 0U];
+                atlas.pixels[dst + 1U] = tile[src + 1U];
+                atlas.pixels[dst + 2U] = tile[src + 2U];
+                atlas.pixels[dst + 3U] = tile[src + 3U];
+            }
+        }
+    };
+    blit_tile(205U, texture_fx_kind::water_still);
+    blit_tile(237U, texture_fx_kind::lava_still);
+    blit_tile(31U, texture_fx_kind::fire);
+    blit_tile(224U, texture_fx_kind::portal);
+}
+
 chunk_mesh build_stars_mesh(std::int64_t world_time) {
     chunk_mesh out;
     const float angle = compute_celestial_angle(world_time);

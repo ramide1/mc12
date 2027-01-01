@@ -4,6 +4,7 @@
 #include "mc125/world/chunk.h"
 #include "mc125/world/entity_tracker.h"
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <vector>
@@ -45,6 +46,18 @@ enum class mob_type : std::uint8_t {
            type == mob_type::magma_cube || type == mob_type::ender_dragon;
 }
 
+struct mob_drop_item {
+    std::int16_t item_id{0};
+    std::uint8_t count{1};
+};
+
+[[nodiscard]] constexpr bool burns_in_sunlight(mob_type type) noexcept {
+    return type == mob_type::zombie || type == mob_type::skeleton;
+}
+
+[[nodiscard]] int mob_xp_drop(mob_type type) noexcept;
+[[nodiscard]] std::vector<mob_drop_item> mob_loot_drops(mob_type type);
+
 struct passive_mob {
     std::int32_t entity_id{0};
     mob_type type{mob_type::pig};
@@ -84,6 +97,17 @@ public:
                                                int x, int y, int z) noexcept;
     // Attempts to tame a wolf (bone 352) or ocelot (raw fish 349).
     [[nodiscard]] bool try_tame(std::int32_t entity_id, std::int16_t item_id);
+    // Removes mobs farther than max_dist blocks from player position (vanilla MC 1.2.5: 128).
+    std::size_t despawn_far_mobs(double px, double py, double pz, double max_dist = 128.0);
+    // Applies daytime sunlight burn damage to exposed zombies and skeletons.
+    std::size_t apply_sunlight_burn(const world_cache& world, std::int64_t world_time);
+    // Spawns hostile or passive mobs around the player respecting light rules and caps.
+    std::size_t try_natural_spawn(const world_cache& world, double px, double py, double pz,
+                                  std::int64_t world_time,
+                                  std::size_t max_hostile = 24U,
+                                  std::size_t max_passive = 12U);
+    [[nodiscard]] std::vector<std::array<double, 3>> drain_explosions();
+    [[nodiscard]] std::vector<std::array<double, 6>> drain_arrows();
     void sync_to_tracker(entity_tracker& tracker) const;
 
     [[nodiscard]] const std::vector<passive_mob>& all() const noexcept { return mobs_; }
@@ -94,6 +118,8 @@ private:
     rng::java_random rng_;
     std::int32_t next_id_{20000};
     std::vector<passive_mob> mobs_;
+    std::vector<std::array<double, 3>> pending_explosions_;
+    std::vector<std::array<double, 6>> pending_arrows_;
 };
 
 }  // namespace mc125::world
