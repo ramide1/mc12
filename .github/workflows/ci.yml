@@ -31,7 +31,7 @@ jobs:
       - name: Configure (Debug + ASan/UBSan, Graphics + Audio)
         run: cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DMC125_SANITIZE=ON
 
-      - name: Build
+      - name: Build (Debug)
         run: cmake --build build --parallel
 
       - name: Run GoogleTest suite
@@ -42,6 +42,24 @@ jobs:
 
       - name: Run clean-room check
         run: python3 scripts/verify_clean_room.py
+
+      - name: Build (Release for artifact)
+        run: |
+          cmake -B build-release -G Ninja -DCMAKE_BUILD_TYPE=Release -DMC125_SANITIZE=OFF -DMC125_BUILD_TESTS=OFF
+          cmake --build build-release --target mc125_client --parallel
+
+      - name: Stage Linux artifact
+        run: |
+          mkdir -p dist/linux
+          cp build-release/mc125_client dist/linux/
+          cp scripts/extract_user_assets.py dist/linux/
+
+      - name: Upload Linux build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: mc125-linux-${{ matrix.arch }}
+          path: dist/linux/
+          if-no-files-found: error
 
   windows:
     name: Windows (${{ matrix.arch }})
@@ -108,3 +126,58 @@ jobs:
 
       - name: Run clean-room check
         run: python3 scripts/verify_clean_room.py
+
+      - name: Stage Windows artifact
+        run: |
+          mkdir -p dist/windows
+          cp build/mc125_client.exe dist/windows/
+          cp scripts/extract_user_assets.py dist/windows/
+
+      - name: Upload Windows build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: mc125-windows-${{ matrix.arch }}
+          path: dist/windows/
+          if-no-files-found: error
+
+  r36s-portmaster:
+    name: R36S / PortMaster (arm64, GLES 3.0)
+    runs-on: ubuntu-24.04-arm
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y cmake ninja-build pkg-config zlib1g-dev libgtest-dev libglfw3-dev libgl1-mesa-dev libgles2-mesa-dev libopenal-dev libvorbis-dev python3 zip
+
+      - name: Configure (Release, GL ES 3.0 shaders)
+        run: cmake -B build-r36s -G Ninja -DCMAKE_BUILD_TYPE=Release -DMC125_USE_GLES=ON -DMC125_SANITIZE=OFF
+
+      - name: Build
+        run: cmake --build build-r36s --parallel
+
+      - name: Run GoogleTest suite
+        run: ctest --test-dir build-r36s --output-on-failure
+
+      - name: Run clean-room check
+        run: python3 scripts/verify_clean_room.py
+
+      - name: Package PortMaster zip (clean-room, no Mojang assets)
+        run: |
+          mkdir -p dist/r36s/mc125/assets dist/r36s/mc125/saves
+          cp portmaster/MC125.sh dist/r36s/MC125.sh
+          chmod +x dist/r36s/MC125.sh
+          cp build-r36s/mc125_client dist/r36s/mc125/mc125_client
+          cp portmaster/port.json dist/r36s/mc125/port.json
+          cp portmaster/README.md dist/r36s/mc125/README.md
+          (cd dist/r36s && zip -r ../mc125-r36s-portmaster.zip MC125.sh mc125)
+
+      - name: Upload R36S PortMaster artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: mc125-r36s-portmaster
+          path: dist/mc125-r36s-portmaster.zip
+          if-no-files-found: error
