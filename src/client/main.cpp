@@ -920,6 +920,40 @@ int run_singleplayer(const std::string& world_dir, const play_options& opts) {
                 }
             }
         }
+        if (station_mode == 2U && (input.ui_click || input.ui_right_click)) {
+            constexpr float scale = 2.0F;
+            constexpr float pw = 176.0F * scale;
+            constexpr float ph = 166.0F * scale;
+            const float px0 = (static_cast<float>(opts.width) - pw) * 0.5F;
+            const float py0 = (static_cast<float>(opts.height) - ph) * 0.5F;
+            const float lx = (input.cursor_x - px0) / scale;
+            const float ly = (input.cursor_y - py0) / scale;
+            bool clicked_inv = false;
+            if (lx >= 7.0F && lx < 7.0F + 9.0F * 18.0F) {
+                const auto col = static_cast<std::size_t>((lx - 7.0F) / 18.0F);
+                if (ly >= 83.0F && ly < 83.0F + 3.0F * 18.0F) {
+                    const auto row = static_cast<std::size_t>((ly - 83.0F) / 18.0F);
+                    const std::size_t slot = row * 9U + col;
+                    if (input.shift_held) full_inv.shift_click_slot(slot);
+                    else full_inv.click_slot(slot, input.ui_right_click);
+                    clicked_inv = true;
+                } else if (ly >= 141.0F && ly < 141.0F + 18.0F) {
+                    const std::size_t slot = mc125::world::player_inventory::main_slot_count + col;
+                    if (input.shift_held) full_inv.shift_click_slot(slot);
+                    else full_inv.click_slot(slot, input.ui_right_click);
+                    clicked_inv = true;
+                }
+            } else if (lx >= 7.0F && lx < 25.0F && ly >= 7.0F && ly < 7.0F + 4.0F * 18.0F) {
+                const auto a_slot = static_cast<std::size_t>((ly - 7.0F) / 18.0F);
+                full_inv.click_armor_slot(a_slot);
+                clicked_inv = true;
+            }
+            if (clicked_inv) {
+                for (std::size_t si = 0U; si < mc125::world::hotbar::slot_count; ++si) {
+                    hotbar.set_slot(si, full_inv.at(mc125::world::player_inventory::main_slot_count + si));
+                }
+            }
+        }
         if (craft_edge && (station_mode == 2U || station_mode == 3U) && !hotbar.selected().empty()) {
             const int gsize = static_cast<int>(station_mode);
             mc125::world::crafting_grid grid(gsize, gsize);

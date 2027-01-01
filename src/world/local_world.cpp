@@ -192,13 +192,13 @@ void local_world::generate_terrain_chunk(std::int32_t chunk_x, std::int32_t chun
         }
     }
 
-    // Deterministic oak trees strictly inside chunk bounds (lx, lz in [2, 13]).
+    // Deterministic biome-appropriate trees strictly inside chunk bounds (lx, lz in [2, 13]).
     const std::int64_t tree_seed = static_cast<std::int64_t>(
         static_cast<std::uint64_t>(seed_) ^
         (static_cast<std::uint64_t>(static_cast<std::uint32_t>(chunk_x)) * 341873128712ULL) ^
         (static_cast<std::uint64_t>(static_cast<std::uint32_t>(chunk_z)) * 132897987541ULL));
     rng::java_random tree_rng(tree_seed);
-    const int attempts = tree_rng.next_int(3);
+    const int attempts = tree_rng.next_int(4);
     for (int t = 0; t < attempts; ++t) {
         const int lx = 2 + tree_rng.next_int(12);
         const int lz = 2 + tree_rng.next_int(12);
@@ -212,55 +212,26 @@ void local_world::generate_terrain_chunk(std::int32_t chunk_x, std::int32_t chun
             }
         }
         if (ground_y < 0) continue;
-        const int trunk_h = 4 + tree_rng.next_int(2);
-        for (int ly = ground_y + trunk_h - 2; ly <= ground_y + trunk_h + 1; ++ly) {
-            const int rad = (ly >= ground_y + trunk_h) ? 1 : 2;
-            for (int dz = -rad; dz <= rad; ++dz) {
-                for (int dx = -rad; dx <= rad; ++dx) {
-                    if (std::abs(dx) == rad && std::abs(dz) == rad && ly > ground_y + trunk_h - 1) continue;
-                    if (world_.get_block_id(wx + dx, ly, wz + dz) == 0U) {
-                        world_.apply_block_change(protocol::pkt_block_change{
-                            wx + dx, static_cast<std::int8_t>(ly), wz + dz, 18, 0});  // leaves
-                    }
-                }
-            }
-        }
-        for (int ty = ground_y + 1; ty <= ground_y + trunk_h; ++ty) {
-            world_.apply_block_change(protocol::pkt_block_change{
-                wx, static_cast<std::int8_t>(ty), wz, 17, 0});  // oak log
-        }
+        const std::uint8_t b_id = (col_mut != nullptr)
+                                      ? col_mut->get_biome(lx, lz)
+                                      : sample_genlayer_biome(seed_, wx, wz);
+        (void)generate_biome_tree(world_, seed_ ^ (static_cast<std::int64_t>(t) * 31LL),
+                                  wx, ground_y + 1, wz, b_id);
     }
 
-    // Deterministic underground ore veins (coal=16, iron=15, gold=14, diamond=56) and small pockets.
-    auto place_ore_cluster = [&](std::int8_t block_id, int count, int min_y, int max_y) {
-        for (int i = 0; i < count; ++i) {
-            const int ox_ = tree_rng.next_int(16);
-            const int oz_ = tree_rng.next_int(16);
-            const int span = std::max(1, max_y - min_y);
-            const int oy_ = min_y + tree_rng.next_int(span);
-            if (world_.get_block_id(ox + ox_, oy_, oz + oz_) == 1U) {
-                world_.apply_block_change(protocol::pkt_block_change{
-                    ox + ox_, static_cast<std::int8_t>(oy_), oz + oz_, block_id, 0});
-            }
-        }
-    };
-    place_ore_cluster(16, 16, 8, 60);   // coal
-    place_ore_cluster(15, 10, 4, 52);   // iron
-    place_ore_cluster(14, 4, 4, 28);    // gold
-    place_ore_cluster(56, 2, 2, 16);    // diamond
-    if (tree_rng.next_int(4) == 0) {
+    // Vanilla MC 1.2.5 Y-band ore veins (coal, iron, gold, redstone, lapis, diamond).
+    (void)generate_chunk_ores(world_, seed_, chunk_x, chunk_z);
+
+    // 3D noise-guided cave pockets.
+    for (int c = 0; c < 3; ++c) {
         const int cx = ox + 3 + tree_rng.next_int(10);
         const int cz = oz + 3 + tree_rng.next_int(10);
-        const int cy = 14 + tree_rng.next_int(26);
-        for (int dy = -2; dy <= 2; ++dy) {
-            for (int dz = -2; dz <= 2; ++dz) {
-                for (int dx = -2; dx <= 2; ++dx) {
-                    if (dx * dx + dy * dy + dz * dz <= 5 && cy + dy >= 2) {
-                        world_.apply_block_change(protocol::pkt_block_change{
-                            cx + dx, static_cast<std::int8_t>(cy + dy), cz + dz, 0, 0});
-                    }
-                }
-            }
+        const int cy = 10 + tree_rng.next_int(40);
+        const double cn = sample_noise_3d(seed_, static_cast<double>(cx) * 0.08,
+                                          static_cast<double>(cy) * 0.12,
+                                          static_cast<double>(cz) * 0.08);
+        if (cn > 0.56) {
+            (void)carve_cave_sphere(world_, cx, cy, cz, 3);
         }
     }
 }
