@@ -110,4 +110,33 @@ chunk_mesh build_chat_overlay_mesh(const ui::chat_manager& chat,
     return layers.background;
 }
 
+void append_list_rows_overlay(ui_overlay_layers& layers,
+                              const std::vector<ui::ui_list_row>& rows) {
+    for (const auto& r : rows) {
+        if (r.selected) {
+            append_rect(layers.background, r.x - 1.0F, r.y - 1.0F, r.width + 2.0F, r.height + 2.0F, 220U, 220U, 220U, 240U);
+            append_rect(layers.background, r.x, r.y, r.width, r.height, 20U, 20U, 20U, 235U);
+        } else {
+            append_rect(layers.background, r.x, r.y, r.width, r.height, 12U, 12U, 12U, 190U);
+        }
+        merge_mesh(layers.text, build_text_mesh(r.label, r.x + 6.0F, r.y + 4.0F, 1.25F, 255U, 255U, 255U, 255U));
+        if (!r.sublabel.empty()) {
+            const float sw = measure_text_width(r.sublabel, 1.0F);
+            merge_mesh(layers.text, build_text_mesh(r.sublabel, r.x + r.width - sw - 6.0F, r.y + 6.0F, 1.0F, 170U, 170U, 170U, 255U));
+        }
+    }
+}
+
+void append_text_fields_overlay(ui_overlay_layers& layers,
+                                const std::vector<ui::ui_text_field>& fields) {
+    for (const auto& f : fields) {
+        merge_mesh(layers.text, build_text_mesh(f.label, f.x, f.y - 12.0F, 1.15F, 210U, 210U, 210U, 255U));
+        const std::uint8_t br = f.focused ? 240U : 150U;
+        append_rect(layers.background, f.x - 1.0F, f.y - 1.0F, f.width + 2.0F, f.height + 2.0F, br, br, br, 240U);
+        append_rect(layers.background, f.x, f.y, f.width, f.height, 0U, 0U, 0U, 235U);
+        const std::string display = f.focused ? (f.value + "_") : f.value;
+        merge_mesh(layers.text, build_text_mesh(display, f.x + 4.0F, f.y + 5.0F, 1.25F, 255U, 255U, 255U, 255U));
+    }
+}
+
 }  // namespace mc125::render

@@ -680,6 +680,14 @@ int run_singleplayer(const std::string& world_dir, const play_options& opts) {
     mc125::ui::create_world_config sp_create_world;
     std::vector<std::string> sp_worlds = mc125::ui::scan_world_directories("saves");
     std::size_t sp_selected_world = 0U;
+    std::vector<mc125::ui::server_entry> sp_servers;
+    (void)mc125::ui::load_servers_dat("servers.dat", sp_servers);
+    std::size_t sp_selected_server = 0U;
+    std::string sp_srv_name_in;
+    std::string sp_srv_ip_in;
+    std::size_t sp_focused_field = 0U;
+    std::vector<mc125::ui::keybind_entry> sp_keybinds = mc125::ui::default_keybinds();
+    std::optional<std::size_t> sp_rebinding_idx;
     mc125::audio::sound_engine sound;
     sound.set_master_volume(sp_opts.sound);
     sound.set_backend(mc125::audio::create_default_audio_backend());
@@ -782,10 +790,79 @@ int run_singleplayer(const std::string& world_dir, const play_options& opts) {
                 (void)chat_in.submit(chat_log);
             }
         }
+        if (!screens.captures_cursor() && !chat_in.is_open() &&
+            (screens.current() == mc125::ui::screen_kind::create_world ||
+             screens.current() == mc125::ui::screen_kind::direct_connect ||
+             screens.current() == mc125::ui::screen_kind::add_server)) {
+            std::string* target_str = nullptr;
+            if (screens.current() == mc125::ui::screen_kind::create_world) {
+                target_str = (sp_focused_field == 0U) ? &sp_create_world.name : &sp_create_world.seed;
+            } else if (screens.current() == mc125::ui::screen_kind::direct_connect) {
+                target_str = &sp_srv_ip_in;
+            } else {
+                target_str = (sp_focused_field == 0U) ? &sp_srv_name_in : &sp_srv_ip_in;
+            }
+            if (target_str != nullptr) {
+                for (const char ch : input.typed_chars) {
+                    const auto u = static_cast<unsigned char>(ch);
+                    if (u >= 0x20U && u != 0x7FU && target_str->size() < 48U) {
+                        target_str->push_back(ch);
+                    }
+                }
+                if (input.chat_backspace && !target_str->empty()) {
+                    target_str->pop_back();
+                }
+            }
+        }
         if (!screens.captures_cursor() && input.ui_click) {
             const auto btns = mc125::ui::layout_screen_buttons(
                 screens.current(), static_cast<float>(opts.width), static_cast<float>(opts.height),
                 &sp_opts, &sp_create_world);
+            if (screens.current() == mc125::ui::screen_kind::world_select) {
+                const auto rows = mc125::ui::layout_list_rows(
+                    sp_worlds, {}, sp_selected_world,
+                    static_cast<float>(opts.width), static_cast<float>(opts.height));
+                for (const auto& row : rows) {
+                    if (row.hit_test(input.cursor_x, input.cursor_y)) {
+                        sp_selected_world = row.index;
+                        break;
+                    }
+                }
+            } else if (screens.current() == mc125::ui::screen_kind::server_list) {
+                std::vector<std::string> snames, sips;
+                for (const auto& sv : sp_servers) { snames.push_back(sv.name); sips.push_back(sv.ip); }
+                const auto rows = mc125::ui::layout_list_rows(
+                    snames, sips, sp_selected_server,
+                    static_cast<float>(opts.width), static_cast<float>(opts.height));
+                for (const auto& row : rows) {
+                    if (row.hit_test(input.cursor_x, input.cursor_y)) {
+                        sp_selected_server = row.index;
+                        break;
+                    }
+                }
+            } else if (screens.current() == mc125::ui::screen_kind::create_world ||
+                       screens.current() == mc125::ui::screen_kind::direct_connect ||
+                       screens.current() == mc125::ui::screen_kind::add_server) {
+                const auto fields = mc125::ui::layout_text_fields(
+                    screens.current(), static_cast<float>(opts.width), static_cast<float>(opts.height),
+                    sp_create_world, sp_srv_name_in, sp_srv_ip_in, sp_focused_field);
+                for (const auto& f : fields) {
+                    if (f.hit_test(input.cursor_x, input.cursor_y)) {
+                        sp_focused_field = f.id;
+                        break;
+                    }
+                }
+            } else if (screens.current() == mc125::ui::screen_kind::controls) {
+                const auto cbtns = mc125::ui::layout_controls_buttons(
+                    sp_keybinds, sp_rebinding_idx,
+                    static_cast<float>(opts.width), static_cast<float>(opts.height));
+                for (std::size_t ci = 0U; ci < cbtns.size(); ++ci) {
+                    if (cbtns[ci].hit_test(input.cursor_x, input.cursor_y)) {
+                        sp_rebinding_idx = ci;
+                        break;
+                    }
+                }
+            }
             for (const auto& btn : btns) {
                 if (btn.hit_test(input.cursor_x, input.cursor_y)) {
                     if (mc125::ui::apply_option_action(sp_opts, btn.action)) {
@@ -1430,8 +1507,35 @@ int run_singleplayer(const std::string& world_dir, const play_options& opts) {
                 const auto btns = mc125::ui::layout_screen_buttons(
                     screens.current(), static_cast<float>(opts.width), static_cast<float>(opts.height),
                     &sp_opts, &sp_create_world);
+                auto render_btns = btns;
+                if (screens.current() == mc125::ui::screen_kind::controls) {
+                    const auto cbtns = mc125::ui::layout_controls_buttons(
+                        sp_keybinds, sp_rebinding_idx,
+                        static_cast<float>(opts.width), static_cast<float>(opts.height));
+                    render_btns.insert(render_btns.end(), cbtns.begin(), cbtns.end());
+                }
                 menu_layers = mc125::render::build_menu_overlay_layers(
-                    screens, btns, static_cast<float>(opts.width), static_cast<float>(opts.height));
+                    screens, render_btns, static_cast<float>(opts.width), static_cast<float>(opts.height));
+                if (screens.current() == mc125::ui::screen_kind::world_select) {
+                    const auto rows = mc125::ui::layout_list_rows(
+                        sp_worlds, {}, sp_selected_world,
+                        static_cast<float>(opts.width), static_cast<float>(opts.height));
+                    mc125::render::append_list_rows_overlay(menu_layers, rows);
+                } else if (screens.current() == mc125::ui::screen_kind::server_list) {
+                    std::vector<std::string> snames, sips;
+                    for (const auto& sv : sp_servers) { snames.push_back(sv.name); sips.push_back(sv.ip); }
+                    const auto rows = mc125::ui::layout_list_rows(
+                        snames, sips, sp_selected_server,
+                        static_cast<float>(opts.width), static_cast<float>(opts.height));
+                    mc125::render::append_list_rows_overlay(menu_layers, rows);
+                } else if (screens.current() == mc125::ui::screen_kind::create_world ||
+                           screens.current() == mc125::ui::screen_kind::direct_connect ||
+                           screens.current() == mc125::ui::screen_kind::add_server) {
+                    const auto fields = mc125::ui::layout_text_fields(
+                        screens.current(), static_cast<float>(opts.width), static_cast<float>(opts.height),
+                        sp_create_world, sp_srv_name_in, sp_srv_ip_in, sp_focused_field);
+                    mc125::render::append_text_fields_overlay(menu_layers, fields);
+                }
                 menu_btn_rects.reserve(btns.size());
                 for (const auto& b : btns) {
                     const bool hov = input.cursor_x >= b.x && input.cursor_x <= b.x + b.width &&

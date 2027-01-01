@@ -617,4 +617,96 @@ int container_slot_count(container_kind kind) noexcept {
     return 0;
 }
 
+
+std::vector<ui_list_row> layout_list_rows(
+    const std::vector<std::string>& labels,
+    const std::vector<std::string>& sublabels,
+    std::size_t selected_index,
+    float viewport_w,
+    float viewport_h,
+    std::size_t max_visible) {
+    std::vector<ui_list_row> out;
+    const float row_w = std::min(viewport_w - 40.0F, 300.0F);
+    const float row_h = 22.0F;
+    const float gap = 3.0F;
+    const float x = (viewport_w - row_w) * 0.5F;
+    const float start_y = viewport_h * 0.24F;
+    const std::size_t count = std::min(labels.size(), max_visible);
+    out.reserve(count);
+    for (std::size_t i = 0U; i < count; ++i) {
+        const std::string sub = (i < sublabels.size()) ? sublabels[i] : std::string{};
+        out.push_back(ui_list_row{
+            i, labels[i], sub, x,
+            start_y + static_cast<float>(i) * (row_h + gap),
+            row_w, row_h, (i == selected_index)});
+    }
+    return out;
+}
+
+std::vector<ui_text_field> layout_text_fields(
+    screen_kind screen,
+    float viewport_w,
+    float viewport_h,
+    const create_world_config& cw,
+    const std::string& server_name_input,
+    const std::string& server_ip_input,
+    std::size_t focused_field_id) {
+    std::vector<ui_text_field> fields;
+    const float fw = 200.0F;
+    const float fh = 20.0F;
+    const float fx = (viewport_w - fw) * 0.5F;
+    const float base_y = viewport_h * 0.16F;
+    if (screen == screen_kind::create_world) {
+        fields.push_back(ui_text_field{0U, "World Name", cw.name, fx, base_y, fw, fh, focused_field_id == 0U});
+        fields.push_back(ui_text_field{1U, "Seed for the World Generator", cw.seed, fx, base_y + 38.0F, fw, fh, focused_field_id == 1U});
+    } else if (screen == screen_kind::direct_connect) {
+        fields.push_back(ui_text_field{0U, "Server Address", server_ip_input, fx, base_y + 24.0F, fw, fh, focused_field_id == 0U});
+    } else if (screen == screen_kind::add_server) {
+        fields.push_back(ui_text_field{0U, "Server Name", server_name_input, fx, base_y, fw, fh, focused_field_id == 0U});
+        fields.push_back(ui_text_field{1U, "Server Address", server_ip_input, fx, base_y + 38.0F, fw, fh, focused_field_id == 1U});
+    }
+    return fields;
+}
+
+std::vector<keybind_entry> default_keybinds() {
+    return {
+        {"Forward",     "W",      87},
+        {"Left",        "A",      65},
+        {"Back",        "S",      83},
+        {"Right",       "D",      68},
+        {"Jump",        "SPACE",  32},
+        {"Sneak",       "LSHIFT", 340},
+        {"Drop",        "Q",      81},
+        {"Inventory",   "E",      69},
+        {"Chat",        "T",      84},
+        {"Player List", "TAB",    258},
+    };
+}
+
+std::vector<ui_button> layout_controls_buttons(
+    const std::vector<keybind_entry>& binds,
+    std::optional<std::size_t> rebinding_index,
+    float viewport_w,
+    float viewport_h) {
+    std::vector<ui_button> out;
+    out.reserve(binds.size());
+    const float bw = 150.0F;
+    const float bh = 20.0F;
+    const float gap = 5.0F;
+    const float cx = viewport_w * 0.5F;
+    const float start_y = viewport_h * 0.24F;
+    for (std::size_t i = 0U; i < binds.size(); ++i) {
+        const float col_x = ((i & 1U) == 0U) ? (cx - bw - 5.0F) : (cx + 5.0F);
+        const float row_y = start_y + static_cast<float>(i / 2U) * (bh + gap);
+        std::string label = binds[i].action_name + ": ";
+        if (rebinding_index.has_value() && *rebinding_index == i) {
+            label += "> " + binds[i].key_name + " <";
+        } else {
+            label += binds[i].key_name;
+        }
+        out.push_back(ui_button{menu_action::none, std::move(label), col_x, row_y, bw, bh});
+    }
+    return out;
+}
+
 }  // namespace mc125::ui

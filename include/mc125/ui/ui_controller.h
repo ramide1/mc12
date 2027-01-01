@@ -197,4 +197,68 @@ enum class container_kind : std::uint8_t {
 
 [[nodiscard]] int container_slot_count(container_kind kind) noexcept;
 
+
+// Scrollable slot list row (used by Select World and Multiplayer server list).
+struct ui_list_row {
+    std::size_t index{0U};
+    std::string label;
+    std::string sublabel;
+    float x{0.0F};
+    float y{0.0F};
+    float width{0.0F};
+    float height{0.0F};
+    bool selected{false};
+
+    [[nodiscard]] bool hit_test(float px, float py) const noexcept {
+        return px >= x && px <= (x + width) && py >= y && py <= (y + height);
+    }
+};
+
+[[nodiscard]] std::vector<ui_list_row> layout_list_rows(
+    const std::vector<std::string>& labels,
+    const std::vector<std::string>& sublabels,
+    std::size_t selected_index,
+    float viewport_w,
+    float viewport_h,
+    std::size_t max_visible = 5U);
+
+// Editable text input field for Create World, Direct Connect, and Add Server.
+struct ui_text_field {
+    std::size_t id{0U};
+    std::string label;
+    std::string value;
+    float x{0.0F};
+    float y{0.0F};
+    float width{0.0F};
+    float height{0.0F};
+    bool focused{false};
+
+    [[nodiscard]] bool hit_test(float px, float py) const noexcept {
+        return px >= x && px <= (x + width) && py >= y && py <= (y + height);
+    }
+};
+
+[[nodiscard]] std::vector<ui_text_field> layout_text_fields(
+    screen_kind screen,
+    float viewport_w,
+    float viewport_h,
+    const create_world_config& cw,
+    const std::string& server_name_input,
+    const std::string& server_ip_input,
+    std::size_t focused_field_id);
+
+// Controls screen keybinding entry.
+struct keybind_entry {
+    std::string action_name;
+    std::string key_name;
+    int key_code{0};
+};
+
+[[nodiscard]] std::vector<keybind_entry> default_keybinds();
+[[nodiscard]] std::vector<ui_button> layout_controls_buttons(
+    const std::vector<keybind_entry>& binds,
+    std::optional<std::size_t> rebinding_index,
+    float viewport_w,
+    float viewport_h);
+
 }  // namespace mc125::ui

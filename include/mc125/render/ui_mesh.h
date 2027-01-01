@@ -39,4 +39,10 @@ struct ui_overlay_layers {
                                                  float viewport_w,
                                                  float viewport_h);
 
+void append_list_rows_overlay(ui_overlay_layers& layers,
+                              const std::vector<ui::ui_list_row>& rows);
+
+void append_text_fields_overlay(ui_overlay_layers& layers,
+                                const std::vector<ui::ui_text_field>& fields);
+
 }  // namespace mc125::render

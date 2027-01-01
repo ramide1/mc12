@@ -185,3 +185,29 @@ TEST(UiControllerTest, FullMenusOptionsCreateWorldAndFolderHelpers) {
     EXPECT_TRUE(delete_world_directory(root, "Test World!"));
     EXPECT_FALSE(std::filesystem::exists(root + "/Test World_"));
 }
+
+TEST(UiControllerTest, ListRowsTextFieldsAndControlsKeybinds) {
+    const std::vector<std::string> labels{"World A", "World B"};
+    const std::vector<std::string> subs{"Survival", "Creative"};
+    const auto rows = layout_list_rows(labels, subs, 1U, 854.0F, 480.0F);
+    ASSERT_EQ(rows.size(), 2U);
+    EXPECT_FALSE(rows[0].selected);
+    EXPECT_TRUE(rows[1].selected);
+    EXPECT_TRUE(rows[1].hit_test(rows[1].x + 10.0F, rows[1].y + 10.0F));
+
+    create_world_config cw;
+    cw.name = "Survival 1";
+    cw.seed = "12345";
+    const auto fields = layout_text_fields(
+        screen_kind::create_world, 854.0F, 480.0F, cw, "", "", 1U);
+    ASSERT_EQ(fields.size(), 2U);
+    EXPECT_FALSE(fields[0].focused);
+    EXPECT_TRUE(fields[1].focused);
+    EXPECT_EQ(fields[1].value, "12345");
+
+    const auto binds = default_keybinds();
+    EXPECT_EQ(binds.size(), 10U);
+    const auto cbtns = layout_controls_buttons(binds, std::size_t{0U}, 854.0F, 480.0F);
+    ASSERT_EQ(cbtns.size(), 10U);
+    EXPECT_EQ(cbtns[0].label, "Forward: > W <");
+}
