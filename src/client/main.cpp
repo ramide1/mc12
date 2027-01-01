@@ -785,13 +785,15 @@ int run_singleplayer(const std::string& world_dir, const play_options& opts) {
         cam_yaw += input.look_yaw_delta * 90.0F * dt;
         cam_pitch = std::clamp(cam_pitch + input.look_pitch_delta * 90.0F * dt, -89.0F, 89.0F);
         const float yaw_rad_f = cam_yaw * (pi_f / 180.0F);
-        const float move_speed = 4.3F * (input.sprint ? 1.3F : 1.0F) * dt;
+        const float move_speed = 4.317F * dt;
         const double wish_dx = static_cast<double>(
             (-std::sin(yaw_rad_f) * input.move_forward + std::cos(yaw_rad_f) * input.move_strafe) * move_speed);
         const double wish_dz = static_cast<double>(
             (std::cos(yaw_rad_f) * input.move_forward + std::sin(yaw_rad_f) * input.move_strafe) * move_speed);
-        mc125::world::step_player_physics(player, lw.world(), wish_dx, wish_dz, input.jump,
-                                          static_cast<double>(dt));
+        mc125::world::step_player_physics(
+            player, lw.world(), wish_dx, wish_dz, input.jump,
+            static_cast<double>(dt),
+            mc125::world::movement_modifiers{input.sprint, input.sneak});
 
         const double cam_x = player.x;
         const double cam_y = player.eye_y();

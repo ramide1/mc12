@@ -162,6 +162,23 @@ std::array<float, 16> build_mvp_matrix(const camera& cam, float aspect) noexcept
     return out;
 }
 
+
+VkFormat find_depth_format(VkPhysicalDevice gpu) noexcept {
+    constexpr std::array<VkFormat, 3> candidates{{
+        VK_FORMAT_D32_SFLOAT,
+        VK_FORMAT_D24_UNORM_S8_UINT,
+        VK_FORMAT_D16_UNORM,
+    }};
+    for (const VkFormat fmt : candidates) {
+        VkFormatProperties props{};
+        vkGetPhysicalDeviceFormatProperties(gpu, fmt, &props);
+        if ((props.optimalTilingFeatures & VK_FORMAT_FEATURE_DEPTH_STENCIL_ATTACHMENT_BIT) != 0U) {
+            return fmt;
+        }
+    }
+    return VK_FORMAT_UNDEFINED;
+}
+
 bool device_supports_extension(VkPhysicalDevice gpu, const char* ext_name) noexcept {
     std::uint32_t count = 0U;
     if (vkEnumerateDeviceExtensionProperties(gpu, nullptr, &count, nullptr) != VK_SUCCESS) {
@@ -505,6 +522,61 @@ bool vulkan_render_backend::init_swapchain(void* vk_surface_handle,
         swapchain_image_views_.push_back(view);
     }
 
+    const VkFormat depth_fmt = find_depth_format(gpu);
+    if (depth_fmt == VK_FORMAT_UNDEFINED) {
+        destroy_swapchain();
+        return false;
+    }
+    VkImageCreateInfo dici{};
+    dici.sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO;
+    dici.imageType = VK_IMAGE_TYPE_2D;
+    dici.extent = {extent.width, extent.height, 1U};
+    dici.mipLevels = 1U;
+    dici.arrayLayers = 1U;
+    dici.format = depth_fmt;
+    dici.tiling = VK_IMAGE_TILING_OPTIMAL;
+    dici.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
+    dici.usage = VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT;
+    dici.samples = VK_SAMPLE_COUNT_1_BIT;
+    dici.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
+    VkImage d_img = VK_NULL_HANDLE;
+    if (vkCreateImage(dev, &dici, nullptr, &d_img) != VK_SUCCESS) {
+        destroy_swapchain();
+        return false;
+    }
+    VkMemoryRequirements dreq{};
+    vkGetImageMemoryRequirements(dev, d_img, &dreq);
+    const std::uint32_t dmem_idx =
+        find_memory_type(gpu, dreq.memoryTypeBits, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
+    VkMemoryAllocateInfo dmai{};
+    dmai.sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO;
+    dmai.allocationSize = dreq.size;
+    dmai.memoryTypeIndex = (dmem_idx == UINT32_MAX) ? 0U : dmem_idx;
+    VkDeviceMemory d_mem = VK_NULL_HANDLE;
+    if (vkAllocateMemory(dev, &dmai, nullptr, &d_mem) != VK_SUCCESS ||
+        vkBindImageMemory(dev, d_img, d_mem, 0U) != VK_SUCCESS) {
+        if (d_mem != VK_NULL_HANDLE) vkFreeMemory(dev, d_mem, nullptr);
+        vkDestroyImage(dev, d_img, nullptr);
+        destroy_swapchain();
+        return false;
+    }
+    VkImageViewCreateInfo divci{};
+    divci.sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO;
+    divci.image = d_img;
+    divci.viewType = VK_IMAGE_VIEW_TYPE_2D;
+    divci.format = depth_fmt;
+    divci.subresourceRange = {VK_IMAGE_ASPECT_DEPTH_BIT, 0U, 1U, 0U, 1U};
+    VkImageView d_view = VK_NULL_HANDLE;
+    if (vkCreateImageView(dev, &divci, nullptr, &d_view) != VK_SUCCESS) {
+        vkFreeMemory(dev, d_mem, nullptr);
+        vkDestroyImage(dev, d_img, nullptr);
+        destroy_swapchain();
+        return false;
+    }
+    depth_image_ = d_img;
+    depth_memory_ = d_mem;
+    depth_view_ = d_view;
+
     VkAttachmentDescription color_att{};
     color_att.format = chosen_fmt.format;
     color_att.samples = VK_SAMPLE_COUNT_1_BIT;
@@ -515,19 +587,30 @@ bool vulkan_render_backend::init_swapchain(void* vk_surface_handle,
     color_att.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
     color_att.finalLayout = VK_IMAGE_LAYOUT_PRESENT_SRC_KHR;
 
-    VkAttachmentReference color_ref{};
-    color_ref.attachment = 0U;
-    color_ref.layout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+    VkAttachmentDescription depth_att{};
+    depth_att.format = depth_fmt;
+    depth_att.samples = VK_SAMPLE_COUNT_1_BIT;
+    depth_att.loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR;
+    depth_att.storeOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
+    depth_att.stencilLoadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
+    depth_att.stencilStoreOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
+    depth_att.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
+    depth_att.finalLayout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
+
+    std::array<VkAttachmentDescription, 2> rp_atts{{color_att, depth_att}};
+    VkAttachmentReference color_ref{0U, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL};
+    VkAttachmentReference depth_ref{1U, VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL};
 
     VkSubpassDescription subpass{};
     subpass.pipelineBindPoint = VK_PIPELINE_BIND_POINT_GRAPHICS;
     subpass.colorAttachmentCount = 1U;
     subpass.pColorAttachments = &color_ref;
+    subpass.pDepthStencilAttachment = &depth_ref;
 
     VkRenderPassCreateInfo rpci{};
     rpci.sType = VK_STRUCTURE_TYPE_RENDER_PASS_CREATE_INFO;
-    rpci.attachmentCount = 1U;
-    rpci.pAttachments = &color_att;
+    rpci.attachmentCount = static_cast<std::uint32_t>(rp_atts.size());
+    rpci.pAttachments = rp_atts.data();
     rpci.subpassCount = 1U;
     rpci.pSubpasses = &subpass;
 
@@ -539,12 +622,12 @@ bool vulkan_render_backend::init_swapchain(void* vk_surface_handle,
     render_pass_ = rp;
 
     for (void* view_ptr : swapchain_image_views_) {
-        const auto view = static_cast<VkImageView>(view_ptr);
+        std::array<VkImageView, 2> fb_atts{{static_cast<VkImageView>(view_ptr), d_view}};
         VkFramebufferCreateInfo fbci{};
         fbci.sType = VK_STRUCTURE_TYPE_FRAMEBUFFER_CREATE_INFO;
         fbci.renderPass = rp;
-        fbci.attachmentCount = 1U;
-        fbci.pAttachments = &view;
+        fbci.attachmentCount = static_cast<std::uint32_t>(fb_atts.size());
+        fbci.pAttachments = fb_atts.data();
         fbci.width = extent.width;
         fbci.height = extent.height;
         fbci.layers = 1U;
@@ -674,7 +757,14 @@ bool vulkan_render_backend::init_swapchain(void* vk_surface_handle,
         gpci.pInputAssemblyState = &ias;
         gpci.pViewportState = &vps;
         gpci.pRasterizationState = &rs;
+        VkPipelineDepthStencilStateCreateInfo ds{};
+        ds.sType = VK_STRUCTURE_TYPE_PIPELINE_DEPTH_STENCIL_STATE_CREATE_INFO;
+        ds.depthTestEnable = VK_TRUE;
+        ds.depthWriteEnable = VK_TRUE;
+        ds.depthCompareOp = VK_COMPARE_OP_LESS;
+
         gpci.pMultisampleState = &ms;
+        gpci.pDepthStencilState = &ds;
         gpci.pColorBlendState = &cbs;
         gpci.layout = pl;
         gpci.renderPass = rp;
@@ -789,6 +879,18 @@ void vulkan_render_backend::destroy_swapchain() noexcept {
     if (render_pass_ != nullptr) {
         vkDestroyRenderPass(dev, static_cast<VkRenderPass>(render_pass_), nullptr);
         render_pass_ = nullptr;
+    }
+    if (depth_view_ != nullptr) {
+        vkDestroyImageView(dev, static_cast<VkImageView>(depth_view_), nullptr);
+        depth_view_ = nullptr;
+    }
+    if (depth_image_ != nullptr) {
+        vkDestroyImage(dev, static_cast<VkImage>(depth_image_), nullptr);
+        depth_image_ = nullptr;
+    }
+    if (depth_memory_ != nullptr) {
+        vkFreeMemory(dev, static_cast<VkDeviceMemory>(depth_memory_), nullptr);
+        depth_memory_ = nullptr;
     }
     for (void* view_ptr : swapchain_image_views_) {
         vkDestroyImageView(dev, static_cast<VkImageView>(view_ptr), nullptr);
@@ -1124,16 +1226,17 @@ void vulkan_render_backend::render_world(int width, int height, const camera& ca
     }
 
     const float sky_mul = (world_time_ % 24000 >= 13000 && world_time_ % 24000 <= 23000) ? 0.08F : 1.0F;
-    VkClearValue clear{};
-    clear.color = {{0.49F * sky_mul, 0.67F * sky_mul, 1.0F * sky_mul, 1.0F}};
+    std::array<VkClearValue, 2> clears{};
+    clears[0].color = {{0.49F * sky_mul, 0.67F * sky_mul, 1.0F * sky_mul, 1.0F}};
+    clears[1].depthStencil = {1.0F, 0U};
 
     VkRenderPassBeginInfo rpbi{};
     rpbi.sType = VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO;
     rpbi.renderPass = static_cast<VkRenderPass>(render_pass_);
     rpbi.framebuffer = static_cast<VkFramebuffer>(framebuffers_[img_index]);
     rpbi.renderArea = {{0, 0}, {swapchain_width_, swapchain_height_}};
-    rpbi.clearValueCount = 1U;
-    rpbi.pClearValues = &clear;
+    rpbi.clearValueCount = static_cast<std::uint32_t>(clears.size());
+    rpbi.pClearValues = clears.data();
 
     vkCmdBeginRenderPass(cb, &rpbi, VK_SUBPASS_CONTENTS_INLINE);
     if (have_draw_geo) {

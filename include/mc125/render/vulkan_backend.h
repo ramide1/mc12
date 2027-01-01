@@ -55,6 +55,7 @@ public:
         return vertex_buffer_ != nullptr && index_buffer_ != nullptr;
     }
     [[nodiscard]] bool has_terrain_texture() const noexcept { return has_terrain_texture_; }
+    [[nodiscard]] bool has_depth_buffer() const noexcept { return depth_view_ != nullptr; }
     [[nodiscard]] std::uint32_t graphics_queue_family() const noexcept {
         return graphics_queue_family_;
     }
@@ -67,6 +68,7 @@ public:
     [[nodiscard]] bool has_command_buffers() const noexcept { return false; }
     [[nodiscard]] bool has_geometry_buffers() const noexcept { return false; }
     [[nodiscard]] bool has_terrain_texture() const noexcept { return false; }
+    [[nodiscard]] bool has_depth_buffer() const noexcept { return false; }
     [[nodiscard]] std::uint32_t graphics_queue_family() const noexcept { return 0U; }
 #endif
     [[nodiscard]] const std::string& device_name() const noexcept { return device_name_; }
@@ -87,6 +89,9 @@ private:
     void* vert_shader_{nullptr};
     void* frag_shader_{nullptr};
     void* swapchain_{nullptr};
+    void* depth_image_{nullptr};
+    void* depth_memory_{nullptr};
+    void* depth_view_{nullptr};
     void* render_pass_{nullptr};
     void* descriptor_set_layout_{nullptr};
     void* descriptor_pool_{nullptr};
