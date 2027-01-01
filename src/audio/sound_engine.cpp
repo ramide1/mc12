@@ -12,6 +12,10 @@ void sound_engine::set_master_volume(float volume) noexcept {
     }
 }
 
+void sound_engine::set_music_volume(float volume) noexcept {
+    music_volume_ = std::clamp(volume, 0.0F, 1.0F);
+}
+
 void sound_engine::set_muted(bool muted) noexcept {
     muted_ = muted;
     if (backend_ != nullptr) {

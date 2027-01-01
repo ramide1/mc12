@@ -377,6 +377,8 @@ renderer::renderer(renderer&& other) noexcept
       has_lightmap_texture_(std::exchange(other.has_lightmap_texture_, false)),
       lightmap_tex_id_(std::exchange(other.lightmap_tex_id_, 0U)),
       cached_lightmap_time_mod_(std::exchange(other.cached_lightmap_time_mod_, -1)),
+      cached_lightmap_rain_bucket_(std::exchange(other.cached_lightmap_rain_bucket_, -1)),
+      cached_lightmap_gamma_bucket_(std::exchange(other.cached_lightmap_gamma_bucket_, -1)),
       core_program_id_(std::exchange(other.core_program_id_, 0U)),
       core_vao_id_(std::exchange(other.core_vao_id_, 0U)),
       core_vbo_id_(std::exchange(other.core_vbo_id_, 0U)),
@@ -427,6 +429,8 @@ renderer& renderer::operator=(renderer&& other) noexcept {
         has_lightmap_texture_ = std::exchange(other.has_lightmap_texture_, false);
         lightmap_tex_id_ = std::exchange(other.lightmap_tex_id_, 0U);
         cached_lightmap_time_mod_ = std::exchange(other.cached_lightmap_time_mod_, -1);
+        cached_lightmap_rain_bucket_ = std::exchange(other.cached_lightmap_rain_bucket_, -1);
+        cached_lightmap_gamma_bucket_ = std::exchange(other.cached_lightmap_gamma_bucket_, -1);
         core_program_id_ = std::exchange(other.core_program_id_, 0U);
         core_vao_id_ = std::exchange(other.core_vao_id_, 0U);
         core_vbo_id_ = std::exchange(other.core_vbo_id_, 0U);
@@ -841,21 +845,25 @@ bool renderer::load_inventory_from_zip(const assets::zip_reader& archive) {
     return upload_inventory_texture(*img);
 }
 
-bool renderer::update_lightmap_texture(std::int64_t world_time, float rain_strength) noexcept {
+bool renderer::update_lightmap_texture(
+    std::int64_t world_time, float rain_strength, float gamma) noexcept {
     std::int64_t mod = world_time % 24000LL;
     if (mod < 0) mod += 24000LL;
     const int rain_bucket = static_cast<int>(std::clamp(std::lround(rain_strength * 20.0F), 0L, 20L));
+    const int gamma_bucket = static_cast<int>(std::clamp(std::lround(gamma * 20.0F), 0L, 20L));
     if (has_lightmap_texture_ && mod == cached_lightmap_time_mod_ &&
-        rain_bucket == cached_lightmap_rain_bucket_) {
+        rain_bucket == cached_lightmap_rain_bucket_ &&
+        gamma_bucket == cached_lightmap_gamma_bucket_) {
         return true;
     }
-    const assets::image_rgba8 img = build_lightmap_image(mod, rain_strength);
+    const assets::image_rgba8 img = build_lightmap_image(mod, rain_strength, gamma);
     if (!upload_rgba_texture_2d(lightmap_tex_id_, img, true)) {
         return false;
     }
     has_lightmap_texture_ = true;
     cached_lightmap_time_mod_ = mod;
     cached_lightmap_rain_bucket_ = rain_bucket;
+    cached_lightmap_gamma_bucket_ = gamma_bucket;
     return true;
 }
 
@@ -924,6 +932,8 @@ void renderer::release_textures() noexcept {
 #endif
     has_lightmap_texture_ = false;
     cached_lightmap_time_mod_ = -1;
+    cached_lightmap_rain_bucket_ = -1;
+    cached_lightmap_gamma_bucket_ = -1;
     has_gui_texture_ = false;
     has_icons_texture_ = false;
     has_inventory_texture_ = false;
@@ -1419,19 +1429,20 @@ void renderer::set_fog_state(bool in_water, bool in_lava, float render_distance_
 }
 
 std::array<std::uint8_t, 16U * 16U * 4U> compute_lightmap_rgba(
-    std::int64_t world_time, float rain_strength) noexcept {
+    std::int64_t world_time, float rain_strength, float gamma) noexcept {
     std::array<std::uint8_t, 16U * 16U * 4U> out{};
     const std::int64_t mod = ((world_time % 24000LL) + 24000LL) % 24000LL;
     const float angle = (static_cast<float>(mod) / 24000.0F) * 2.0F * pi_f;
     const float daylight = std::clamp(std::sin(angle) * 0.5F + 0.5F, 0.0F, 1.0F);
     const float rain_att = 1.0F - std::clamp(rain_strength, 0.0F, 1.0F) * 0.35F;
     const float sky_brightness = (0.20F + 0.80F * daylight) * rain_att;
+    const float gamma_clamped = std::clamp(gamma, 0.0F, 1.0F);
 
-    auto lift = [](float v) noexcept {
+    auto lift = [gamma_clamped](float v) noexcept {
         const float c = std::clamp(v, 0.0F, 1.0F);
         const float iv = 1.0F - c;
-        const float gamma = 1.0F - iv * iv * iv * iv;
-        return std::clamp(0.5F * c + 0.5F * gamma, 0.0F, 1.0F);
+        const float curve = 1.0F - iv * iv * iv * iv;
+        return std::clamp((1.0F - gamma_clamped) * c + gamma_clamped * curve, 0.0F, 1.0F);
     };
 
     for (std::size_t sky_i = 0U; sky_i < 16U; ++sky_i) {
@@ -1462,8 +1473,9 @@ std::array<std::uint8_t, 16U * 16U * 4U> compute_lightmap_rgba(
     return out;
 }
 
-assets::image_rgba8 build_lightmap_image(std::int64_t world_time, float rain_strength) {
-    const auto rgba = compute_lightmap_rgba(world_time, rain_strength);
+assets::image_rgba8 build_lightmap_image(
+    std::int64_t world_time, float rain_strength, float gamma) {
+    const auto rgba = compute_lightmap_rgba(world_time, rain_strength, gamma);
     assets::image_rgba8 img;
     img.width = 16U;
     img.height = 16U;
@@ -1472,8 +1484,8 @@ assets::image_rgba8 build_lightmap_image(std::int64_t world_time, float rain_str
 }
 
 sky_color sample_lightmap_rgb(std::uint8_t block_light, std::uint8_t sky_light,
-                              std::int64_t world_time, float rain_strength) noexcept {
-    const auto rgba = compute_lightmap_rgba(world_time, rain_strength);
+                              std::int64_t world_time, float rain_strength, float gamma) noexcept {
+    const auto rgba = compute_lightmap_rgba(world_time, rain_strength, gamma);
     const std::size_t bx = std::min<std::size_t>(block_light, 15U);
     const std::size_t sy = std::min<std::size_t>(sky_light, 15U);
     const std::size_t idx = (sy * 16U + bx) * 4U;

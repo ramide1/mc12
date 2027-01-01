@@ -689,8 +689,11 @@ int run_singleplayer(const std::string& world_dir, const play_options& opts) {
     std::size_t sp_focused_field = 0U;
     std::vector<mc125::ui::keybind_entry> sp_keybinds = mc125::ui::default_keybinds();
     std::optional<std::size_t> sp_rebinding_idx;
+    bool sp_renaming_world = false;
+    std::string sp_rename_buf;
     mc125::audio::sound_engine sound;
     sound.set_master_volume(sp_opts.sound);
+    sound.set_music_volume(sp_opts.music);
     sound.set_backend(mc125::audio::create_default_audio_backend());
     mc125::assets::image_rgba8 terrain_atlas_fx;
     bool has_terrain_atlas_fx = false;
@@ -803,6 +806,32 @@ int run_singleplayer(const std::string& world_dir, const play_options& opts) {
                 sp_rebinding_idx.reset();
             }
         }
+        if (screens.current() == mc125::ui::screen_kind::world_select && sp_renaming_world) {
+            for (const char ch : input.typed_chars) {
+                const auto u = static_cast<unsigned char>(ch);
+                if (u >= 0x20U && u != 0x7FU && sp_rename_buf.size() < 48U) {
+                    sp_rename_buf.push_back(ch);
+                }
+            }
+            if (input.chat_backspace && !sp_rename_buf.empty()) {
+                sp_rename_buf.pop_back();
+            }
+            if (input.chat_submit && !sp_worlds.empty() && !sp_rename_buf.empty()) {
+                const std::size_t idx = std::min(sp_selected_world, sp_worlds.size() - 1U);
+                const std::string& old_name = sp_worlds[idx];
+                const std::string new_name = mc125::ui::sanitize_world_folder_name(sp_rename_buf);
+                if (!new_name.empty() && new_name != old_name) {
+                    std::error_code ec;
+                    std::filesystem::rename("saves/" + old_name, "saves/" + new_name, ec);
+                    if (!ec) {
+                        sp_worlds = mc125::ui::scan_world_directories("saves");
+                        sp_selected_world = 0U;
+                    }
+                }
+                sp_renaming_world = false;
+                sp_rename_buf.clear();
+            }
+        }
         if (!screens.captures_cursor() && !chat_in.is_open() &&
             (screens.current() == mc125::ui::screen_kind::create_world ||
              screens.current() == mc125::ui::screen_kind::direct_connect ||
@@ -880,6 +909,7 @@ int run_singleplayer(const std::string& world_dir, const play_options& opts) {
                 if (btn.hit_test(input.cursor_x, input.cursor_y)) {
                     if (mc125::ui::apply_option_action(sp_opts, btn.action)) {
                         sound.set_master_volume(sp_opts.sound);
+                        sound.set_music_volume(sp_opts.music);
                         (void)mc125::ui::save_options_txt("options.txt", sp_opts);
                         break;
                     }
@@ -938,12 +968,21 @@ int run_singleplayer(const std::string& world_dir, const play_options& opts) {
                         if (!sp_worlds.empty()) {
                             const std::size_t idx = std::min(sp_selected_world, sp_worlds.size() - 1U);
                             const std::string& old_name = sp_worlds[idx];
-                            const std::string new_name = mc125::ui::sanitize_world_folder_name(old_name + "_renamed");
-                            std::error_code ec;
-                            std::filesystem::rename("saves/" + old_name, "saves/" + new_name, ec);
-                            if (!ec) {
-                                sp_worlds = mc125::ui::scan_world_directories("saves");
-                                sp_selected_world = 0U;
+                            if (!sp_renaming_world) {
+                                sp_renaming_world = true;
+                                sp_rename_buf = old_name;
+                            } else {
+                                const std::string new_name = mc125::ui::sanitize_world_folder_name(sp_rename_buf);
+                                if (!new_name.empty() && new_name != old_name) {
+                                    std::error_code ec;
+                                    std::filesystem::rename("saves/" + old_name, "saves/" + new_name, ec);
+                                    if (!ec) {
+                                        sp_worlds = mc125::ui::scan_world_directories("saves");
+                                        sp_selected_world = 0U;
+                                    }
+                                }
+                                sp_renaming_world = false;
+                                sp_rename_buf.clear();
                             }
                         }
                         break;
@@ -1442,8 +1481,12 @@ int run_singleplayer(const std::string& world_dir, const play_options& opts) {
         }
 
         mc125::render::camera cam;
+        const bool cam_moving = (input.move_forward != 0.0F || input.move_strafe != 0.0F);
+        const float bob_y = (sp_opts.view_bobbing && player.on_ground && cam_moving)
+            ? std::abs(std::sin(static_cast<float>(frames) * 0.25F)) * 0.05F
+            : 0.0F;
         cam.x = static_cast<float>(cam_x);
-        cam.y = static_cast<float>(cam_y);
+        cam.y = static_cast<float>(cam_y) + bob_y;
         cam.z = static_cast<float>(cam_z);
         cam.yaw_deg = cam_yaw;
         cam.pitch_deg = cam_pitch;
@@ -1488,7 +1531,9 @@ int run_singleplayer(const std::string& world_dir, const play_options& opts) {
             frame_meshes.push_back(mc125::render::build_first_person_hand_mesh(swing_phase, walk_phase, held_id));
         }
         frame_meshes.push_back(mc125::render::build_sky_celestial_mesh(lw.time()));
-        frame_meshes.push_back(mc125::render::build_clouds_mesh(lw.time()));
+        if (sp_opts.clouds) {
+            frame_meshes.push_back(mc125::render::build_clouds_mesh(lw.time()));
+        }
         if (auto stars = mc125::render::build_stars_mesh(lw.time()); !stars.indices.empty()) {
             frame_meshes.push_back(std::move(stars));
         }
@@ -1546,7 +1591,7 @@ int run_singleplayer(const std::string& world_dir, const play_options& opts) {
             const bool eye_in_lava = (eye_block == 10U || eye_block == 11U);
             r.set_world_time(lw.time());
             r.set_fog_state(eye_in_water, eye_in_lava, static_cast<float>(render_dist * 16));
-            (void)r.update_lightmap_texture(lw.time(), sp_weather.rain_strength);
+            (void)r.update_lightmap_texture(lw.time(), sp_weather.rain_strength, sp_opts.brightness);
             if (has_terrain_atlas_fx && (frames % 4U) == 0U) {
                 mc125::render::patch_terrain_atlas_fx(
                     terrain_atlas_fx, static_cast<std::uint32_t>(lw.time()));
@@ -1622,6 +1667,18 @@ int run_singleplayer(const std::string& world_dir, const play_options& opts) {
                         {std::to_string(lw.time()), std::to_string(vitals.health), std::to_string(hud_st.xp_level)}, 0U,
                         static_cast<float>(opts.width), static_cast<float>(opts.height));
                     mc125::render::append_list_rows_overlay(menu_layers, rows);
+                } else if (screens.current() == mc125::ui::screen_kind::world_select && sp_renaming_world) {
+                    const float fw = 220.0F;
+                    const float fh = 20.0F;
+                    mc125::ui::ui_text_field rf;
+                    rf.x = (static_cast<float>(opts.width) - fw) * 0.5F;
+                    rf.y = 40.0F;
+                    rf.width = fw;
+                    rf.height = fh;
+                    rf.label = "New World Name";
+                    rf.value = sp_rename_buf;
+                    rf.focused = true;
+                    mc125::render::append_text_fields_overlay(menu_layers, {rf});
                 } else if (screens.current() == mc125::ui::screen_kind::create_world ||
                            screens.current() == mc125::ui::screen_kind::direct_connect ||
                            screens.current() == mc125::ui::screen_kind::add_server) {

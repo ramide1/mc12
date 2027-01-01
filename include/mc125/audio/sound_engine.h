@@ -56,6 +56,8 @@ class sound_engine {
 public:
     void set_master_volume(float volume) noexcept;
     [[nodiscard]] float master_volume() const noexcept { return master_volume_; }
+    void set_music_volume(float volume) noexcept;
+    [[nodiscard]] float music_volume() const noexcept { return music_volume_; }
     void set_muted(bool muted) noexcept;
     [[nodiscard]] bool muted() const noexcept { return muted_; }
 
@@ -84,6 +86,7 @@ public:
 
 private:
     float master_volume_{1.0F};
+    float music_volume_{1.0F};
     bool muted_{false};
     std::size_t variant_cursor_{0U};
     std::shared_ptr<audio_backend> backend_;
