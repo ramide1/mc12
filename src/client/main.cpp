@@ -263,9 +263,11 @@ std::string find_portable_assets() {
     return {};
 }
 
-bool setup_visual_renderer(app_window& window,
-                           mc125::render::renderer& r,
-                           const play_options& opts) {
+bool setup_visual_renderer(
+    app_window& window,
+    mc125::render::renderer& r,
+    const play_options& opts,
+    std::unique_ptr<mc125::render::vulkan_render_backend>* out_vk = nullptr) {
     if (!window.create(opts.width, opts.height, "MC 1.2.5 Clean-Room")) {
         std::cerr << "Failed to create GLFW/OpenGL window. "
                   << "Rebuild with -DMC125_ENABLE_GLFW=ON to enable visual mode.\n";
@@ -293,6 +295,10 @@ bool setup_visual_renderer(app_window& window,
                             (void)vk->upload_terrain_texture(*atlas);
                         }
                     }
+                }
+                if (out_vk != nullptr && vk->has_swapchain() && vk->has_pipeline()) {
+                    out_vk->reset(static_cast<mc125::render::vulkan_render_backend*>(
+                        vk_backend.release()));
                 }
             }
 #endif
@@ -328,6 +334,15 @@ bool setup_visual_renderer(app_window& window,
             }
             if (r.load_title_logo_from_zip(*archive)) {
                 std::cout << "Loaded title/mclogo.png\n";
+            }
+            if (r.load_gui_from_zip(*archive)) {
+                std::cout << "Loaded gui/gui.png\n";
+            }
+            if (r.load_icons_from_zip(*archive)) {
+                std::cout << "Loaded gui/icons.png\n";
+            }
+            if (r.load_inventory_from_zip(*archive)) {
+                std::cout << "Loaded gui/inventory.png\n";
             }
         }
     }
@@ -560,7 +575,8 @@ int run_play(const std::string& host, std::uint16_t port, const std::string& use
 int run_singleplayer(const std::string& world_dir, const play_options& opts) {
     app_window window;
     mc125::render::renderer r;
-    if (!setup_visual_renderer(window, r, opts)) {
+    std::unique_ptr<mc125::render::vulkan_render_backend> active_vk;
+    if (!setup_visual_renderer(window, r, opts, &active_vk)) {
         return 1;
     }
 
@@ -1104,56 +1120,72 @@ int run_singleplayer(const std::string& world_dir, const play_options& opts) {
         if (auto stars = mc125::render::build_stars_mesh(lw.time()); !stars.indices.empty()) {
             frame_meshes.push_back(std::move(stars));
         }
-        r.set_world_time(lw.time());
-        r.render_frame(opts.width, opts.height, cam, frame_meshes);
+        const bool use_vk = active_vk && active_vk->has_swapchain() && active_vk->has_pipeline();
+        if (use_vk) {
+            active_vk->set_world_time(lw.time());
+            active_vk->render_world(opts.width, opts.height, cam, frame_meshes);
+        } else {
+            r.set_world_time(lw.time());
+            r.render_frame(opts.width, opts.height, cam, frame_meshes);
+        }
         auto hud_st = make_hud_state(hotbar);
         hud_st.health = vitals.health;
         hud_st.food = vitals.food;
         hud_st.station_open = (station_mode != 0U);
         sound.set_listener(static_cast<float>(player.x), static_cast<float>(player.y + 1.62), static_cast<float>(player.z), cam_yaw, cam_pitch);
         (void)sound.flush();
-        mc125::render::ui_overlay_layers menu_layers;
-        if (!screens.captures_cursor()) {
-            const auto btns = mc125::ui::layout_screen_buttons(
-                screens.current(), static_cast<float>(opts.width), static_cast<float>(opts.height));
-            menu_layers = mc125::render::build_menu_overlay_layers(
-                screens, btns, static_cast<float>(opts.width), static_cast<float>(opts.height));
-        }
-        mc125::render::ui_overlay_layers chat_layers;
-        if (chat_in.is_open() || chat_log.size() > 0U) {
-            chat_layers = mc125::render::build_chat_overlay_layers(
-                chat_log, chat_in, static_cast<float>(opts.width), static_cast<float>(opts.height));
-        }
-        hud_st.station_grid_size = station_mode;
-        if (station_mode == 4U) {
-            const auto it_f = furnaces.find(active_furnace_pos);
-            if (it_f != furnaces.end()) {
-                hud_st.furnace_burning = it_f->second.is_burning();
-                hud_st.furnace_progress =
-                    static_cast<float>(it_f->second.cook_time) /
-                    static_cast<float>(mc125::world::furnace_state::cook_duration_ticks);
+        if (!use_vk) {
+            mc125::render::ui_overlay_layers menu_layers;
+            std::vector<mc125::render::ui_quad_rect> menu_btn_rects;
+            if (!screens.captures_cursor()) {
+                const auto btns = mc125::ui::layout_screen_buttons(
+                    screens.current(), static_cast<float>(opts.width), static_cast<float>(opts.height));
+                menu_layers = mc125::render::build_menu_overlay_layers(
+                    screens, btns, static_cast<float>(opts.width), static_cast<float>(opts.height));
+                menu_btn_rects.reserve(btns.size());
+                for (const auto& b : btns) {
+                    menu_btn_rects.push_back(mc125::render::ui_quad_rect{b.x, b.y, b.width, b.height});
+                }
             }
-        }
-        r.render_hud(opts.width, opts.height, hud_st);
-        if (!screens.captures_cursor()) {
-            if (screens.current() == mc125::ui::screen_kind::title) {
-                r.render_title_backdrop(opts.width, opts.height);
-                r.render_title_logo(opts.width, opts.height);
+            mc125::render::ui_overlay_layers chat_layers;
+            if (chat_in.is_open() || chat_log.size() > 0U) {
+                chat_layers = mc125::render::build_chat_overlay_layers(
+                    chat_log, chat_in, static_cast<float>(opts.width), static_cast<float>(opts.height));
             }
-            if (!menu_layers.background.indices.empty()) {
-                r.render_overlay(opts.width, opts.height, menu_layers.background, false);
+            hud_st.station_grid_size = station_mode;
+            if (station_mode == 4U) {
+                const auto it_f = furnaces.find(active_furnace_pos);
+                if (it_f != furnaces.end()) {
+                    hud_st.furnace_burning = it_f->second.is_burning();
+                    hud_st.furnace_progress =
+                        static_cast<float>(it_f->second.cook_time) /
+                        static_cast<float>(mc125::world::furnace_state::cook_duration_ticks);
+                }
             }
-            if (!menu_layers.text.indices.empty()) {
-                r.render_overlay(opts.width, opts.height, menu_layers.text, true);
+            r.render_hud(opts.width, opts.height, hud_st);
+            if (!screens.captures_cursor()) {
+                if (screens.current() == mc125::ui::screen_kind::title) {
+                    r.render_title_backdrop(opts.width, opts.height);
+                    r.render_title_logo(opts.width, opts.height);
+                }
+                if (!menu_layers.background.indices.empty()) {
+                    r.render_overlay(opts.width, opts.height, menu_layers.background, false);
+                }
+                if (r.has_gui_texture() && !menu_btn_rects.empty()) {
+                    r.render_gui_buttons(opts.width, opts.height, menu_btn_rects);
+                }
+                if (!menu_layers.text.indices.empty()) {
+                    r.render_overlay(opts.width, opts.height, menu_layers.text, true);
+                }
             }
+            if (!chat_layers.background.indices.empty()) {
+                r.render_overlay(opts.width, opts.height, chat_layers.background, false);
+            }
+            if (!chat_layers.text.indices.empty()) {
+                r.render_overlay(opts.width, opts.height, chat_layers.text, true);
+            }
+            window.swap_buffers();
         }
-        if (!chat_layers.background.indices.empty()) {
-            r.render_overlay(opts.width, opts.height, chat_layers.background, false);
-        }
-        if (!chat_layers.text.indices.empty()) {
-            r.render_overlay(opts.width, opts.height, chat_layers.text, true);
-        }
-        window.swap_buffers();
         if (!window.is_focused()) {
             std::this_thread::sleep_for(std::chrono::milliseconds(200));
         }

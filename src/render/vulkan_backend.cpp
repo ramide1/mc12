@@ -495,6 +495,7 @@ bool vulkan_render_backend::init_swapchain(void* vk_surface_handle,
     if (vkCreateSwapchainKHR(dev, &sci, nullptr, &sc) != VK_SUCCESS || sc == VK_NULL_HANDLE) {
         return false;
     }
+    surface_ = vk_surface_handle;
     swapchain_ = sc;
     swapchain_width_ = extent.width;
     swapchain_height_ = extent.height;
@@ -834,6 +835,28 @@ bool vulkan_render_backend::init_swapchain(void* vk_surface_handle,
 #endif
 }
 
+bool vulkan_render_backend::recreate_swapchain(std::uint32_t width,
+                                               std::uint32_t height) noexcept {
+#ifdef MC125_HAVE_VULKAN
+    if (device_ == nullptr || surface_ == nullptr || width == 0U || height == 0U) {
+        return false;
+    }
+    void* saved_surface = surface_;
+    const assets::image_rgba8 saved_atlas = cached_terrain_image_;
+    if (!init_swapchain(saved_surface, width, height)) {
+        return false;
+    }
+    if (saved_atlas.width > 0U && saved_atlas.height > 0U && !saved_atlas.pixels.empty()) {
+        (void)upload_terrain_texture(saved_atlas);
+    }
+    return true;
+#else
+    (void)width;
+    (void)height;
+    return false;
+#endif
+}
+
 void vulkan_render_backend::destroy_swapchain() noexcept {
 #ifdef MC125_HAVE_VULKAN
     if (device_ == nullptr) {
@@ -1109,6 +1132,7 @@ bool vulkan_render_backend::upload_terrain_texture(const assets::image_rgba8& im
     terrain_sampler_ = sampler;
     descriptor_pool_ = dp;
     descriptor_set_ = ds;
+    cached_terrain_image_ = image;
     has_terrain_texture_ = true;
     return true;
 #else
@@ -1183,7 +1207,14 @@ void vulkan_render_backend::render_world(int width, int height, const camera& ca
 
     (void)vkWaitForFences(dev, 1U, &fence, VK_TRUE, UINT64_MAX);
     std::uint32_t img_index = 0U;
-    if (vkAcquireNextImageKHR(dev, sc, UINT64_MAX, sem_acq, VK_NULL_HANDLE, &img_index) != VK_SUCCESS) {
+    const VkResult acq_res =
+        vkAcquireNextImageKHR(dev, sc, UINT64_MAX, sem_acq, VK_NULL_HANDLE, &img_index);
+    if (acq_res == VK_ERROR_OUT_OF_DATE_KHR) {
+        (void)recreate_swapchain(static_cast<std::uint32_t>(width),
+                                 static_cast<std::uint32_t>(height));
+        return;
+    }
+    if (acq_res != VK_SUCCESS && acq_res != VK_SUBOPTIMAL_KHR) {
         return;
     }
     (void)vkResetFences(dev, 1U, &fence);
@@ -1282,7 +1313,13 @@ void vulkan_render_backend::render_world(int width, int height, const camera& ca
         pi.swapchainCount = 1U;
         pi.pSwapchains = &sc;
         pi.pImageIndices = &img_index;
-        (void)vkQueuePresentKHR(static_cast<VkQueue>(graphics_queue_), &pi);
+        const VkResult pres_res =
+            vkQueuePresentKHR(static_cast<VkQueue>(graphics_queue_), &pi);
+        if (pres_res == VK_ERROR_OUT_OF_DATE_KHR || pres_res == VK_SUBOPTIMAL_KHR ||
+            acq_res == VK_SUBOPTIMAL_KHR) {
+            (void)recreate_swapchain(static_cast<std::uint32_t>(width),
+                                     static_cast<std::uint32_t>(height));
+        }
     }
 #else
     (void)cam;
@@ -1310,6 +1347,8 @@ void vulkan_render_backend::shutdown() noexcept {
         vkDestroyInstance(static_cast<VkInstance>(instance_), nullptr);
         instance_ = nullptr;
     }
+    cached_terrain_image_ = {};
+    surface_ = nullptr;
     graphics_queue_ = nullptr;
     graphics_queue_family_ = 0U;
     physical_device_ = nullptr;

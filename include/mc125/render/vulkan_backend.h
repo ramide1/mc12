@@ -35,6 +35,7 @@ public:
     // command pool/buffers, sync primitives, and dynamic geometry buffers for an externally
     // created VkSurfaceKHR handle (passed as void* to keep this header Vulkan-free).
     bool init_swapchain(void* vk_surface_handle, std::uint32_t width, std::uint32_t height) noexcept;
+    bool recreate_swapchain(std::uint32_t width, std::uint32_t height) noexcept;
     void destroy_swapchain() noexcept;
 
     // Uploads terrain.png RGBA8 atlas into a Vulkan sampled image with NEAREST filtering.
@@ -88,7 +89,9 @@ private:
     std::uint32_t graphics_queue_family_{0U};
     void* vert_shader_{nullptr};
     void* frag_shader_{nullptr};
+    void* surface_{nullptr};
     void* swapchain_{nullptr};
+    assets::image_rgba8 cached_terrain_image_{};
     void* depth_image_{nullptr};
     void* depth_memory_{nullptr};
     void* depth_view_{nullptr};

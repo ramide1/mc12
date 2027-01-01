@@ -66,8 +66,17 @@ struct hud_state {
     float furnace_progress{0.0F};       // [0, 1]
 };
 
+struct ui_quad_rect {
+    float x{0.0F};
+    float y{0.0F};
+    float w{0.0F};
+    float h{0.0F};
+};
+
 // Builds a 2D NDC crosshair + 9-slot hotbar overlay mesh (reuses chunk_mesh layout).
-[[nodiscard]] chunk_mesh build_hud_mesh(int width, int height, const hud_state& hud);
+[[nodiscard]] chunk_mesh build_hud_mesh(int width, int height, const hud_state& hud,
+                                        bool include_crosshair = true,
+                                        bool include_hotbar_bg = true);
 // Builds textured 2D NDC icon quads mapped from terrain.png for occupied hotbar block slots.
 [[nodiscard]] chunk_mesh build_hud_icon_mesh(int width, int height, const hud_state& hud);
 // Builds simple 3D bounding-box meshes for tracked multiplayer entities.
@@ -105,6 +114,12 @@ public:
     [[nodiscard]] bool load_ui_background_from_zip(const assets::zip_reader& archive);
     [[nodiscard]] bool upload_title_logo_texture(const assets::image_rgba8& image) noexcept;
     [[nodiscard]] bool load_title_logo_from_zip(const assets::zip_reader& archive);
+    [[nodiscard]] bool upload_gui_texture(const assets::image_rgba8& image) noexcept;
+    [[nodiscard]] bool load_gui_from_zip(const assets::zip_reader& archive);
+    [[nodiscard]] bool upload_icons_texture(const assets::image_rgba8& image) noexcept;
+    [[nodiscard]] bool load_icons_from_zip(const assets::zip_reader& archive);
+    [[nodiscard]] bool upload_inventory_texture(const assets::image_rgba8& image) noexcept;
+    [[nodiscard]] bool load_inventory_from_zip(const assets::zip_reader& archive);
     void release_textures() noexcept;
     void release_resources() noexcept;
 
@@ -127,6 +142,7 @@ public:
                         bool use_font_texture = false) noexcept;
     void render_title_backdrop(int width, int height) noexcept;
     void render_title_logo(int width, int height) noexcept;
+    void render_gui_buttons(int width, int height, const std::vector<ui_quad_rect>& buttons) noexcept;
 
     [[nodiscard]] gl_backend active_backend() const noexcept { return backend_; }
     [[nodiscard]] std::size_t last_draw_vertices() const noexcept { return last_draw_vertices_; }
@@ -135,6 +151,9 @@ public:
     [[nodiscard]] bool has_font_texture() const noexcept { return has_font_texture_; }
     [[nodiscard]] bool has_ui_background_texture() const noexcept { return has_ui_bg_texture_; }
     [[nodiscard]] bool has_title_logo_texture() const noexcept { return has_title_logo_texture_; }
+    [[nodiscard]] bool has_gui_texture() const noexcept { return has_gui_texture_; }
+    [[nodiscard]] bool has_icons_texture() const noexcept { return has_icons_texture_; }
+    [[nodiscard]] bool has_inventory_texture() const noexcept { return has_inventory_texture_; }
     [[nodiscard]] std::uint32_t terrain_width() const noexcept { return terrain_width_; }
     [[nodiscard]] std::uint32_t terrain_height() const noexcept { return terrain_height_; }
     [[nodiscard]] bool core_pipeline_ready() const noexcept { return core_pipeline_ready_; }
@@ -162,6 +181,12 @@ private:
     std::uint32_t title_logo_tex_id_{0};
     std::uint32_t title_logo_width_{0};
     std::uint32_t title_logo_height_{0};
+    bool has_gui_texture_{false};
+    std::uint32_t gui_tex_id_{0};
+    bool has_icons_texture_{false};
+    std::uint32_t icons_tex_id_{0};
+    bool has_inventory_texture_{false};
+    std::uint32_t inventory_tex_id_{0};
     std::uint32_t core_program_id_{0};
     std::uint32_t core_vao_id_{0};
     std::uint32_t core_vbo_id_{0};

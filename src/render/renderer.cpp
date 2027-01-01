@@ -44,6 +44,9 @@ std::string glsl_version_directive(int gl_major, int gl_minor) {
 }
 
 #ifdef MC125_HAVE_GLFW
+#ifndef GL_CLAMP_TO_EDGE
+#define GL_CLAMP_TO_EDGE 0x812F
+#endif
 #ifndef GL_VERTEX_SHADER
 #define GL_VERTEX_SHADER 0x8B31
 #endif
@@ -329,6 +332,12 @@ renderer::renderer(renderer&& other) noexcept
       title_logo_tex_id_(std::exchange(other.title_logo_tex_id_, 0U)),
       title_logo_width_(std::exchange(other.title_logo_width_, 0U)),
       title_logo_height_(std::exchange(other.title_logo_height_, 0U)),
+      has_gui_texture_(std::exchange(other.has_gui_texture_, false)),
+      gui_tex_id_(std::exchange(other.gui_tex_id_, 0U)),
+      has_icons_texture_(std::exchange(other.has_icons_texture_, false)),
+      icons_tex_id_(std::exchange(other.icons_tex_id_, 0U)),
+      has_inventory_texture_(std::exchange(other.has_inventory_texture_, false)),
+      inventory_tex_id_(std::exchange(other.inventory_tex_id_, 0U)),
       core_program_id_(std::exchange(other.core_program_id_, 0U)),
       core_vao_id_(std::exchange(other.core_vao_id_, 0U)),
       core_vbo_id_(std::exchange(other.core_vbo_id_, 0U)),
@@ -361,6 +370,12 @@ renderer& renderer::operator=(renderer&& other) noexcept {
         title_logo_tex_id_ = std::exchange(other.title_logo_tex_id_, 0U);
         title_logo_width_ = std::exchange(other.title_logo_width_, 0U);
         title_logo_height_ = std::exchange(other.title_logo_height_, 0U);
+        has_gui_texture_ = std::exchange(other.has_gui_texture_, false);
+        gui_tex_id_ = std::exchange(other.gui_tex_id_, 0U);
+        has_icons_texture_ = std::exchange(other.has_icons_texture_, false);
+        icons_tex_id_ = std::exchange(other.icons_tex_id_, 0U);
+        has_inventory_texture_ = std::exchange(other.has_inventory_texture_, false);
+        inventory_tex_id_ = std::exchange(other.inventory_tex_id_, 0U);
         core_program_id_ = std::exchange(other.core_program_id_, 0U);
         core_vao_id_ = std::exchange(other.core_vao_id_, 0U);
         core_vbo_id_ = std::exchange(other.core_vbo_id_, 0U);
@@ -667,6 +682,94 @@ bool renderer::load_title_logo_from_zip(const assets::zip_reader& archive) {
     return upload_title_logo_texture(*img);
 }
 
+namespace {
+bool upload_rgba_texture_2d(std::uint32_t& tex_id_ref, const assets::image_rgba8& image,
+                            bool clamp_to_edge) noexcept {
+    if (image.width == 0U || image.height == 0U || image.pixels.empty()) {
+        return false;
+    }
+    const std::size_t expected =
+        static_cast<std::size_t>(image.width) * static_cast<std::size_t>(image.height) * 4U;
+    if (image.pixels.size() < expected) {
+        return false;
+    }
+#ifdef MC125_HAVE_GLFW
+    if (glfwGetCurrentContext() != nullptr) {
+        auto tex_id = static_cast<GLuint>(tex_id_ref);
+        if (tex_id == 0U) {
+            glGenTextures(1, &tex_id);
+            tex_id_ref = static_cast<std::uint32_t>(tex_id);
+        }
+        if (tex_id == 0U) {
+            return false;
+        }
+        const GLint wrap = clamp_to_edge ? GL_CLAMP_TO_EDGE : GL_REPEAT;
+        glBindTexture(GL_TEXTURE_2D, tex_id);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, wrap);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, wrap);
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA,
+                     static_cast<GLsizei>(image.width),
+                     static_cast<GLsizei>(image.height),
+                     0, GL_RGBA, GL_UNSIGNED_BYTE, image.pixels.data());
+    }
+#else
+    (void)tex_id_ref;
+    (void)clamp_to_edge;
+#endif
+    return true;
+}
+}  // namespace
+
+bool renderer::upload_gui_texture(const assets::image_rgba8& image) noexcept {
+    if (!upload_rgba_texture_2d(gui_tex_id_, image, true)) {
+        return false;
+    }
+    has_gui_texture_ = true;
+    return true;
+}
+
+bool renderer::load_gui_from_zip(const assets::zip_reader& archive) {
+    const auto img = assets::load_gui_atlas(archive);
+    if (!img.has_value()) {
+        return false;
+    }
+    return upload_gui_texture(*img);
+}
+
+bool renderer::upload_icons_texture(const assets::image_rgba8& image) noexcept {
+    if (!upload_rgba_texture_2d(icons_tex_id_, image, true)) {
+        return false;
+    }
+    has_icons_texture_ = true;
+    return true;
+}
+
+bool renderer::load_icons_from_zip(const assets::zip_reader& archive) {
+    const auto img = assets::load_icons_atlas(archive);
+    if (!img.has_value()) {
+        return false;
+    }
+    return upload_icons_texture(*img);
+}
+
+bool renderer::upload_inventory_texture(const assets::image_rgba8& image) noexcept {
+    if (!upload_rgba_texture_2d(inventory_tex_id_, image, true)) {
+        return false;
+    }
+    has_inventory_texture_ = true;
+    return true;
+}
+
+bool renderer::load_inventory_from_zip(const assets::zip_reader& archive) {
+    const auto img = assets::load_inventory_gui(archive);
+    if (!img.has_value()) {
+        return false;
+    }
+    return upload_inventory_texture(*img);
+}
+
 void renderer::release_textures() noexcept {
 #ifdef MC125_HAVE_GLFW
     if (terrain_tex_id_ != 0U) {
@@ -701,7 +804,31 @@ void renderer::release_textures() noexcept {
         }
         title_logo_tex_id_ = 0U;
     }
+    if (gui_tex_id_ != 0U) {
+        if (glfwGetCurrentContext() != nullptr) {
+            const auto id = static_cast<GLuint>(gui_tex_id_);
+            glDeleteTextures(1, &id);
+        }
+        gui_tex_id_ = 0U;
+    }
+    if (icons_tex_id_ != 0U) {
+        if (glfwGetCurrentContext() != nullptr) {
+            const auto id = static_cast<GLuint>(icons_tex_id_);
+            glDeleteTextures(1, &id);
+        }
+        icons_tex_id_ = 0U;
+    }
+    if (inventory_tex_id_ != 0U) {
+        if (glfwGetCurrentContext() != nullptr) {
+            const auto id = static_cast<GLuint>(inventory_tex_id_);
+            glDeleteTextures(1, &id);
+        }
+        inventory_tex_id_ = 0U;
+    }
 #endif
+    has_gui_texture_ = false;
+    has_icons_texture_ = false;
+    has_inventory_texture_ = false;
     has_ui_bg_texture_ = false;
     has_title_logo_texture_ = false;
     title_logo_width_ = 0U;
@@ -952,7 +1079,8 @@ sky_color compute_sky_color(std::int64_t world_time) noexcept {
     return sky_color{0.47F * factor, 0.65F * factor, 1.0F * factor};
 }
 
-chunk_mesh build_hud_mesh(int width, int height, const hud_state& hud) {
+chunk_mesh build_hud_mesh(int width, int height, const hud_state& hud,
+                          bool include_crosshair, bool include_hotbar_bg) {
     chunk_mesh out;
     if (width <= 0 || height <= 0) {
         return out;
@@ -982,10 +1110,12 @@ chunk_mesh build_hud_mesh(int width, int height, const hud_state& hud) {
     };
 
     // Center crosshair
-    const float cx = fw * 0.5F;
-    const float cy = fh * 0.5F;
-    push_quad(cx - 9.0F, cy - 1.0F, cx + 9.0F, cy + 1.0F, 245);
-    push_quad(cx - 1.0F, cy - 9.0F, cx + 1.0F, cy + 9.0F, 245);
+    if (include_crosshair) {
+        const float cx = fw * 0.5F;
+        const float cy = fh * 0.5F;
+        push_quad(cx - 9.0F, cy - 1.0F, cx + 9.0F, cy + 1.0F, 245);
+        push_quad(cx - 1.0F, cy - 9.0F, cx + 1.0F, cy + 9.0F, 245);
+    }
 
     // Bottom 9-slot hotbar
     constexpr float slot_size = 36.0F;
@@ -994,7 +1124,9 @@ chunk_mesh build_hud_mesh(int width, int height, const hud_state& hud) {
     const float bar_x0 = (fw - total_w) * 0.5F;
     const float bar_y0 = 16.0F;
     const float bar_y1 = bar_y0 + slot_size + 2.0F * pad;
-    push_quad(bar_x0, bar_y0, bar_x0 + total_w, bar_y1, 40);
+    if (include_hotbar_bg) {
+        push_quad(bar_x0, bar_y0, bar_x0 + total_w, bar_y1, 40);
+    }
 
     // Health (left) and food (right) bars above hotbar (10 segments each, 20 max).
     const float stat_y0 = bar_y1 + 6.0F;
@@ -1014,10 +1146,12 @@ chunk_mesh build_hud_mesh(int width, int height, const hud_state& hud) {
     for (std::size_t i = 0; i < 9U; ++i) {
         const float sx0 = bar_x0 + pad + static_cast<float>(i) * (slot_size + pad);
         const float sy0 = bar_y0 + pad;
-        if (i == sel) {
-            push_quad(sx0 - 2.0F, sy0 - 2.0F, sx0 + slot_size + 2.0F, sy0 + slot_size + 2.0F, 255);
+        if (include_hotbar_bg) {
+            if (i == sel) {
+                push_quad(sx0 - 2.0F, sy0 - 2.0F, sx0 + slot_size + 2.0F, sy0 + slot_size + 2.0F, 255);
+            }
+            push_quad(sx0, sy0, sx0 + slot_size, sy0 + slot_size, 96);
         }
-        push_quad(sx0, sy0, sx0 + slot_size, sy0 + slot_size, 96);
         if (hud.slot_occupied[i]) {
             push_quad(sx0 + 8.0F, sy0 + 8.0F, sx0 + slot_size - 8.0F, sy0 + slot_size - 8.0F, 220);
             const std::uint8_t cnt = hud.slot_count[i];
@@ -1260,11 +1394,66 @@ void renderer::render_hud(int width, int height, const hud_state& hud) noexcept 
     if (backend_ == gl_backend::none || width <= 0 || height <= 0) {
         return;
     }
-    const chunk_mesh mesh = build_hud_mesh(width, height, hud);
+    const bool use_gui_tex = has_gui_texture_ && gui_tex_id_ != 0U;
+    const bool use_icons_tex = has_icons_texture_ && icons_tex_id_ != 0U;
+    const chunk_mesh mesh = build_hud_mesh(width, height, hud, !use_icons_tex, !use_gui_tex);
     const chunk_mesh icons = (has_terrain_texture_ && terrain_tex_id_ != 0U)
                                  ? build_hud_icon_mesh(width, height, hud)
                                  : chunk_mesh{};
-    last_hud_vertices_ = mesh.indices.size() + icons.indices.size();
+    chunk_mesh gui_hotbar;
+    chunk_mesh icons_crosshair;
+    if (use_gui_tex || use_icons_tex) {
+        const float fw = static_cast<float>(width);
+        const float fh = static_cast<float>(height);
+        auto to_ndc_x = [fw](float px) noexcept { return (px / fw) * 2.0F - 1.0F; };
+        auto to_ndc_y = [fh](float py) noexcept { return (py / fh) * 2.0F - 1.0F; };
+        auto push_uv_quad = [&](chunk_mesh& dst, float x0, float y0, float x1, float y1,
+                                float u0, float v0, float u1, float v1) {
+            const auto base = static_cast<std::uint32_t>(dst.vertices.size());
+            const float nx0 = to_ndc_x(x0);
+            const float ny0 = to_ndc_y(y0);
+            const float nx1 = to_ndc_x(x1);
+            const float ny1 = to_ndc_y(y1);
+            // NDC y increases upward; PNG v increases downward.
+            dst.vertices.push_back(chunk_vertex{nx0, ny0, 0.0F, u0, v1, 15U, 15U, 255U, 255U, 255U, 255U, 255U});
+            dst.vertices.push_back(chunk_vertex{nx1, ny0, 0.0F, u1, v1, 15U, 15U, 255U, 255U, 255U, 255U, 255U});
+            dst.vertices.push_back(chunk_vertex{nx1, ny1, 0.0F, u1, v0, 15U, 15U, 255U, 255U, 255U, 255U, 255U});
+            dst.vertices.push_back(chunk_vertex{nx0, ny1, 0.0F, u0, v0, 15U, 15U, 255U, 255U, 255U, 255U, 255U});
+            dst.indices.push_back(base + 0U);
+            dst.indices.push_back(base + 1U);
+            dst.indices.push_back(base + 2U);
+            dst.indices.push_back(base + 0U);
+            dst.indices.push_back(base + 2U);
+            dst.indices.push_back(base + 3U);
+        };
+        if (use_gui_tex) {
+            constexpr float slot_size = 36.0F;
+            constexpr float pad = 4.0F;
+            constexpr float total_w = 9.0F * slot_size + 10.0F * pad;
+            const float bar_x0 = (fw - total_w) * 0.5F;
+            const float bar_y0 = 16.0F;
+            const float bar_y1 = bar_y0 + slot_size + 2.0F * pad;
+            // gui.png hotbar background: (0,0)-(182,22) on 256x256
+            push_uv_quad(gui_hotbar, bar_x0, bar_y0, bar_x0 + total_w, bar_y1,
+                         0.0F, 0.0F, 182.0F / 256.0F, 22.0F / 256.0F);
+            // gui.png selection highlight: (0,22)-(24,46) on 256x256
+            const std::size_t sel = hud.selected_slot % 9U;
+            const float sx0 = bar_x0 + pad + static_cast<float>(sel) * (slot_size + pad) - 2.0F;
+            const float sy0 = bar_y0 + pad - 2.0F;
+            push_uv_quad(gui_hotbar, sx0, sy0, sx0 + slot_size + 4.0F, sy0 + slot_size + 4.0F,
+                         0.0F, 22.0F / 256.0F, 24.0F / 256.0F, 46.0F / 256.0F);
+        }
+        if (use_icons_tex) {
+            const float cx = fw * 0.5F;
+            const float cy = fh * 0.5F;
+            constexpr float hs = 15.0F;
+            // icons.png crosshair: (0,0)-(15,15) on 256x256
+            push_uv_quad(icons_crosshair, cx - hs, cy - hs, cx + hs, cy + hs,
+                         0.0F, 0.0F, 15.0F / 256.0F, 15.0F / 256.0F);
+        }
+    }
+    last_hud_vertices_ = mesh.indices.size() + icons.indices.size() +
+                         gui_hotbar.indices.size() + icons_crosshair.indices.size();
 #ifdef MC125_HAVE_GLFW
     if (mesh.vertices.empty() || mesh.indices.empty()) {
         return;
@@ -1278,14 +1467,15 @@ void renderer::render_hud(int width, int height, const hud_state& hud) noexcept 
             gl.uniform_mat4(u_mvp_loc_, 1, GL_FALSE, identity.data());
         }
         gl.bind_vertex_array(static_cast<GLuint>(core_vao_id_));
-        auto draw_batch = [&](const chunk_mesh& batch, bool textured) {
+        auto draw_batch = [&](const chunk_mesh& batch, std::uint32_t tex_id) {
             if (batch.vertices.empty() || batch.indices.empty()) return;
+            const bool textured = (tex_id != 0U);
             if (u_has_tex_loc_ >= 0) {
                 gl.uniform_1i(u_has_tex_loc_, textured ? 1 : 0);
             }
             if (textured) {
                 gl.active_texture(GL_TEXTURE0);
-                glBindTexture(GL_TEXTURE_2D, static_cast<GLuint>(terrain_tex_id_));
+                glBindTexture(GL_TEXTURE_2D, static_cast<GLuint>(tex_id));
                 if (u_tex_loc_ >= 0) gl.uniform_1i(u_tex_loc_, 0);
             }
             gl.bind_buffer(GL_ARRAY_BUFFER, static_cast<GLuint>(core_vbo_id_));
@@ -1298,8 +1488,13 @@ void renderer::render_hud(int width, int height, const hud_state& hud) noexcept 
                            batch.indices.data(), GL_DYNAMIC_DRAW);
             glDrawElements(GL_TRIANGLES, static_cast<GLsizei>(batch.indices.size()), GL_UNSIGNED_INT, nullptr);
         };
-        draw_batch(mesh, false);
-        draw_batch(icons, true);
+        glEnable(GL_BLEND);
+        glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+        draw_batch(gui_hotbar, use_gui_tex ? gui_tex_id_ : 0U);
+        draw_batch(mesh, 0U);
+        draw_batch(icons_crosshair, use_icons_tex ? icons_tex_id_ : 0U);
+        draw_batch(icons, terrain_tex_id_);
+        glDisable(GL_BLEND);
         gl.bind_vertex_array(0U);
         gl.use_program(0U);
     } else if (backend_ == gl_backend::gl_1x_fixed || backend_ == gl_backend::gl_2x_compat) {
@@ -1511,6 +1706,81 @@ void renderer::render_title_logo(int width, int height) noexcept {
         gl.bind_buffer(GL_ELEMENT_ARRAY_BUFFER, static_cast<GLuint>(core_ebo_id_));
         gl.buffer_data(GL_ELEMENT_ARRAY_BUFFER, static_cast<std::ptrdiff_t>(quad.indices.size() * sizeof(std::uint32_t)), quad.indices.data(), GL_DYNAMIC_DRAW);
         glDrawElements(GL_TRIANGLES, static_cast<GLsizei>(quad.indices.size()), GL_UNSIGNED_INT, nullptr);
+        gl.bind_vertex_array(0U);
+        gl.use_program(0U);
+        glDisable(GL_BLEND);
+        glEnable(GL_DEPTH_TEST);
+    }
+#endif
+}
+
+void renderer::render_gui_buttons(int width, int height,
+                                  const std::vector<ui_quad_rect>& buttons) noexcept {
+    if (backend_ == gl_backend::none || !has_gui_texture_ || width <= 0 || height <= 0 ||
+        buttons.empty()) {
+        return;
+    }
+#ifdef MC125_HAVE_GLFW
+    if (glfwGetCurrentContext() == nullptr || gui_tex_id_ == 0U) {
+        return;
+    }
+    const float w = static_cast<float>(width);
+    const float h = static_cast<float>(height);
+    chunk_mesh batch;
+    auto push_uv = [&](float x0, float y0, float x1, float y1,
+                       float u0, float v0, float u1, float v1) {
+        const auto base = static_cast<std::uint32_t>(batch.vertices.size());
+        batch.vertices.push_back(chunk_vertex{x0, y0, 0.0F, u0, v0, 15U, 15U, 255U, 255U, 255U, 255U, 255U});
+        batch.vertices.push_back(chunk_vertex{x1, y0, 0.0F, u1, v0, 15U, 15U, 255U, 255U, 255U, 255U, 255U});
+        batch.vertices.push_back(chunk_vertex{x1, y1, 0.0F, u1, v1, 15U, 15U, 255U, 255U, 255U, 255U, 255U});
+        batch.vertices.push_back(chunk_vertex{x0, y1, 0.0F, u0, v1, 15U, 15U, 255U, 255U, 255U, 255U, 255U});
+        batch.indices.push_back(base + 0U);
+        batch.indices.push_back(base + 1U);
+        batch.indices.push_back(base + 2U);
+        batch.indices.push_back(base + 0U);
+        batch.indices.push_back(base + 2U);
+        batch.indices.push_back(base + 3U);
+    };
+    constexpr float v0 = 66.0F / 256.0F;
+    constexpr float v1 = 86.0F / 256.0F;
+    for (const auto& b : buttons) {
+        const float half_w = b.w * 0.5F;
+        const float slice_px = std::min(half_w, 100.0F);
+        // Left half of vanilla button slice + right half of vanilla button slice.
+        push_uv(b.x, b.y, b.x + half_w, b.y + b.h,
+                0.0F, v0, slice_px / 256.0F, v1);
+        push_uv(b.x + half_w, b.y, b.x + b.w, b.y + b.h,
+                (200.0F - slice_px) / 256.0F, v0, 200.0F / 256.0F, v1);
+    }
+    if (backend_ == gl_backend::gl_3x_4x_core && core_pipeline_ready_) {
+        auto& gl = get_core_procs();
+        mat4 ortho{};
+        ortho[0] = 2.0F / w;
+        ortho[5] = -2.0F / h;
+        ortho[10] = -1.0F;
+        ortho[12] = -1.0F;
+        ortho[13] = 1.0F;
+        ortho[15] = 1.0F;
+        glDisable(GL_DEPTH_TEST);
+        glDisable(GL_CULL_FACE);
+        glEnable(GL_BLEND);
+        glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+        gl.use_program(static_cast<GLuint>(core_program_id_));
+        if (u_mvp_loc_ >= 0) gl.uniform_mat4(u_mvp_loc_, 1, GL_FALSE, ortho.data());
+        gl.active_texture(GL_TEXTURE0);
+        glBindTexture(GL_TEXTURE_2D, static_cast<GLuint>(gui_tex_id_));
+        if (u_tex_loc_ >= 0) gl.uniform_1i(u_tex_loc_, 0);
+        if (u_has_tex_loc_ >= 0) gl.uniform_1i(u_has_tex_loc_, 1);
+        gl.bind_vertex_array(static_cast<GLuint>(core_vao_id_));
+        gl.bind_buffer(GL_ARRAY_BUFFER, static_cast<GLuint>(core_vbo_id_));
+        gl.buffer_data(GL_ARRAY_BUFFER,
+                       static_cast<std::ptrdiff_t>(batch.vertices.size() * sizeof(chunk_vertex)),
+                       batch.vertices.data(), GL_DYNAMIC_DRAW);
+        gl.bind_buffer(GL_ELEMENT_ARRAY_BUFFER, static_cast<GLuint>(core_ebo_id_));
+        gl.buffer_data(GL_ELEMENT_ARRAY_BUFFER,
+                       static_cast<std::ptrdiff_t>(batch.indices.size() * sizeof(std::uint32_t)),
+                       batch.indices.data(), GL_DYNAMIC_DRAW);
+        glDrawElements(GL_TRIANGLES, static_cast<GLsizei>(batch.indices.size()), GL_UNSIGNED_INT, nullptr);
         gl.bind_vertex_array(0U);
         gl.use_program(0U);
         glDisable(GL_BLEND);
