@@ -866,6 +866,7 @@ int run_singleplayer(const std::string& world_dir, const play_options& opts) {
             for (const auto& btn : btns) {
                 if (btn.hit_test(input.cursor_x, input.cursor_y)) {
                     if (mc125::ui::apply_option_action(sp_opts, btn.action)) {
+                        sound.set_master_volume(sp_opts.sound);
                         (void)mc125::ui::save_options_txt("options.txt", sp_opts);
                         break;
                     }
@@ -888,6 +889,20 @@ int run_singleplayer(const std::string& world_dir, const play_options& opts) {
                             (void)lw.save_level_dat(world_dir);
                             play_options new_opts = opts;
                             new_opts.terrain = (sp_create_world.world_type == 1) ? "flat" : "procedural";
+                            if (!sp_create_world.seed.empty()) {
+                                char* end_ptr = nullptr;
+                                const long long parsed_seed = std::strtoll(sp_create_world.seed.c_str(), &end_ptr, 10);
+                                if (end_ptr != sp_create_world.seed.c_str() && *end_ptr == '\0') {
+                                    new_opts.seed = static_cast<std::int64_t>(parsed_seed);
+                                } else {
+                                    std::int32_t h = 0;
+                                    for (const char ch : sp_create_world.seed) {
+                                        h = static_cast<std::int32_t>(static_cast<std::uint32_t>(h) * 31U +
+                                                                      static_cast<unsigned char>(ch));
+                                    }
+                                    new_opts.seed = static_cast<std::int64_t>(h);
+                                }
+                            }
                             return run_singleplayer("saves/" + safe_name, new_opts);
                         }
                         break;
@@ -915,27 +930,42 @@ int run_singleplayer(const std::string& world_dir, const play_options& opts) {
                         }
                         break;
                     }
-                    mc125::ui::apply_menu_action(screens, btn.action);
-                    if (screens.current() == mc125::ui::screen_kind::server_list) {
-                        std::optional<std::pair<std::string, std::uint16_t>> target =
-                            load_portable_server("server.txt");
-                        if (!target.has_value()) {
-                            std::vector<mc125::ui::server_entry> saved_servers;
-                            if (mc125::ui::load_servers_dat("servers.dat", saved_servers) &&
-                                !saved_servers.empty() && !saved_servers.front().ip.empty()) {
-                                const auto& ip = saved_servers.front().ip;
-                                const std::size_t colon = ip.rfind(':');
-                                if (colon == std::string::npos) {
-                                    target = std::make_pair(ip, std::uint16_t{25565});
-                                } else {
-                                    const int pnum = std::atoi(ip.substr(colon + 1U).c_str());
-                                    target = std::make_pair(
-                                        ip.substr(0U, colon),
-                                        (pnum > 0 && pnum <= 65535)
-                                            ? static_cast<std::uint16_t>(pnum)
-                                            : std::uint16_t{25565});
-                                }
+                    if (btn.action == mc125::ui::menu_action::refresh_servers) {
+                        (void)mc125::ui::load_servers_dat("servers.dat", sp_servers);
+                        sp_selected_server = 0U;
+                        break;
+                    }
+                    if (btn.action == mc125::ui::menu_action::delete_server) {
+                        if (!sp_servers.empty()) {
+                            const std::size_t idx = std::min(sp_selected_server, sp_servers.size() - 1U);
+                            sp_servers.erase(sp_servers.begin() + static_cast<std::ptrdiff_t>(idx));
+                            (void)mc125::ui::save_servers_dat("servers.dat", sp_servers);
+                            sp_selected_server = 0U;
+                        }
+                        break;
+                    }
+                    if (btn.action == mc125::ui::menu_action::join_server) {
+                        std::string raw_ip;
+                        if (screens.current() == mc125::ui::screen_kind::direct_connect && !sp_srv_ip_in.empty()) {
+                            raw_ip = sp_srv_ip_in;
+                        } else if (!sp_servers.empty()) {
+                            raw_ip = sp_servers[std::min(sp_selected_server, sp_servers.size() - 1U)].ip;
+                        }
+                        std::optional<std::pair<std::string, std::uint16_t>> target;
+                        if (!raw_ip.empty()) {
+                            const std::size_t colon = raw_ip.rfind(':');
+                            if (colon == std::string::npos) {
+                                target = std::make_pair(raw_ip, std::uint16_t{25565});
+                            } else {
+                                const int pnum = std::atoi(raw_ip.substr(colon + 1U).c_str());
+                                target = std::make_pair(
+                                    raw_ip.substr(0U, colon),
+                                    (pnum > 0 && pnum <= 65535)
+                                        ? static_cast<std::uint16_t>(pnum)
+                                        : std::uint16_t{25565});
                             }
+                        } else {
+                            target = load_portable_server("server.txt");
                         }
                         if (target.has_value()) {
                             window.destroy();
@@ -944,9 +974,9 @@ int run_singleplayer(const std::string& world_dir, const play_options& opts) {
                             (void)lw.save_level_dat(world_dir);
                             return run_play(target->first, target->second, opts.username, opts);
                         }
-                        std::cerr << "No server configured. Add host:port to server.txt.\n";
-                        screens.back();
+                        break;
                     }
+                    mc125::ui::apply_menu_action(screens, btn.action);
                     break;
                 }
             }
@@ -982,8 +1012,10 @@ int run_singleplayer(const std::string& world_dir, const play_options& opts) {
             hotbar.scroll(input.hotbar_scroll);
         }
 
-        cam_yaw += input.look_yaw_delta * 90.0F * dt;
-        cam_pitch = std::clamp(cam_pitch + input.look_pitch_delta * 90.0F * dt, -89.0F, 89.0F);
+        const float sens_scale = 0.5F + sp_opts.mouse_sensitivity;
+        const float y_sign = sp_opts.invert_y_mouse ? -1.0F : 1.0F;
+        cam_yaw += input.look_yaw_delta * 90.0F * sens_scale * dt;
+        cam_pitch = std::clamp(cam_pitch + input.look_pitch_delta * 90.0F * sens_scale * y_sign * dt, -89.0F, 89.0F);
         const float yaw_rad_f = cam_yaw * (pi_f / 180.0F);
         const float move_speed = 4.317F * dt;
         const double wish_dx = static_cast<double>(
@@ -1376,6 +1408,7 @@ int run_singleplayer(const std::string& world_dir, const play_options& opts) {
         cam.z = static_cast<float>(cam_z);
         cam.yaw_deg = cam_yaw;
         cam.pitch_deg = cam_pitch;
+        cam.fov_deg = 70.0F + sp_opts.fov * 40.0F;
 
         if (!particles.empty()) {
             frame_meshes.push_back(mc125::render::build_particle_mesh(particles));
