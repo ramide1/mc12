@@ -196,13 +196,17 @@ std::string load_portable_username(const std::filesystem::path& path) {
 }
 
 std::string find_portable_assets() {
-    std::error_code ec;
-    if (std::filesystem::exists("assets/assets.zip", ec) && !ec) {
-        return "assets/assets.zip";
-    }
-    ec.clear();
-    if (std::filesystem::exists("assets/minecraft.jar", ec) && !ec) {
-        return "assets/minecraft.jar";
+    static constexpr const char* k_candidates[] = {
+        "assets.zip",
+        "assets/assets.zip",
+        "minecraft.jar",
+        "assets/minecraft.jar",
+    };
+    for (const char* candidate : k_candidates) {
+        std::error_code ec;
+        if (std::filesystem::exists(candidate, ec) && !ec) {
+            return candidate;
+        }
     }
     return {};
 }
@@ -553,7 +557,7 @@ int run_singleplayer(const std::string& world_dir, const play_options& opts) {
     mc125::audio::sound_engine sound;
     sound.set_master_volume(sp_opts.sound);
     sound.set_backend(mc125::audio::create_default_audio_backend());
-    if (const auto asset_zip = mc125::assets::zip_reader::open_file("assets/assets.zip"); asset_zip.has_value()) {
+    if (const auto asset_zip = mc125::assets::zip_reader::open_file(opts.assets_path.empty() ? find_portable_assets() : opts.assets_path); asset_zip.has_value()) {
         auto bank = std::make_shared<mc125::audio::sound_bank>();
         if (bank->load_from_zip(*asset_zip) > 0U) {
             sound.set_sound_bank(std::move(bank));
