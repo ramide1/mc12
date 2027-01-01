@@ -1619,7 +1619,7 @@ int run_singleplayer(const std::string& world_dir, const play_options& opts) {
                 } else if (screens.current() == mc125::ui::screen_kind::statistics) {
                     const auto rows = mc125::ui::layout_list_rows(
                         {"World Time", "Player Health", "XP Level"},
-                        {std::to_string(lw.world_time()), std::to_string(vitals.health), std::to_string(hud_st.xp_level)}, 0U,
+                        {std::to_string(lw.time()), std::to_string(vitals.health), std::to_string(hud_st.xp_level)}, 0U,
                         static_cast<float>(opts.width), static_cast<float>(opts.height));
                     mc125::render::append_list_rows_overlay(menu_layers, rows);
                 } else if (screens.current() == mc125::ui::screen_kind::create_world ||
