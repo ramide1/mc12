@@ -4,13 +4,12 @@
 #include "mc125/world/chunk.h"
 
 #include <array>
-
 #include <cstdint>
 #include <vector>
 
 namespace mc125::world {
 
-// Vanilla MC 1.2.5 enchantment IDs.
+// Vanilla MC 1.2.5 enchantment IDs (21 total).
 enum class enchantment_id : std::int16_t {
     protection = 0,
     fire_protection = 1,
@@ -35,18 +34,73 @@ enum class enchantment_id : std::int16_t {
     infinity = 51,
 };
 
+enum class enchantment_target : std::uint8_t {
+    armor = 0,
+    armor_head = 1,
+    armor_feet = 2,
+    weapon = 3,
+    tool = 4,
+    bow = 5,
+};
+
+struct enchantment_info {
+    enchantment_id id{enchantment_id::protection};
+    std::int16_t max_level{1};
+    std::int16_t weight{1};
+    enchantment_target target{enchantment_target::armor};
+};
+
 struct enchantment_entry {
     enchantment_id id{enchantment_id::protection};
     std::int16_t level{1};
 };
 
-// Vanilla MC 1.2.5 bonus helpers.
+enum class damage_kind : std::uint8_t {
+    generic = 0,
+    fire = 1,
+    fall = 2,
+    explosion = 3,
+    projectile = 4,
+};
+
+enum class mob_target_kind : std::uint8_t {
+    general = 0,
+    undead = 1,
+    arthropod = 2,
+};
+
+[[nodiscard]] const enchantment_info& get_enchantment_info(enchantment_id id) noexcept;
+[[nodiscard]] bool is_valid_enchantment_id(std::int16_t raw_id) noexcept;
+[[nodiscard]] int enchantment_level_of(const std::vector<enchantment_entry>& entries,
+                                       enchantment_id id) noexcept;
+
+// Vanilla MC 1.2.5 enchantment effect helpers (all 21 enchantments).
 [[nodiscard]] float enchantment_mining_bonus(std::int16_t efficiency_level) noexcept;
 [[nodiscard]] int enchantment_damage_bonus(std::int16_t sharpness_level) noexcept;
+[[nodiscard]] int enchantment_melee_damage_bonus(const std::vector<enchantment_entry>& entries,
+                                                 mob_target_kind target) noexcept;
+[[nodiscard]] int enchantment_protection_epf(const std::vector<enchantment_entry>& entries,
+                                               damage_kind kind) noexcept;
+[[nodiscard]] float enchantment_damage_reduction_factor(const std::vector<enchantment_entry>& entries,
+                                                        damage_kind kind) noexcept;
+[[nodiscard]] bool should_consume_air(std::int16_t respiration_level,
+                                      rng::java_random& rng) noexcept;
+[[nodiscard]] float aqua_affinity_mining_multiplier(std::int16_t aqua_affinity_level) noexcept;
+[[nodiscard]] int knockback_bonus(std::int16_t knockback_level) noexcept;
+[[nodiscard]] int fire_aspect_burn_seconds(std::int16_t fire_aspect_level) noexcept;
+[[nodiscard]] int looting_bonus_drops(std::int16_t looting_level,
+                                      rng::java_random& rng) noexcept;
+[[nodiscard]] bool has_silk_touch(const std::vector<enchantment_entry>& entries) noexcept;
 [[nodiscard]] bool should_consume_durability(std::int16_t unbreaking_level,
                                              rng::java_random& rng) noexcept;
+[[nodiscard]] int fortune_bonus_drops(std::int16_t fortune_level,
+                                      rng::java_random& rng) noexcept;
+[[nodiscard]] float power_arrow_damage_bonus(std::int16_t power_level) noexcept;
+[[nodiscard]] int punch_arrow_knockback(std::int16_t punch_level) noexcept;
+[[nodiscard]] int flame_arrow_burn_seconds(std::int16_t flame_level) noexcept;
+[[nodiscard]] bool bow_consumes_arrow(std::int16_t infinity_level) noexcept;
 
-// Vanilla MC 1.2.5 potion status effect IDs.
+// Vanilla MC 1.2.5 potion status effect IDs (19 total).
 enum class potion_effect_type : std::uint8_t {
     speed = 1,
     slowness = 2,
@@ -69,6 +123,19 @@ enum class potion_effect_type : std::uint8_t {
     poison = 19,
 };
 
+struct potion_info {
+    potion_effect_type type{potion_effect_type::speed};
+    bool is_bad{false};
+    bool is_instant{false};
+    std::uint32_t color_rgb{0};
+    float effectiveness{1.0F};
+};
+
+[[nodiscard]] const potion_info& get_potion_info(potion_effect_type type) noexcept;
+[[nodiscard]] bool is_valid_potion_id(std::uint8_t raw_id) noexcept;
+[[nodiscard]] int instant_potion_health_delta(potion_effect_type type,
+                                              std::int32_t amplifier) noexcept;
+
 struct active_effect {
     potion_effect_type type{potion_effect_type::speed};
     std::int32_t amplifier{0};       // 0 = level I, 1 = level II, ...
@@ -87,13 +154,22 @@ public:
     int tick();
 
     [[nodiscard]] float speed_multiplier() const noexcept;
+    [[nodiscard]] float mining_speed_multiplier() const noexcept;
     [[nodiscard]] int melee_damage_bonus() const noexcept;
+    [[nodiscard]] float jump_boost_bonus() const noexcept;
+    [[nodiscard]] float damage_reduction_multiplier() const noexcept;
+    [[nodiscard]] float hunger_exhaustion_per_tick() const noexcept;
+    [[nodiscard]] bool is_fire_immune() const noexcept;
+    [[nodiscard]] bool can_breathe_underwater() const noexcept;
+    [[nodiscard]] bool is_invisible() const noexcept;
+    [[nodiscard]] bool is_blind() const noexcept;
+    [[nodiscard]] bool has_night_vision() const noexcept;
+    [[nodiscard]] bool has_nausea() const noexcept;
     [[nodiscard]] const std::vector<active_effect>& active() const noexcept { return effects_; }
 
 private:
     std::vector<active_effect> effects_;
 };
-
 
 // Enchanting table (116) logic: count bookshelves (47) around (x, y, z) capped at 30 in MC 1.2.5.
 [[nodiscard]] int count_bookshelves(const world_cache& world,

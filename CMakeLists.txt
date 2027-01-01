@@ -47,6 +47,7 @@ target_link_libraries(mc125_java_rng PRIVATE mc125_compiler_flags)
 # Module: registries
 add_library(mc125_registries STATIC
     src/registries/blocks.cpp
+    src/registries/items.cpp
 )
 target_include_directories(mc125_registries PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
 target_link_libraries(mc125_registries PRIVATE mc125_compiler_flags)
@@ -214,6 +215,7 @@ if(MC125_BUILD_TESTS)
         tests/core/test_binary_io.cpp
         tests/rng/test_java_random.cpp
         tests/registries/test_blocks.cpp
+        tests/registries/test_items.cpp
         tests/assets/test_png_decoder.cpp
         tests/assets/test_texture_loader.cpp
         tests/assets/test_zip_reader.cpp

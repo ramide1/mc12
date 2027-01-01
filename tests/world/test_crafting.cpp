@@ -95,3 +95,64 @@ TEST(CraftingTest, MatchesV2ShapedShapelessAndSmeltingRecipes) {
     ASSERT_TRUE(brick.has_value());
     EXPECT_EQ(brick->item_id, 336);
 }
+
+TEST(CraftingTest, MatchesExpandedVanilla125Recipes) {
+    // Redstone lamp (123): 4 redstone (331) around glowstone (89)
+    crafting_grid g3(3, 3);
+    g3.set(1, 0, 331);
+    g3.set(0, 1, 331);
+    g3.set(1, 1, 89);
+    g3.set(2, 1, 331);
+    g3.set(1, 2, 331);
+    const auto lamp = match_crafting_recipe(g3);
+    ASSERT_TRUE(lamp.has_value());
+    EXPECT_EQ(lamp->item_id, 123);
+    EXPECT_EQ(lamp->count, 1);
+
+    // Powered rail (27): gold + stick + redstone
+    crafting_grid rail(3, 3);
+    rail.set(0, 0, 266); rail.set(2, 0, 266);
+    rail.set(0, 1, 266); rail.set(1, 1, 280); rail.set(2, 1, 266);
+    rail.set(0, 2, 266); rail.set(1, 2, 331); rail.set(2, 2, 266);
+    const auto prail = match_crafting_recipe(rail);
+    ASSERT_TRUE(prail.has_value());
+    EXPECT_EQ(prail->item_id, 27);
+    EXPECT_EQ(prail->count, 6);
+
+    // Diamond boots (313)
+    crafting_grid boots(3, 3);
+    boots.set(0, 1, 264); boots.set(2, 1, 264);
+    boots.set(0, 2, 264); boots.set(2, 2, 264);
+    const auto dboots = match_crafting_recipe(boots);
+    ASSERT_TRUE(dboots.has_value());
+    EXPECT_EQ(dboots->item_id, 313);
+
+    // Bread (297)
+    crafting_grid bread_grid(3, 3);
+    bread_grid.set(0, 0, 296); bread_grid.set(1, 0, 296); bread_grid.set(2, 0, 296);
+    const auto bread = match_crafting_recipe(bread_grid);
+    ASSERT_TRUE(bread.has_value());
+    EXPECT_EQ(bread->item_id, 297);
+
+    // Shapeless: 3-item fermented spider eye (376) and fire charge (385)
+    crafting_grid fse(2, 2);
+    fse.set(0, 0, 353); fse.set(1, 0, 375); fse.set(0, 1, 39);
+    const auto fse_res = match_crafting_recipe(fse);
+    ASSERT_TRUE(fse_res.has_value());
+    EXPECT_EQ(fse_res->item_id, 376);
+
+    crafting_grid fc(2, 2);
+    fc.set(0, 0, 377); fc.set(1, 0, 263); fc.set(1, 1, 289);
+    const auto fc_res = match_crafting_recipe(fc);
+    ASSERT_TRUE(fc_res.has_value());
+    EXPECT_EQ(fc_res->item_id, 385);
+    EXPECT_EQ(fc_res->count, 3);
+
+    // Shapeless uncrafting: iron block (42) -> 9 iron ingots (265)
+    crafting_grid uncraft(2, 2);
+    uncraft.set(0, 0, 42);
+    const auto ingots = match_crafting_recipe(uncraft);
+    ASSERT_TRUE(ingots.has_value());
+    EXPECT_EQ(ingots->item_id, 265);
+    EXPECT_EQ(ingots->count, 9);
+}

@@ -126,3 +126,95 @@ TEST(EnchantPotionTest, CoversAll21EnchantmentsAnd19Potions) {
     };
     EXPECT_EQ(sizeof(pots) / sizeof(pots[0]), 19U);
 }
+
+TEST(EnchantPotionTest, RealLogicForAll21EnchantmentsAnd19Potions) {
+    using namespace mc125::world;
+
+    // Metadata validation for all 21 enchantments.
+    const std::array<std::int16_t, 21> ench_ids{
+        0, 1, 2, 3, 4, 5, 6, 16, 17, 18, 19, 20, 21, 32, 33, 34, 35, 48, 49, 50, 51
+    };
+    for (const auto raw : ench_ids) {
+        EXPECT_TRUE(is_valid_enchantment_id(raw));
+        const auto& info = get_enchantment_info(static_cast<enchantment_id>(raw));
+        EXPECT_EQ(static_cast<std::int16_t>(info.id), raw);
+        EXPECT_GE(info.max_level, 1);
+    }
+    EXPECT_FALSE(is_valid_enchantment_id(7));
+
+    // Protection EPF & damage reduction.
+    const std::vector<enchantment_entry> armor{
+        {enchantment_id::protection, 4},
+        {enchantment_id::fire_protection, 4},
+        {enchantment_id::feather_falling, 4},
+    };
+    EXPECT_GT(enchantment_protection_epf(armor, damage_kind::fire),
+              enchantment_protection_epf(armor, damage_kind::generic));
+    EXPECT_EQ(enchantment_protection_epf(armor, damage_kind::fall), 22);
+    EXPECT_FLOAT_EQ(enchantment_damage_reduction_factor(armor, damage_kind::fall), 0.2F);
+
+    // Melee bonuses: Sharpness, Smite, Bane of Arthropods.
+    const std::vector<enchantment_entry> sword{
+        {enchantment_id::sharpness, 2},
+        {enchantment_id::smite, 3},
+        {enchantment_id::bane_of_arthropods, 2},
+    };
+    EXPECT_EQ(enchantment_melee_damage_bonus(sword, mob_target_kind::general), 4);
+    EXPECT_EQ(enchantment_melee_damage_bonus(sword, mob_target_kind::undead), 13);
+    EXPECT_EQ(enchantment_melee_damage_bonus(sword, mob_target_kind::arthropod), 10);
+
+    // Tool/bow/utility enchantment helpers.
+    EXPECT_FLOAT_EQ(aqua_affinity_mining_multiplier(0), 0.2F);
+    EXPECT_FLOAT_EQ(aqua_affinity_mining_multiplier(1), 1.0F);
+    EXPECT_EQ(knockback_bonus(2), 2);
+    EXPECT_EQ(fire_aspect_burn_seconds(2), 8);
+    EXPECT_TRUE(has_silk_touch({{enchantment_id::silk_touch, 1}}));
+    EXPECT_FALSE(has_silk_touch({{enchantment_id::fortune, 3}}));
+    EXPECT_FLOAT_EQ(power_arrow_damage_bonus(5), 3.0F);
+    EXPECT_EQ(punch_arrow_knockback(2), 2);
+    EXPECT_EQ(flame_arrow_burn_seconds(1), 5);
+    EXPECT_FALSE(bow_consumes_arrow(1));
+    EXPECT_TRUE(bow_consumes_arrow(0));
+
+    mc125::rng::java_random rng(42);
+    EXPECT_GE(looting_bonus_drops(3, rng), 0);
+    EXPECT_GE(fortune_bonus_drops(3, rng), 0);
+    (void)should_consume_air(3, rng);
+
+    // Metadata validation for all 19 potions.
+    for (std::uint8_t id = 1; id <= 19; ++id) {
+        EXPECT_TRUE(is_valid_potion_id(id));
+        const auto& info = get_potion_info(static_cast<potion_effect_type>(id));
+        EXPECT_EQ(static_cast<std::uint8_t>(info.type), id);
+    }
+    EXPECT_FALSE(is_valid_potion_id(0));
+    EXPECT_FALSE(is_valid_potion_id(20));
+
+    EXPECT_EQ(instant_potion_health_delta(potion_effect_type::instant_health, 0), 6);
+    EXPECT_EQ(instant_potion_health_delta(potion_effect_type::instant_damage, 1), -12);
+
+    effect_tracker fx;
+    fx.apply(potion_effect_type::haste, 100, 0);
+    fx.apply(potion_effect_type::weakness, 100, 0);
+    fx.apply(potion_effect_type::jump_boost, 100, 1);
+    fx.apply(potion_effect_type::resistance, 100, 1);
+    fx.apply(potion_effect_type::hunger, 100, 0);
+    fx.apply(potion_effect_type::fire_resistance, 100, 0);
+    fx.apply(potion_effect_type::water_breathing, 100, 0);
+    fx.apply(potion_effect_type::invisibility, 100, 0);
+    fx.apply(potion_effect_type::blindness, 100, 0);
+    fx.apply(potion_effect_type::night_vision, 100, 0);
+    fx.apply(potion_effect_type::nausea, 100, 0);
+
+    EXPECT_FLOAT_EQ(fx.mining_speed_multiplier(), 1.2F);
+    EXPECT_EQ(fx.melee_damage_bonus(), -2);
+    EXPECT_FLOAT_EQ(fx.jump_boost_bonus(), 0.2F);
+    EXPECT_FLOAT_EQ(fx.damage_reduction_multiplier(), 0.6F);
+    EXPECT_FLOAT_EQ(fx.hunger_exhaustion_per_tick(), 0.025F);
+    EXPECT_TRUE(fx.is_fire_immune());
+    EXPECT_TRUE(fx.can_breathe_underwater());
+    EXPECT_TRUE(fx.is_invisible());
+    EXPECT_TRUE(fx.is_blind());
+    EXPECT_TRUE(fx.has_night_vision());
+    EXPECT_TRUE(fx.has_nausea());
+}

@@ -9,11 +9,7 @@ namespace {
 constexpr std::int16_t X = -1;
 
 // Vanilla MC 1.2.5 shaped recipes.
-// IDs: log=17, planks=5, stick=280, coal=263, cobble=4, stone=1, sand=12, glass=20,
-// iron=265, gold=266, diamond=264, string=287, leather=334, feather=288, flint=318,
-// wool=35, torch=50, workbench=58, furnace=61, chest=54, ladder=65, fence=85, door=324,
-// bucket=325, shears=359, bed=355, bow=261, arrow=262.
-constexpr std::array<crafting_recipe, 58> k_recipes{{
+constexpr std::array<crafting_recipe, 115> k_recipes{{
     // Basics
     {1, 1, {17, X, X, X, X, X, X, X, X}, item_stack{5, 4, 0}},          // planks
     {1, 2, {5, 5, X, X, X, X, X, X, X}, item_stack{280, 4, 0}},         // sticks
@@ -50,18 +46,45 @@ constexpr std::array<crafting_recipe, 58> k_recipes{{
     {2, 3, {265, 265, 265, 280, X, 280, X, X, X}, item_stack{258, 1, 0}},
     {1, 3, {265, 265, 280, X, X, X, X, X, X}, item_stack{267, 1, 0}},
     {1, 3, {265, 280, 280, X, X, X, X, X, X}, item_stack{256, 1, 0}},
+    {2, 3, {265, 265, X, 280, X, 280, X, X, X}, item_stack{292, 1, 0}},
 
     // Diamond tools
     {3, 3, {264, 264, 264, X, 280, X, X, 280, X}, item_stack{278, 1, 0}},
     {2, 3, {264, 264, 264, 280, X, 280, X, X, X}, item_stack{279, 1, 0}},
     {1, 3, {264, 264, 280, X, X, X, X, X, X}, item_stack{276, 1, 0}},
     {1, 3, {264, 280, 280, X, X, X, X, X, X}, item_stack{277, 1, 0}},
+    {2, 3, {264, 264, X, 280, X, 280, X, X, X}, item_stack{293, 1, 0}},
 
-    // Iron armor (chestplate, leggings, helmet)
+    // Gold tools
+    {3, 3, {266, 266, 266, X, 280, X, X, 280, X}, item_stack{285, 1, 0}},
+    {2, 3, {266, 266, 266, 280, X, 280, X, X, X}, item_stack{286, 1, 0}},
+    {1, 3, {266, 266, 280, X, X, X, X, X, X}, item_stack{283, 1, 0}},
+    {1, 3, {266, 280, 280, X, X, X, X, X, X}, item_stack{284, 1, 0}},
+    {2, 3, {266, 266, X, 280, X, 280, X, X, X}, item_stack{294, 1, 0}},
+
+    // Leather armor
+    {3, 3, {334, X, 334, 334, 334, 334, 334, 334, 334}, item_stack{299, 1, 0}},
+    {3, 3, {334, 334, 334, 334, X, 334, 334, X, 334}, item_stack{300, 1, 0}},
+    {3, 2, {334, 334, 334, 334, X, 334, X, X, X}, item_stack{298, 1, 0}},
+    {3, 2, {334, X, 334, 334, X, 334, X, X, X}, item_stack{301, 1, 0}},
+
+    // Iron armor
     {3, 3, {265, X, 265, 265, 265, 265, 265, 265, 265}, item_stack{307, 1, 0}},
     {3, 3, {265, 265, 265, 265, X, 265, 265, X, 265}, item_stack{308, 1, 0}},
     {3, 2, {265, 265, 265, 265, X, 265, X, X, X}, item_stack{306, 1, 0}},
-    {3, 2, {265, X, 265, 265, X, 265, X, X, X}, item_stack{309, 1, 0}},  // iron boots
+    {3, 2, {265, X, 265, 265, X, 265, X, X, X}, item_stack{309, 1, 0}},
+
+    // Diamond armor
+    {3, 3, {264, X, 264, 264, 264, 264, 264, 264, 264}, item_stack{311, 1, 0}},
+    {3, 3, {264, 264, 264, 264, X, 264, 264, X, 264}, item_stack{312, 1, 0}},
+    {3, 2, {264, 264, 264, 264, X, 264, X, X, X}, item_stack{310, 1, 0}},
+    {3, 2, {264, X, 264, 264, X, 264, X, X, X}, item_stack{313, 1, 0}},
+
+    // Gold armor
+    {3, 3, {266, X, 266, 266, 266, 266, 266, 266, 266}, item_stack{315, 1, 0}},
+    {3, 3, {266, 266, 266, 266, X, 266, 266, X, 266}, item_stack{316, 1, 0}},
+    {3, 2, {266, 266, 266, 266, X, 266, X, X, X}, item_stack{314, 1, 0}},
+    {3, 2, {266, X, 266, 266, X, 266, X, X, X}, item_stack{317, 1, 0}},
 
     // Building, utility & redstone recipes
     {2, 2, {12, 12, 12, 12, X, X, X, X, X}, item_stack{24, 1, 0}},       // sandstone
@@ -85,6 +108,46 @@ constexpr std::array<crafting_recipe, 58> k_recipes{{
     {3, 3, {X, 340, X, 264, 49, 264, 49, 49, 49}, item_stack{116, 1, 0}}, // enchanting table
     {3, 2, {X, 369, X, 4, 4, 4, X, X, X}, item_stack{379, 1, 0}},        // brewing stand
     {3, 2, {20, X, 20, X, 20, X, X, X, X}, item_stack{374, 3, 0}},       // glass bottle
+
+    // Additional vanilla MC 1.2.5 shaped recipes
+    {1, 2, {280, 4, X, X, X, X, X, X, X}, item_stack{69, 1, 0}},         // lever
+    {1, 2, {1, 1, X, X, X, X, X, X, X}, item_stack{77, 1, 0}},           // stone button
+    {2, 1, {1, 1, X, X, X, X, X, X, X}, item_stack{70, 1, 0}},           // stone pressure plate
+    {2, 1, {5, 5, X, X, X, X, X, X, X}, item_stack{72, 1, 0}},           // wooden pressure plate
+    {2, 3, {265, 265, 265, 265, 265, 265, X, X, X}, item_stack{330, 1, 0}}, // iron door
+    {3, 2, {5, 5, 5, 5, 5, 5, X, X, X}, item_stack{96, 2, 0}},           // trapdoor
+    {3, 2, {280, 5, 280, 280, 5, 280, X, X, X}, item_stack{107, 1, 0}},  // fence gate
+    {3, 3, {5, 5, 5, 5, 264, 5, 5, 5, 5}, item_stack{84, 1, 0}},         // jukebox
+    {3, 3, {266, X, 266, 266, 280, 266, 266, 331, 266}, item_stack{27, 6, 0}}, // powered rail
+    {3, 3, {265, X, 265, 265, 70, 265, 265, 331, 265}, item_stack{28, 6, 0}},  // detector rail
+    {1, 2, {331, 280, X, X, X, X, X, X, X}, item_stack{76, 1, 0}},       // redstone torch
+    {3, 3, {X, 331, X, 331, 89, 331, X, 331, X}, item_stack{123, 1, 0}}, // redstone lamp
+    {2, 2, {348, 348, 348, 348, X, X, X, X, X}, item_stack{89, 1, 0}},   // glowstone
+    {3, 3, {351, 351, 351, 351, 351, 351, 351, 351, 351}, item_stack{22, 1, 0}}, // lapis block
+    {3, 3, {265, X, 265, 265, X, 265, 265, 265, 265}, item_stack{380, 1, 0}},    // cauldron
+    {3, 3, {X, 265, X, 265, 331, 265, X, 265, X}, item_stack{345, 1, 0}}, // compass
+    {3, 3, {X, 266, X, 266, 331, 266, X, 266, X}, item_stack{347, 1, 0}}, // clock
+    {3, 3, {339, 339, 339, 339, 345, 339, 339, 339, 339}, item_stack{358, 1, 0}}, // map
+    {3, 3, {X, X, 280, X, 280, 287, 280, X, 287}, item_stack{346, 1, 0}}, // fishing rod
+    {3, 3, {280, 280, 280, 280, 35, 280, 280, 280, 280}, item_stack{321, 1, 0}},  // painting
+    {3, 2, {5, X, 5, X, 5, X, X, X, X}, item_stack{281, 4, 0}},          // bowl
+    {1, 2, {54, 328, X, X, X, X, X, X, X}, item_stack{342, 1, 0}},       // chest minecart
+    {1, 2, {61, 328, X, X, X, X, X, X, X}, item_stack{343, 1, 0}},       // furnace minecart
+    {3, 1, {296, 296, 296, X, X, X, X, X, X}, item_stack{297, 1, 0}},    // bread
+    {3, 1, {296, 351, 296, X, X, X, X, X, X}, item_stack{357, 8, 0}},    // cookie
+    {3, 3, {335, 335, 335, 353, 344, 353, 296, 296, 296}, item_stack{354, 1, 0}}, // cake
+    {3, 3, {371, 371, 371, 371, 260, 371, 371, 371, 371}, item_stack{322, 1, 0}}, // golden apple
+    {3, 3, {371, 371, 371, 371, 371, 371, 371, 371, 371}, item_stack{266, 1, 0}}, // gold ingot
+    {3, 1, {338, 338, 338, X, X, X, X, X, X}, item_stack{339, 3, 0}},    // paper
+    {1, 3, {339, 339, 339, X, X, X, X, X, X}, item_stack{340, 1, 0}},    // book
+    {3, 1, {1, 1, 1, X, X, X, X, X, X}, item_stack{44, 6, 0}},           // stone slab
+    {3, 3, {4, X, X, 4, 4, X, 4, 4, 4}, item_stack{67, 4, 0}},           // cobble stairs
+    {3, 3, {5, X, X, 5, 5, X, 5, 5, 5}, item_stack{53, 4, 0}},           // wood stairs
+    {3, 2, {112, 112, 112, 112, 112, 112, X, X, X}, item_stack{113, 6, 0}}, // nether brick fence
+    {3, 3, {360, 360, 360, 360, 360, 360, 360, 360, 360}, item_stack{103, 1, 0}}, // melon block
+    {1, 2, {86, 50, X, X, X, X, X, X, X}, item_stack{91, 1, 0}},         // jack o'lantern
+    {2, 2, {332, 332, 332, 332, X, X, X, X, X}, item_stack{80, 1, 0}},   // snow block
+    {2, 2, {337, 337, 337, 337, X, X, X, X, X}, item_stack{82, 1, 0}},   // clay block
 }};
 
 bool matches_at(const crafting_grid& grid, const crafting_recipe& rec, int ox, int oy) noexcept {
@@ -104,6 +167,20 @@ bool matches_at(const crafting_grid& grid, const crafting_recipe& rec, int ox, i
     return true;
 }
 
+bool has_multiset_3(std::int16_t a, std::int16_t b, std::int16_t c,
+                    std::int16_t x, std::int16_t y, std::int16_t z) noexcept {
+    std::array<std::int16_t, 3> u{a, b, c};
+    std::array<std::int16_t, 3> v{x, y, z};
+    auto sort3 = [](std::array<std::int16_t, 3>& s) {
+        if (s[0] > s[1]) std::swap(s[0], s[1]);
+        if (s[1] > s[2]) std::swap(s[1], s[2]);
+        if (s[0] > s[1]) std::swap(s[0], s[1]);
+    };
+    sort3(u);
+    sort3(v);
+    return u == v;
+}
+
 }  // namespace
 
 std::optional<item_stack> match_crafting_recipe(const crafting_grid& grid) noexcept {
@@ -121,21 +198,37 @@ std::optional<item_stack> match_crafting_recipe(const crafting_grid& grid) noexc
             }
         }
     }
-    // Simple shapeless vanilla recipes
+    // Shapeless vanilla MC 1.2.5 recipes
     int non_empty = 0;
     std::int16_t a = -1;
     std::int16_t b = -1;
+    std::int16_t c = -1;
     for (const auto id : grid.cells) {
         if (id >= 0) {
             if (non_empty == 0) a = id;
             else if (non_empty == 1) b = id;
+            else if (non_empty == 2) c = id;
             ++non_empty;
         }
     }
-    if (non_empty == 1 && a == 369) return item_stack{377, 2, 0};  // blaze rod -> blaze powder
-    if (non_empty == 2) {
+    if (non_empty == 1) {
+        if (a == 369) return item_stack{377, 2, 0};  // blaze rod -> blaze powder
+        if (a == 42)  return item_stack{265, 9, 0};  // iron block -> iron ingots
+        if (a == 41)  return item_stack{266, 9, 0};  // gold block -> gold ingots
+        if (a == 57)  return item_stack{264, 9, 0};  // diamond block -> diamonds
+        if (a == 266) return item_stack{371, 9, 0};  // gold ingot -> gold nuggets
+        if (a == 338) return item_stack{353, 1, 0};  // sugar cane -> sugar
+        if (a == 86)  return item_stack{361, 4, 0};  // pumpkin -> pumpkin seeds
+        if (a == 360) return item_stack{362, 1, 0};  // melon slice -> melon seeds
+        if (a == 352) return item_stack{351, 3, 15}; // bone -> bone meal
+    } else if (non_empty == 2) {
         if ((a == 265 && b == 318) || (a == 318 && b == 265)) return item_stack{259, 1, 0};  // flint & steel
         if ((a == 368 && b == 377) || (a == 377 && b == 368)) return item_stack{381, 1, 0};  // eye of ender
+        if ((a == 360 && b == 371) || (a == 371 && b == 360)) return item_stack{382, 1, 0};  // glistering melon
+        if ((a == 341 && b == 377) || (a == 377 && b == 341)) return item_stack{378, 1, 0};  // magma cream
+    } else if (non_empty == 3) {
+        if (has_multiset_3(a, b, c, 375, 39, 353)) return item_stack{376, 1, 0};   // fermented spider eye
+        if (has_multiset_3(a, b, c, 289, 263, 377)) return item_stack{385, 3, 0};  // fire charge
     }
     return std::nullopt;
 }
