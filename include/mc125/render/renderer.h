@@ -74,6 +74,10 @@ struct fog_params {
 [[nodiscard]] chunk_mesh build_sky_celestial_mesh(std::int64_t world_time);
 [[nodiscard]] chunk_mesh build_clouds_mesh(std::int64_t world_time);
 [[nodiscard]] chunk_mesh build_stars_mesh(std::int64_t world_time);
+// Generates vertical rain streaks or falling snow flakes around camera coords.
+[[nodiscard]] chunk_mesh build_weather_mesh(
+    float cam_x, float cam_y, float cam_z,
+    std::int64_t world_time, float rain_strength, bool snow);
 
 enum class texture_fx_kind : std::uint8_t {
     water_still = 0,

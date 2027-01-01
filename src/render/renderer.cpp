@@ -1267,6 +1267,52 @@ chunk_mesh build_stars_mesh(std::int64_t world_time) {
     return out;
 }
 
+chunk_mesh build_weather_mesh(
+    float cam_x, float cam_y, float cam_z,
+    std::int64_t world_time, float rain_strength, bool snow) {
+    chunk_mesh out;
+    if (rain_strength <= 0.01F) {
+        return out;
+    }
+    const float speed = snow ? 0.12F : 0.65F;
+    const float fall_offset = std::fmod(static_cast<float>(world_time) * speed, 16.0F);
+    const std::uint8_t cr = snow ? 245U : 140U;
+    const std::uint8_t cg = snow ? 248U : 175U;
+    const std::uint8_t cb = 255U;
+    const std::uint8_t ca = static_cast<std::uint8_t>(
+        std::clamp(std::lround((snow ? 220.0F : 170.0F) * rain_strength), 0L, 255L));
+    const float hw = snow ? 0.08F : 0.025F;
+    const float hh = snow ? 0.08F : 0.45F;
+
+    std::uint32_t state = 0x51F2A3U;
+    auto next_f = [&]() noexcept -> float {
+        state = state * 1664525U + 1013904223U;
+        return static_cast<float>(state & 0xFFFFU) / 65535.0F;
+    };
+
+    const int count = static_cast<int>(std::clamp(std::lround(120.0F * rain_strength), 1L, 120L));
+    out.vertices.reserve(static_cast<std::size_t>(count) * 4U);
+    out.indices.reserve(static_cast<std::size_t>(count) * 6U);
+    for (int i = 0; i < count; ++i) {
+        const float px = cam_x + (next_f() * 2.0F - 1.0F) * 12.0F;
+        const float pz = cam_z + (next_f() * 2.0F - 1.0F) * 12.0F;
+        const float base_y = next_f() * 16.0F;
+        const float py = (cam_y - 6.0F) + std::fmod(base_y + (16.0F - fall_offset), 16.0F);
+        const auto base = static_cast<std::uint32_t>(out.vertices.size());
+        out.vertices.push_back(chunk_vertex{px - hw, py - hh, pz, 0.0F, 0.0F, 0U, 15U, 255U, cr, cg, cb, ca});
+        out.vertices.push_back(chunk_vertex{px + hw, py - hh, pz, 1.0F, 0.0F, 0U, 15U, 255U, cr, cg, cb, ca});
+        out.vertices.push_back(chunk_vertex{px + hw, py + hh, pz, 1.0F, 1.0F, 0U, 15U, 255U, cr, cg, cb, ca});
+        out.vertices.push_back(chunk_vertex{px - hw, py + hh, pz, 0.0F, 1.0F, 0U, 15U, 255U, cr, cg, cb, ca});
+        out.indices.push_back(base + 0U);
+        out.indices.push_back(base + 1U);
+        out.indices.push_back(base + 2U);
+        out.indices.push_back(base + 0U);
+        out.indices.push_back(base + 2U);
+        out.indices.push_back(base + 3U);
+    }
+    return out;
+}
+
 sky_color compute_sky_color(std::int64_t world_time) noexcept {
     const std::int64_t mod = ((world_time % 24000) + 24000) % 24000;
     const float angle = (static_cast<float>(mod) / 24000.0F) * 2.0F * pi_f;

@@ -20,6 +20,8 @@
 #include "mc125/world/enchant_potion.h"
 #include "mc125/world/minecart.h"
 #include "mc125/world/tools.h"
+#include "mc125/world/weather.h"
+#include "mc125/world/worldgen.h"
 #include "mc125/world/worldgen.h"
 #include "mc125/world/crafting.h"
 #include "mc125/world/furnace.h"
@@ -698,6 +700,7 @@ int run_singleplayer(const std::string& world_dir, const play_options& opts) {
             sound.set_sound_bank(std::move(bank));
         }
     }
+    mc125::world::weather_state sp_weather;
     mc125::world::player_inventory full_inv;
     int player_xp_total = 0;
     auto compute_xp_state = [](int total_xp, int& out_level, float& out_progress) noexcept {
@@ -1252,6 +1255,24 @@ int run_singleplayer(const std::string& world_dir, const play_options& opts) {
         if (auto stars = mc125::render::build_stars_mesh(lw.time()); !stars.indices.empty()) {
             frame_meshes.push_back(std::move(stars));
         }
+        if (sp_weather.rain_strength > 0.01F) {
+            std::uint8_t cur_biome = 1U;
+            if (const auto* bcol = lw.world().find_chunk(pcx, pcz)) {
+                const int blx = static_cast<int>(std::floor(cam_x)) - pcx * 16;
+                const int blz = static_cast<int>(std::floor(cam_z)) - pcz * 16;
+                if (blx >= 0 && blx < 16 && blz >= 0 && blz < 16) {
+                    cur_biome = bcol->get_biome(blx, blz);
+                }
+            }
+            const auto& binfo = mc125::world::get_biome_info(cur_biome);
+            if (binfo.has_rain || binfo.has_snow) {
+                auto wm = mc125::render::build_weather_mesh(
+                    cam.x, cam.y, cam.z, lw.time(), sp_weather.rain_strength, binfo.has_snow);
+                if (!wm.indices.empty()) {
+                    frame_meshes.push_back(std::move(wm));
+                }
+            }
+        }
         const bool use_vk = active_vk && active_vk->has_swapchain() && active_vk->has_pipeline();
         int xp_lvl = 0;
         float xp_prog = 0.0F;
@@ -1280,7 +1301,7 @@ int run_singleplayer(const std::string& world_dir, const play_options& opts) {
             const bool eye_in_lava = (eye_block == 10U || eye_block == 11U);
             r.set_world_time(lw.time());
             r.set_fog_state(eye_in_water, eye_in_lava, static_cast<float>(render_dist * 16));
-            (void)r.update_lightmap_texture(lw.time(), 0.0F);
+            (void)r.update_lightmap_texture(lw.time(), sp_weather.rain_strength);
             if (has_terrain_atlas_fx && (frames % 4U) == 0U) {
                 mc125::render::patch_terrain_atlas_fx(
                     terrain_atlas_fx, static_cast<std::uint32_t>(lw.time()));
@@ -1421,6 +1442,7 @@ int run_singleplayer(const std::string& world_dir, const play_options& opts) {
                 if (effects.can_breathe_underwater()) {
                     vitals.air_ticks = mc125::world::player_vitals::max_air_ticks;
                 }
+                sp_weather.tick();
                 vitals.tick();
                 const auto mob_dmg = mobs.tick_with_target(lw.world(), player.x, player.y, player.z);
                 for (const auto& exp : mobs.drain_explosions()) {

@@ -340,3 +340,16 @@ TEST(RendererTest, ComputesFogParamsAndProceduralTextureFx) {
     const std::size_t px = static_cast<std::size_t>(((12U * 16U) * 256U + (13U * 16U)) * 4U);
     EXPECT_GT(atlas.pixels[px + 3U], 0U);
 }
+
+TEST(RendererTest, BuildsRainAndSnowWeatherMeshes) {
+    const auto dry = mc125::render::build_weather_mesh(0.0F, 64.0F, 0.0F, 100, 0.0F, false);
+    EXPECT_TRUE(dry.indices.empty());
+
+    const auto rain = mc125::render::build_weather_mesh(0.0F, 64.0F, 0.0F, 100, 1.0F, false);
+    EXPECT_EQ(rain.quad_count(), 120U);
+    EXPECT_GT(rain.vertices[0].b, rain.vertices[0].r);
+
+    const auto snow = mc125::render::build_weather_mesh(0.0F, 64.0F, 0.0F, 100, 1.0F, true);
+    EXPECT_EQ(snow.quad_count(), 120U);
+    EXPECT_GE(snow.vertices[0].r, 240U);
+}
