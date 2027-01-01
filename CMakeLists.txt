@@ -9,6 +9,7 @@ option(MC125_SANITIZE "Enable AddressSanitizer and UndefinedBehaviorSanitizer" O
 option(MC125_BUILD_TESTS "Build GoogleTest unit and golden-binary tests" ON)
 option(MC125_ENABLE_GLFW "Enable GLFW windowing, OpenGL context, and keyboard/mouse input" ON)
 option(MC125_ENABLE_SDL3_GAMEPAD "Enable SDL3 strictly for gamepad/controller compatibility" OFF)
+option(MC125_ENABLE_SDL2 "Enable SDL2 KMSDRM/EGL windowing and GameController backend (R36S/PortMaster)" OFF)
 option(MC125_ENABLE_OPENAL "Enable OpenAL audio output backend" ON)
 option(MC125_ENABLE_VORBIS "Enable libvorbisfile OGG decoding" ON)
 option(MC125_USE_GLES "Target OpenGL ES 3.0 shaders for ARM/RK3326 handhelds (e.g. R36S)" OFF)
@@ -171,6 +172,7 @@ target_link_libraries(mc125_render
 add_library(mc125_platform STATIC
     src/input/gamepad_sdl3.cpp
     src/platform/glfw_window.cpp
+    src/platform/sdl_window.cpp
 )
 target_include_directories(mc125_platform PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
 target_link_libraries(mc125_platform PRIVATE mc125_compiler_flags)
@@ -188,6 +190,12 @@ if(MC125_ENABLE_SDL3_GAMEPAD)
     find_package(SDL3 REQUIRED)
     target_compile_definitions(mc125_platform PUBLIC MC125_HAVE_SDL3)
     target_link_libraries(mc125_platform PUBLIC SDL3::SDL3)
+endif()
+
+if(MC125_ENABLE_SDL2)
+    find_package(SDL2 REQUIRED)
+    target_compile_definitions(mc125_platform PUBLIC MC125_HAVE_SDL2)
+    target_link_libraries(mc125_platform PUBLIC SDL2::SDL2)
 endif()
 
 # Module: client-net + CLI
@@ -255,6 +263,7 @@ if(MC125_BUILD_TESTS)
         tests/render/test_mob_models.cpp
         tests/render/test_ui_mesh.cpp
         tests/input/test_input_state.cpp
+        tests/input/test_sdl_window.cpp
     )
     target_link_libraries(mc125_tests
         PRIVATE

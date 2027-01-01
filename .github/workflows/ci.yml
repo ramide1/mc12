@@ -26,10 +26,15 @@ jobs:
       - name: Install dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y cmake ninja-build pkg-config zlib1g-dev libgtest-dev libglfw3-dev libgl1-mesa-dev libopenal-dev libvorbis-dev python3
+          sudo apt-get install -y cmake ninja-build pkg-config zlib1g-dev libgtest-dev libglfw3-dev libgl1-mesa-dev libopenal-dev libvorbis-dev ccache python3
+
+      - name: Setup ccache
+        uses: hendrikmuhs/ccache-action@v1.2
+        with:
+          key: linux-${{ matrix.arch }}
 
       - name: Configure (Debug + ASan/UBSan, Graphics + Audio)
-        run: cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DMC125_SANITIZE=ON
+        run: cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DMC125_SANITIZE=ON -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
 
       - name: Build (Debug)
         run: cmake --build build --parallel
@@ -45,7 +50,7 @@ jobs:
 
       - name: Build (Release for artifact)
         run: |
-          cmake -B build-release -G Ninja -DCMAKE_BUILD_TYPE=Release -DMC125_SANITIZE=OFF -DMC125_BUILD_TESTS=OFF
+          cmake -B build-release -G Ninja -DCMAKE_BUILD_TYPE=Release -DMC125_SANITIZE=OFF -DMC125_BUILD_TESTS=OFF -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
           cmake --build build-release --target mc125_client --parallel
 
       - name: Stage Linux artifact
@@ -81,6 +86,7 @@ jobs:
               mingw-w64-ucrt-x86_64-glfw
               mingw-w64-ucrt-x86_64-openal
               mingw-w64-ucrt-x86_64-libvorbis
+              mingw-w64-ucrt-x86_64-ccache
               mingw-w64-ucrt-x86_64-python
           - arch: arm64
             runner: windows-11-arm
@@ -95,6 +101,7 @@ jobs:
               mingw-w64-clang-aarch64-glfw
               mingw-w64-clang-aarch64-openal
               mingw-w64-clang-aarch64-libvorbis
+              mingw-w64-clang-aarch64-ccache
               mingw-w64-clang-aarch64-python
 
     defaults:
@@ -112,8 +119,13 @@ jobs:
           update: true
           install: ${{ matrix.packages }}
 
+      - name: Setup ccache
+        uses: hendrikmuhs/ccache-action@v1.2
+        with:
+          key: windows-${{ matrix.arch }}
+
       - name: Configure (Release, Graphics + Audio)
-        run: cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+        run: cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
 
       - name: Build
         run: cmake --build build --parallel
@@ -151,10 +163,15 @@ jobs:
       - name: Install dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y cmake ninja-build pkg-config zlib1g-dev libgtest-dev libglfw3-dev libgl1-mesa-dev libgles2-mesa-dev libopenal-dev libvorbis-dev python3 zip
+          sudo apt-get install -y cmake ninja-build pkg-config zlib1g-dev libgtest-dev libglfw3-dev libgl1-mesa-dev libgles2-mesa-dev libopenal-dev libvorbis-dev libsdl2-dev ccache python3 zip
+
+      - name: Setup ccache
+        uses: hendrikmuhs/ccache-action@v1.2
+        with:
+          key: r36s-arm64-gles
 
       - name: Configure (Release, GL ES 3.0 shaders)
-        run: cmake -B build-r36s -G Ninja -DCMAKE_BUILD_TYPE=Release -DMC125_USE_GLES=ON -DMC125_SANITIZE=OFF
+        run: cmake -B build-r36s -G Ninja -DCMAKE_BUILD_TYPE=Release -DMC125_USE_GLES=ON -DMC125_ENABLE_SDL2=ON -DMC125_SANITIZE=OFF -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
 
       - name: Build
         run: cmake --build build-r36s --parallel
