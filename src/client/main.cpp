@@ -1319,6 +1319,14 @@ int run_singleplayer(const std::string& world_dir, const play_options& opts) {
         sp_hud_vk.xp_level = xp_lvl;
         sp_hud_vk.xp_progress = xp_prog;
         sp_hud_vk.cursor_item_id = full_inv.cursor().empty() ? std::int16_t{-1} : full_inv.cursor().item_id;
+        sp_hud_vk.cursor_x = input.cursor_x;
+        sp_hud_vk.cursor_y = input.cursor_y;
+        for (std::size_t mi = 0U; mi < 27U; ++mi) {
+            sp_hud_vk.main_item_id[mi] = full_inv.at(mi).empty() ? std::int16_t{-1} : full_inv.at(mi).item_id;
+        }
+        for (std::size_t ai = 0U; ai < 4U; ++ai) {
+            sp_hud_vk.armor_item_id[ai] = full_inv.armor_at(ai).empty() ? std::int16_t{-1} : full_inv.armor_at(ai).item_id;
+        }
         sp_hud_vk.station_open = (station_mode != 0U);
         sp_hud_vk.station_grid_size = station_mode;
         if (use_vk) {
@@ -1350,6 +1358,14 @@ int run_singleplayer(const std::string& world_dir, const play_options& opts) {
         hud_st.xp_level = xp_lvl;
         hud_st.xp_progress = xp_prog;
         hud_st.cursor_item_id = full_inv.cursor().empty() ? std::int16_t{-1} : full_inv.cursor().item_id;
+        hud_st.cursor_x = input.cursor_x;
+        hud_st.cursor_y = input.cursor_y;
+        for (std::size_t mi = 0U; mi < 27U; ++mi) {
+            hud_st.main_item_id[mi] = full_inv.at(mi).empty() ? std::int16_t{-1} : full_inv.at(mi).item_id;
+        }
+        for (std::size_t ai = 0U; ai < 4U; ++ai) {
+            hud_st.armor_item_id[ai] = full_inv.armor_at(ai).empty() ? std::int16_t{-1} : full_inv.armor_at(ai).item_id;
+        }
         hud_st.station_open = (station_mode != 0U);
         sound.set_listener(static_cast<float>(player.x), static_cast<float>(player.y + 1.62), static_cast<float>(player.z), cam_yaw, cam_pitch);
         (void)sound.flush();

@@ -353,3 +353,17 @@ TEST(RendererTest, BuildsRainAndSnowWeatherMeshes) {
     EXPECT_EQ(snow.quad_count(), 120U);
     EXPECT_GE(snow.vertices[0].r, 240U);
 }
+
+TEST(RendererTest, DrawsInventoryMainArmorAndCursorItemIcons) {
+    mc125::render::hud_state hud;
+    hud.station_open = true;
+    hud.station_grid_size = 2U;
+    hud.main_item_id[0] = 1;    // stone
+    hud.armor_item_id[1] = 20;  // block ID sample for icon quad test
+    hud.cursor_item_id = 4;     // cobblestone
+    hud.cursor_x = 320.0F;
+    hud.cursor_y = 240.0F;
+
+    const auto mesh = mc125::render::build_hud_icon_mesh(800, 600, hud);
+    EXPECT_EQ(mesh.quad_count(), 3U);
+}

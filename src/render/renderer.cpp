@@ -1624,6 +1624,56 @@ chunk_mesh build_hud_icon_mesh(int width, int height, const hud_state& hud) {
         out.indices.push_back(base + 2U);
         out.indices.push_back(base + 3U);
     }
+
+    auto push_item_quad = [&](std::int16_t item_id, float sx0, float sy0, float sz) {
+        if (item_id <= 0 || item_id > 255) return;
+        const std::uint8_t tile = terrain_tile_index(static_cast<std::uint16_t>(item_id), block_face::pos_z);
+        const float u0 = static_cast<float>(tile % 16U) * tile_step;
+        const float v0 = static_cast<float>(tile / 16U) * tile_step;
+        const float u1 = u0 + tile_step;
+        const float v1 = v0 + tile_step;
+        const float sx1 = sx0 + sz;
+        const float sy1 = sy0 + sz;
+        const std::uint32_t base = static_cast<std::uint32_t>(out.vertices.size());
+        out.vertices.push_back(chunk_vertex{to_ndc_x(sx0), to_ndc_y(sy0), 0.0F, u0, v1, 0, 15, 255});
+        out.vertices.push_back(chunk_vertex{to_ndc_x(sx1), to_ndc_y(sy0), 0.0F, u1, v1, 0, 15, 255});
+        out.vertices.push_back(chunk_vertex{to_ndc_x(sx1), to_ndc_y(sy1), 0.0F, u1, v0, 0, 15, 255});
+        out.vertices.push_back(chunk_vertex{to_ndc_x(sx0), to_ndc_y(sy1), 0.0F, u0, v0, 0, 15, 255});
+        out.indices.push_back(base);
+        out.indices.push_back(base + 1U);
+        out.indices.push_back(base + 2U);
+        out.indices.push_back(base);
+        out.indices.push_back(base + 2U);
+        out.indices.push_back(base + 3U);
+    };
+
+    if (hud.station_open && hud.station_grid_size == 2U) {
+        constexpr float scale = 2.0F;
+        constexpr float pw = 176.0F * scale;
+        constexpr float ph = 166.0F * scale;
+        const float px0 = (fw - pw) * 0.5F;
+        const float py0 = (fh - ph) * 0.5F;
+        for (std::size_t row = 0U; row < 3U; ++row) {
+            for (std::size_t col = 0U; col < 9U; ++col) {
+                const std::int16_t mid = hud.main_item_id[row * 9U + col];
+                const float lx = (7.0F + static_cast<float>(col) * 18.0F + 2.0F) * scale;
+                const float ly_top = (83.0F + static_cast<float>(row) * 18.0F + 2.0F) * scale;
+                const float sy0 = py0 + ph - ly_top - (14.0F * scale);
+                push_item_quad(mid, px0 + lx, sy0, 14.0F * scale);
+            }
+        }
+        for (std::size_t a = 0U; a < 4U; ++a) {
+            const float lx = (7.0F + 2.0F) * scale;
+            const float ly_top = (7.0F + static_cast<float>(a) * 18.0F + 2.0F) * scale;
+            const float sy0 = py0 + ph - ly_top - (14.0F * scale);
+            push_item_quad(hud.armor_item_id[a], px0 + lx, sy0, 14.0F * scale);
+        }
+        if (hud.cursor_item_id > 0) {
+            const float cx = hud.cursor_x - 14.0F;
+            const float cy = (fh - hud.cursor_y) - 14.0F;
+            push_item_quad(hud.cursor_item_id, cx, cy, 28.0F);
+        }
+    }
     return out;
 }
 
