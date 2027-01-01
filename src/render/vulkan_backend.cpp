@@ -1286,6 +1286,7 @@ void vulkan_render_backend::render_world(int width, int height, const camera& ca
     }
 #else
     (void)cam;
+    (void)total_verts;
 #endif
 }
 
