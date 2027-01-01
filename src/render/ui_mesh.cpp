@@ -35,40 +35,40 @@ void merge_mesh(chunk_mesh& dst, const chunk_mesh& src) {
 
 }  // namespace
 
-chunk_mesh build_menu_overlay_mesh(const ui::screen_manager& screens,
-                                   const std::vector<ui::ui_button>& buttons,
-                                   float viewport_w,
-                                   float viewport_h) {
-    chunk_mesh mesh;
+ui_overlay_layers build_menu_overlay_layers(const ui::screen_manager& screens,
+                                            const std::vector<ui::ui_button>& buttons,
+                                            float viewport_w,
+                                            float viewport_h) {
+    ui_overlay_layers layers;
     if (screens.captures_cursor()) {
-        return mesh;
+        return layers;
     }
 
     // Translucent dark backdrop (red-tinted on death screen like vanilla MC 1.2.5).
     if (screens.current() == ui::screen_kind::dead) {
-        append_rect(mesh, 0.0F, 0.0F, viewport_w, viewport_h, 110U, 20U, 20U, 140U);
-    } else {
-        append_rect(mesh, 0.0F, 0.0F, viewport_w, viewport_h, 16U, 16U, 16U, 160U);
+        append_rect(layers.background, 0.0F, 0.0F, viewport_w, viewport_h, 110U, 20U, 20U, 140U);
+    } else if (screens.current() != ui::screen_kind::title) {
+        append_rect(layers.background, 0.0F, 0.0F, viewport_w, viewport_h, 16U, 16U, 16U, 160U);
     }
 
     for (const auto& btn : buttons) {
         // Button border + interior fill.
-        append_rect(mesh, btn.x - 1.0F, btn.y - 1.0F, btn.width + 2.0F, btn.height + 2.0F, 20U, 20U, 20U, 230U);
-        append_rect(mesh, btn.x, btn.y, btn.width, btn.height, 112U, 112U, 112U, 235U);
+        append_rect(layers.background, btn.x - 1.0F, btn.y - 1.0F, btn.width + 2.0F, btn.height + 2.0F, 20U, 20U, 20U, 230U);
+        append_rect(layers.background, btn.x, btn.y, btn.width, btn.height, 112U, 112U, 112U, 235U);
 
         const float text_w = measure_text_width(btn.label, 1.5F);
         const float tx = btn.x + (btn.width - text_w) * 0.5F;
         const float ty = btn.y + (btn.height - 12.0F) * 0.5F;
-        merge_mesh(mesh, build_text_mesh(btn.label, tx, ty, 1.5F, 255U, 255U, 255U, 255U));
+        merge_mesh(layers.text, build_text_mesh(btn.label, tx, ty, 1.5F, 255U, 255U, 255U, 255U));
     }
-    return mesh;
+    return layers;
 }
 
-chunk_mesh build_chat_overlay_mesh(const ui::chat_manager& chat,
-                                   const ui::chat_input& input,
-                                   float viewport_w,
-                                   float viewport_h) {
-    chunk_mesh mesh;
+ui_overlay_layers build_chat_overlay_layers(const ui::chat_manager& chat,
+                                            const ui::chat_input& input,
+                                            float viewport_w,
+                                            float viewport_h) {
+    ui_overlay_layers layers;
     const auto& hist = chat.history();
     const std::size_t visible = std::min<std::size_t>(hist.size(), 10U);
     const float line_h = 14.0F;
@@ -76,20 +76,38 @@ chunk_mesh build_chat_overlay_mesh(const ui::chat_manager& chat,
 
     if (visible > 0U) {
         const float bg_h = static_cast<float>(visible) * line_h + 4.0F;
-        append_rect(mesh, 4.0F, base_y - bg_h, std::min(viewport_w - 8.0F, 360.0F), bg_h, 0U, 0U, 0U, 110U);
+        append_rect(layers.background, 4.0F, base_y - bg_h, std::min(viewport_w - 8.0F, 360.0F), bg_h, 0U, 0U, 0U, 110U);
         for (std::size_t i = 0; i < visible; ++i) {
             const std::string& line = hist[hist.size() - 1U - i];
             const float ly = base_y - static_cast<float>(i + 1U) * line_h;
-            merge_mesh(mesh, build_text_mesh(line, 8.0F, ly, 1.25F, 240U, 240U, 240U, 255U));
+            merge_mesh(layers.text, build_text_mesh(line, 8.0F, ly, 1.25F, 240U, 240U, 240U, 255U));
         }
     }
 
     if (input.is_open()) {
-        append_rect(mesh, 4.0F, viewport_h - 24.0F, viewport_w - 8.0F, 18.0F, 0U, 0U, 0U, 165U);
+        append_rect(layers.background, 4.0F, viewport_h - 24.0F, viewport_w - 8.0F, 18.0F, 0U, 0U, 0U, 165U);
         const std::string prompt = input.text() + "_";
-        merge_mesh(mesh, build_text_mesh(prompt, 8.0F, viewport_h - 20.0F, 1.25F, 255U, 255U, 255U, 255U));
+        merge_mesh(layers.text, build_text_mesh(prompt, 8.0F, viewport_h - 20.0F, 1.25F, 255U, 255U, 255U, 255U));
     }
-    return mesh;
+    return layers;
+}
+
+chunk_mesh build_menu_overlay_mesh(const ui::screen_manager& screens,
+                                   const std::vector<ui::ui_button>& buttons,
+                                   float viewport_w,
+                                   float viewport_h) {
+    ui_overlay_layers layers = build_menu_overlay_layers(screens, buttons, viewport_w, viewport_h);
+    merge_mesh(layers.background, layers.text);
+    return layers.background;
+}
+
+chunk_mesh build_chat_overlay_mesh(const ui::chat_manager& chat,
+                                   const ui::chat_input& input,
+                                   float viewport_w,
+                                   float viewport_h) {
+    ui_overlay_layers layers = build_chat_overlay_layers(chat, input, viewport_w, viewport_h);
+    merge_mesh(layers.background, layers.text);
+    return layers.background;
 }
 
 }  // namespace mc125::render

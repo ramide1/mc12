@@ -323,6 +323,12 @@ bool setup_visual_renderer(app_window& window,
             if (r.load_font_from_zip(*archive)) {
                 std::cout << "Loaded font/default.png\n";
             }
+            if (r.load_ui_background_from_zip(*archive)) {
+                std::cout << "Loaded gui/background.png\n";
+            }
+            if (r.load_title_logo_from_zip(*archive)) {
+                std::cout << "Loaded title/mclogo.png\n";
+            }
         }
     }
     return true;
@@ -1106,16 +1112,16 @@ int run_singleplayer(const std::string& world_dir, const play_options& opts) {
         hud_st.station_open = (station_mode != 0U);
         sound.set_listener(static_cast<float>(player.x), static_cast<float>(player.y + 1.62), static_cast<float>(player.z), cam_yaw, cam_pitch);
         (void)sound.flush();
-        mc125::render::chunk_mesh menu_overlay;
+        mc125::render::ui_overlay_layers menu_layers;
         if (!screens.captures_cursor()) {
             const auto btns = mc125::ui::layout_screen_buttons(
                 screens.current(), static_cast<float>(opts.width), static_cast<float>(opts.height));
-            menu_overlay = mc125::render::build_menu_overlay_mesh(
+            menu_layers = mc125::render::build_menu_overlay_layers(
                 screens, btns, static_cast<float>(opts.width), static_cast<float>(opts.height));
         }
-        mc125::render::chunk_mesh chat_overlay;
+        mc125::render::ui_overlay_layers chat_layers;
         if (chat_in.is_open() || chat_log.size() > 0U) {
-            chat_overlay = mc125::render::build_chat_overlay_mesh(
+            chat_layers = mc125::render::build_chat_overlay_layers(
                 chat_log, chat_in, static_cast<float>(opts.width), static_cast<float>(opts.height));
         }
         hud_st.station_grid_size = station_mode;
@@ -1129,11 +1135,23 @@ int run_singleplayer(const std::string& world_dir, const play_options& opts) {
             }
         }
         r.render_hud(opts.width, opts.height, hud_st);
-        if (!menu_overlay.indices.empty()) {
-            r.render_overlay(opts.width, opts.height, menu_overlay);
+        if (!screens.captures_cursor()) {
+            if (screens.current() == mc125::ui::screen_kind::title) {
+                r.render_title_backdrop(opts.width, opts.height);
+                r.render_title_logo(opts.width, opts.height);
+            }
+            if (!menu_layers.background.indices.empty()) {
+                r.render_overlay(opts.width, opts.height, menu_layers.background, false);
+            }
+            if (!menu_layers.text.indices.empty()) {
+                r.render_overlay(opts.width, opts.height, menu_layers.text, true);
+            }
         }
-        if (!chat_overlay.indices.empty()) {
-            r.render_overlay(opts.width, opts.height, chat_overlay);
+        if (!chat_layers.background.indices.empty()) {
+            r.render_overlay(opts.width, opts.height, chat_layers.background, false);
+        }
+        if (!chat_layers.text.indices.empty()) {
+            r.render_overlay(opts.width, opts.height, chat_layers.text, true);
         }
         window.swap_buffers();
         if (!window.is_focused()) {

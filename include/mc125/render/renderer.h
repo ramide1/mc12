@@ -101,6 +101,10 @@ public:
     [[nodiscard]] bool load_terrain_from_zip(const assets::zip_reader& archive);
     [[nodiscard]] bool upload_font_texture(const assets::image_rgba8& image) noexcept;
     [[nodiscard]] bool load_font_from_zip(const assets::zip_reader& archive);
+    [[nodiscard]] bool upload_ui_background_texture(const assets::image_rgba8& image) noexcept;
+    [[nodiscard]] bool load_ui_background_from_zip(const assets::zip_reader& archive);
+    [[nodiscard]] bool upload_title_logo_texture(const assets::image_rgba8& image) noexcept;
+    [[nodiscard]] bool load_title_logo_from_zip(const assets::zip_reader& archive);
     void release_textures() noexcept;
     void release_resources() noexcept;
 
@@ -121,12 +125,16 @@ public:
     // Draws an untextured 2D NDC overlay mesh (menu, chat, buttons) on top of the frame.
     void render_overlay(int width, int height, const chunk_mesh& overlay,
                         bool use_font_texture = false) noexcept;
+    void render_title_backdrop(int width, int height) noexcept;
+    void render_title_logo(int width, int height) noexcept;
 
     [[nodiscard]] gl_backend active_backend() const noexcept { return backend_; }
     [[nodiscard]] std::size_t last_draw_vertices() const noexcept { return last_draw_vertices_; }
     [[nodiscard]] std::size_t last_hud_vertices() const noexcept { return last_hud_vertices_; }
     [[nodiscard]] bool has_terrain_texture() const noexcept { return has_terrain_texture_; }
     [[nodiscard]] bool has_font_texture() const noexcept { return has_font_texture_; }
+    [[nodiscard]] bool has_ui_background_texture() const noexcept { return has_ui_bg_texture_; }
+    [[nodiscard]] bool has_title_logo_texture() const noexcept { return has_title_logo_texture_; }
     [[nodiscard]] std::uint32_t terrain_width() const noexcept { return terrain_width_; }
     [[nodiscard]] std::uint32_t terrain_height() const noexcept { return terrain_height_; }
     [[nodiscard]] bool core_pipeline_ready() const noexcept { return core_pipeline_ready_; }
@@ -148,6 +156,12 @@ private:
     std::uint32_t terrain_tex_id_{0};
     bool has_font_texture_{false};
     std::uint32_t font_tex_id_{0};
+    bool has_ui_bg_texture_{false};
+    std::uint32_t ui_bg_tex_id_{0};
+    bool has_title_logo_texture_{false};
+    std::uint32_t title_logo_tex_id_{0};
+    std::uint32_t title_logo_width_{0};
+    std::uint32_t title_logo_height_{0};
     std::uint32_t core_program_id_{0};
     std::uint32_t core_vao_id_{0};
     std::uint32_t core_vbo_id_{0};

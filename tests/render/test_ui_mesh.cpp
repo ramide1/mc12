@@ -44,3 +44,11 @@ TEST(UiMeshTest, BuildsChatHistoryAndInputBarOverlay) {
     const auto mesh = build_chat_overlay_mesh(chat, input, 854.0F, 480.0F);
     EXPECT_GT(mesh.quad_count(), 4U);
 }
+
+TEST(UiMeshTest, SeparatesMenuBackgroundFromTextLayer) {
+    mc125::ui::screen_manager screens(mc125::ui::screen_kind::title);
+    const auto btns = mc125::ui::layout_screen_buttons(screens.current(), 1280.0F, 720.0F);
+    const auto layers = mc125::render::build_menu_overlay_layers(screens, btns, 1280.0F, 720.0F);
+    EXPECT_FALSE(layers.background.indices.empty());
+    EXPECT_FALSE(layers.text.indices.empty());
+}

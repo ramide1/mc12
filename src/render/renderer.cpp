@@ -323,6 +323,12 @@ renderer::renderer(renderer&& other) noexcept
       terrain_tex_id_(std::exchange(other.terrain_tex_id_, 0U)),
       has_font_texture_(std::exchange(other.has_font_texture_, false)),
       font_tex_id_(std::exchange(other.font_tex_id_, 0U)),
+      has_ui_bg_texture_(std::exchange(other.has_ui_bg_texture_, false)),
+      ui_bg_tex_id_(std::exchange(other.ui_bg_tex_id_, 0U)),
+      has_title_logo_texture_(std::exchange(other.has_title_logo_texture_, false)),
+      title_logo_tex_id_(std::exchange(other.title_logo_tex_id_, 0U)),
+      title_logo_width_(std::exchange(other.title_logo_width_, 0U)),
+      title_logo_height_(std::exchange(other.title_logo_height_, 0U)),
       core_program_id_(std::exchange(other.core_program_id_, 0U)),
       core_vao_id_(std::exchange(other.core_vao_id_, 0U)),
       core_vbo_id_(std::exchange(other.core_vbo_id_, 0U)),
@@ -349,6 +355,12 @@ renderer& renderer::operator=(renderer&& other) noexcept {
         terrain_tex_id_ = std::exchange(other.terrain_tex_id_, 0U);
         has_font_texture_ = std::exchange(other.has_font_texture_, false);
         font_tex_id_ = std::exchange(other.font_tex_id_, 0U);
+        has_ui_bg_texture_ = std::exchange(other.has_ui_bg_texture_, false);
+        ui_bg_tex_id_ = std::exchange(other.ui_bg_tex_id_, 0U);
+        has_title_logo_texture_ = std::exchange(other.has_title_logo_texture_, false);
+        title_logo_tex_id_ = std::exchange(other.title_logo_tex_id_, 0U);
+        title_logo_width_ = std::exchange(other.title_logo_width_, 0U);
+        title_logo_height_ = std::exchange(other.title_logo_height_, 0U);
         core_program_id_ = std::exchange(other.core_program_id_, 0U);
         core_vao_id_ = std::exchange(other.core_vao_id_, 0U);
         core_vbo_id_ = std::exchange(other.core_vbo_id_, 0U);
@@ -568,6 +580,93 @@ bool renderer::load_font_from_zip(const assets::zip_reader& archive) {
     return upload_font_texture(*atlas);
 }
 
+
+bool renderer::upload_ui_background_texture(const assets::image_rgba8& image) noexcept {
+    if (image.width == 0U || image.height == 0U || image.pixels.empty()) {
+        return false;
+    }
+    const std::size_t expected =
+        static_cast<std::size_t>(image.width) * static_cast<std::size_t>(image.height) * 4U;
+    if (image.pixels.size() < expected) {
+        return false;
+    }
+#ifdef MC125_HAVE_GLFW
+    if (glfwGetCurrentContext() != nullptr) {
+        auto tex_id = static_cast<GLuint>(ui_bg_tex_id_);
+        if (tex_id == 0U) {
+            glGenTextures(1, &tex_id);
+            ui_bg_tex_id_ = static_cast<std::uint32_t>(tex_id);
+        }
+        if (tex_id == 0U) {
+            return false;
+        }
+        glBindTexture(GL_TEXTURE_2D, tex_id);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT);
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA,
+                     static_cast<GLsizei>(image.width),
+                     static_cast<GLsizei>(image.height),
+                     0, GL_RGBA, GL_UNSIGNED_BYTE, image.pixels.data());
+    }
+#endif
+    has_ui_bg_texture_ = true;
+    return true;
+}
+
+bool renderer::load_ui_background_from_zip(const assets::zip_reader& archive) {
+    const auto img = assets::load_dirt_background(archive);
+    if (!img.has_value()) {
+        return false;
+    }
+    return upload_ui_background_texture(*img);
+}
+
+bool renderer::upload_title_logo_texture(const assets::image_rgba8& image) noexcept {
+    if (image.width == 0U || image.height == 0U || image.pixels.empty()) {
+        return false;
+    }
+    const std::size_t expected =
+        static_cast<std::size_t>(image.width) * static_cast<std::size_t>(image.height) * 4U;
+    if (image.pixels.size() < expected) {
+        return false;
+    }
+#ifdef MC125_HAVE_GLFW
+    if (glfwGetCurrentContext() != nullptr) {
+        auto tex_id = static_cast<GLuint>(title_logo_tex_id_);
+        if (tex_id == 0U) {
+            glGenTextures(1, &tex_id);
+            title_logo_tex_id_ = static_cast<std::uint32_t>(tex_id);
+        }
+        if (tex_id == 0U) {
+            return false;
+        }
+        glBindTexture(GL_TEXTURE_2D, tex_id);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA,
+                     static_cast<GLsizei>(image.width),
+                     static_cast<GLsizei>(image.height),
+                     0, GL_RGBA, GL_UNSIGNED_BYTE, image.pixels.data());
+    }
+#endif
+    title_logo_width_ = image.width;
+    title_logo_height_ = image.height;
+    has_title_logo_texture_ = true;
+    return true;
+}
+
+bool renderer::load_title_logo_from_zip(const assets::zip_reader& archive) {
+    const auto img = assets::load_title_logo(archive);
+    if (!img.has_value()) {
+        return false;
+    }
+    return upload_title_logo_texture(*img);
+}
+
 void renderer::release_textures() noexcept {
 #ifdef MC125_HAVE_GLFW
     if (terrain_tex_id_ != 0U) {
@@ -587,6 +686,26 @@ void renderer::release_textures() noexcept {
         font_tex_id_ = 0U;
     }
 #endif
+#ifdef MC125_HAVE_GLFW
+    if (ui_bg_tex_id_ != 0U) {
+        if (glfwGetCurrentContext() != nullptr) {
+            const auto id = static_cast<GLuint>(ui_bg_tex_id_);
+            glDeleteTextures(1, &id);
+        }
+        ui_bg_tex_id_ = 0U;
+    }
+    if (title_logo_tex_id_ != 0U) {
+        if (glfwGetCurrentContext() != nullptr) {
+            const auto id = static_cast<GLuint>(title_logo_tex_id_);
+            glDeleteTextures(1, &id);
+        }
+        title_logo_tex_id_ = 0U;
+    }
+#endif
+    has_ui_bg_texture_ = false;
+    has_title_logo_texture_ = false;
+    title_logo_width_ = 0U;
+    title_logo_height_ = 0U;
     has_font_texture_ = false;
     has_terrain_texture_ = false;
     terrain_width_ = 0U;
@@ -1292,6 +1411,111 @@ void renderer::render_overlay(int width, int height, const chunk_mesh& overlay, 
     }
     glDisable(GL_BLEND);
     glEnable(GL_DEPTH_TEST);
+#endif
+}
+
+
+void renderer::render_title_backdrop(int width, int height) noexcept {
+    if (backend_ == gl_backend::none || width <= 0 || height <= 0) {
+        return;
+    }
+#ifdef MC125_HAVE_GLFW
+    if (glfwGetCurrentContext() == nullptr) {
+        return;
+    }
+    const float w = static_cast<float>(width);
+    const float h = static_cast<float>(height);
+    const float u_rep = w / 64.0F;
+    const float v_rep = h / 64.0F;
+    const bool bind_bg = has_ui_bg_texture_ && ui_bg_tex_id_ != 0U;
+    chunk_mesh quad;
+    quad.vertices.push_back(chunk_vertex{0.0F, 0.0F, 0.0F, 0.0F,  0.0F,  15U, 15U, 255U, 72U, 72U, 72U, 255U});
+    quad.vertices.push_back(chunk_vertex{w,    0.0F, 0.0F, u_rep, 0.0F,  15U, 15U, 255U, 72U, 72U, 72U, 255U});
+    quad.vertices.push_back(chunk_vertex{w,    h,    0.0F, u_rep, v_rep, 15U, 15U, 255U, 72U, 72U, 72U, 255U});
+    quad.vertices.push_back(chunk_vertex{0.0F, h,    0.0F, 0.0F,  v_rep, 15U, 15U, 255U, 72U, 72U, 72U, 255U});
+    quad.indices = {0U, 1U, 2U, 0U, 2U, 3U};
+    if (backend_ == gl_backend::gl_3x_4x_core && core_pipeline_ready_) {
+        auto& gl = get_core_procs();
+        mat4 ortho{};
+        ortho[0] = 2.0F / w;
+        ortho[5] = -2.0F / h;
+        ortho[10] = -1.0F;
+        ortho[12] = -1.0F;
+        ortho[13] = 1.0F;
+        ortho[15] = 1.0F;
+        glDisable(GL_DEPTH_TEST);
+        glDisable(GL_CULL_FACE);
+        gl.use_program(static_cast<GLuint>(core_program_id_));
+        if (u_mvp_loc_ >= 0) gl.uniform_mat4(u_mvp_loc_, 1, GL_FALSE, ortho.data());
+        if (bind_bg) {
+            gl.active_texture(GL_TEXTURE0);
+            glBindTexture(GL_TEXTURE_2D, static_cast<GLuint>(ui_bg_tex_id_));
+            if (u_tex_loc_ >= 0) gl.uniform_1i(u_tex_loc_, 0);
+        }
+        if (u_has_tex_loc_ >= 0) gl.uniform_1i(u_has_tex_loc_, bind_bg ? 1 : 0);
+        gl.bind_vertex_array(static_cast<GLuint>(core_vao_id_));
+        gl.bind_buffer(GL_ARRAY_BUFFER, static_cast<GLuint>(core_vbo_id_));
+        gl.buffer_data(GL_ARRAY_BUFFER, static_cast<std::ptrdiff_t>(quad.vertices.size() * sizeof(chunk_vertex)), quad.vertices.data(), GL_DYNAMIC_DRAW);
+        gl.bind_buffer(GL_ELEMENT_ARRAY_BUFFER, static_cast<GLuint>(core_ebo_id_));
+        gl.buffer_data(GL_ELEMENT_ARRAY_BUFFER, static_cast<std::ptrdiff_t>(quad.indices.size() * sizeof(std::uint32_t)), quad.indices.data(), GL_DYNAMIC_DRAW);
+        glDrawElements(GL_TRIANGLES, static_cast<GLsizei>(quad.indices.size()), GL_UNSIGNED_INT, nullptr);
+        gl.bind_vertex_array(0U);
+        gl.use_program(0U);
+        glEnable(GL_DEPTH_TEST);
+    }
+#endif
+}
+
+void renderer::render_title_logo(int width, int height) noexcept {
+    if (backend_ == gl_backend::none || !has_title_logo_texture_ || width <= 0 || height <= 0) {
+        return;
+    }
+#ifdef MC125_HAVE_GLFW
+    if (glfwGetCurrentContext() == nullptr || title_logo_tex_id_ == 0U) {
+        return;
+    }
+    const float w = static_cast<float>(width);
+    const float h = static_cast<float>(height);
+    const float logo_w = std::min(w * 0.6F, 548.0F);
+    const float logo_h = logo_w * 0.25F;
+    const float x0 = (w - logo_w) * 0.5F;
+    const float y0 = h * 0.08F;
+    chunk_mesh quad;
+    quad.vertices.push_back(chunk_vertex{x0,          y0,          0.0F, 0.0F, 0.0F, 15U, 15U, 255U, 255U, 255U, 255U, 255U});
+    quad.vertices.push_back(chunk_vertex{x0 + logo_w, y0,          0.0F, 1.0F, 0.0F, 15U, 15U, 255U, 255U, 255U, 255U, 255U});
+    quad.vertices.push_back(chunk_vertex{x0 + logo_w, y0 + logo_h, 0.0F, 1.0F, 1.0F, 15U, 15U, 255U, 255U, 255U, 255U, 255U});
+    quad.vertices.push_back(chunk_vertex{x0,          y0 + logo_h, 0.0F, 0.0F, 1.0F, 15U, 15U, 255U, 255U, 255U, 255U, 255U});
+    quad.indices = {0U, 1U, 2U, 0U, 2U, 3U};
+    if (backend_ == gl_backend::gl_3x_4x_core && core_pipeline_ready_) {
+        auto& gl = get_core_procs();
+        mat4 ortho{};
+        ortho[0] = 2.0F / w;
+        ortho[5] = -2.0F / h;
+        ortho[10] = -1.0F;
+        ortho[12] = -1.0F;
+        ortho[13] = 1.0F;
+        ortho[15] = 1.0F;
+        glDisable(GL_DEPTH_TEST);
+        glDisable(GL_CULL_FACE);
+        glEnable(GL_BLEND);
+        glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+        gl.use_program(static_cast<GLuint>(core_program_id_));
+        if (u_mvp_loc_ >= 0) gl.uniform_mat4(u_mvp_loc_, 1, GL_FALSE, ortho.data());
+        gl.active_texture(GL_TEXTURE0);
+        glBindTexture(GL_TEXTURE_2D, static_cast<GLuint>(title_logo_tex_id_));
+        if (u_tex_loc_ >= 0) gl.uniform_1i(u_tex_loc_, 0);
+        if (u_has_tex_loc_ >= 0) gl.uniform_1i(u_has_tex_loc_, 1);
+        gl.bind_vertex_array(static_cast<GLuint>(core_vao_id_));
+        gl.bind_buffer(GL_ARRAY_BUFFER, static_cast<GLuint>(core_vbo_id_));
+        gl.buffer_data(GL_ARRAY_BUFFER, static_cast<std::ptrdiff_t>(quad.vertices.size() * sizeof(chunk_vertex)), quad.vertices.data(), GL_DYNAMIC_DRAW);
+        gl.bind_buffer(GL_ELEMENT_ARRAY_BUFFER, static_cast<GLuint>(core_ebo_id_));
+        gl.buffer_data(GL_ELEMENT_ARRAY_BUFFER, static_cast<std::ptrdiff_t>(quad.indices.size() * sizeof(std::uint32_t)), quad.indices.data(), GL_DYNAMIC_DRAW);
+        glDrawElements(GL_TRIANGLES, static_cast<GLsizei>(quad.indices.size()), GL_UNSIGNED_INT, nullptr);
+        gl.bind_vertex_array(0U);
+        gl.use_program(0U);
+        glDisable(GL_BLEND);
+        glEnable(GL_DEPTH_TEST);
+    }
 #endif
 }
 
