@@ -277,6 +277,15 @@ std::uint8_t terrain_tile_index(std::uint16_t block_id, block_face face) noexcep
         case 20: return 49U;   // glass
         case 21: return 160U;  // lapis_ore
         case 22: return 144U;  // lapis_block
+        case 23:               // dispenser
+            if (face == block_face::pos_y || face == block_face::neg_y) return 62U;
+            return (face == block_face::pos_z) ? 46U : 45U;
+        case 25: return 74U;   // note_block
+        case 29:               // sticky_piston
+            return (face == block_face::pos_y) ? 106U : (face == block_face::neg_y ? 109U : 108U);
+        case 30: return 11U;   // web
+        case 33:               // piston
+            return (face == block_face::pos_y) ? 107U : (face == block_face::neg_y ? 109U : 108U);
         case 26:               // bed
             if (face == block_face::pos_y) return 134U;
             if (face == block_face::neg_y) return 4U;
@@ -312,7 +321,11 @@ std::uint8_t terrain_tile_index(std::uint16_t block_id, block_face face) noexcep
         case 48: return 36U;   // mossy_cobblestone
         case 49: return 37U;   // obsidian
         case 50: return 80U;   // torch
+        case 52: return 65U;   // mob_spawner
         case 53: return 4U;    // oak_stairs
+        case 54:               // chest
+            if (face == block_face::pos_y || face == block_face::neg_y) return 25U;
+            return (face == block_face::pos_z) ? 27U : 26U;
         case 56: return 50U;   // diamond_ore
         case 57: return 24U;   // diamond_block
         case 58:               // crafting_table
@@ -338,6 +351,7 @@ std::uint8_t terrain_tile_index(std::uint16_t block_id, block_face face) noexcep
             return 70U;
         case 82: return 72U;   // clay
         case 83: return 73U;   // sugar_cane
+        case 84: return (face == block_face::pos_y) ? 75U : 74U;  // jukebox
         case 85: return 4U;    // fence
         case 86:               // pumpkin
             if (face == block_face::pos_y || face == block_face::neg_y) return 102U;
@@ -351,10 +365,33 @@ std::uint8_t terrain_tile_index(std::uint16_t block_id, block_face face) noexcep
         case 93: return 131U;  // repeater_off
         case 94: return 147U;  // repeater_on
         case 96: return 84U;   // trapdoor
+        case 92:               // cake
+            if (face == block_face::pos_y) return 121U;
+            return (face == block_face::neg_y) ? 124U : 122U;
         case 98: return 54U;   // stonebrick
+        case 101: return 85U;  // iron_bars
+        case 102: return 49U;  // glass_pane
+        case 103:              // melon_block
+            return (face == block_face::pos_y || face == block_face::neg_y) ? 137U : 136U;
         case 106: return 143U; // vine
+        case 107: return 4U;   // fence_gate
+        case 108: return 7U;   // brick_stairs
+        case 109: return 54U;  // stone_brick_stairs
+        case 110:              // mycelium
+            if (face == block_face::pos_y) return 78U;
+            return (face == block_face::neg_y) ? 2U : 77U;
         case 111: return 76U;  // lily_pad
+        case 112: return 224U; // nether_brick
         case 113: return 224U; // nether_brick_fence
+        case 114: return 224U; // nether_brick_stairs
+        case 116:              // enchantment_table
+            if (face == block_face::pos_y) return 166U;
+            return (face == block_face::neg_y) ? 183U : 182U;
+        case 117: return 157U; // brewing_stand
+        case 118: return 154U; // cauldron
+        case 121: return 175U; // end_stone
+        case 123: return 211U; // redstone_lamp_off
+        case 124: return 212U; // redstone_lamp_on
         default: return 1U;
     }
 }

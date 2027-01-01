@@ -314,3 +314,11 @@ TEST(ChunkMesherTest, BuildsConnectedFencesTrapdoorsAndSortsTranslucents) {
     mc125::render::sort_translucent_mesh_back_to_front(tm, 0.5F, 0.5F, 0.0F);
     EXPECT_EQ(tm.indices[0], 4U);  // far quad drawn first
 }
+
+TEST(ChunkMesherTest, MapsExtendedVanillaBlockTiles) {
+    EXPECT_EQ(mc125::render::terrain_tile_index(54U, mc125::render::block_face::pos_z), 27U);
+    EXPECT_EQ(mc125::render::terrain_tile_index(110U, mc125::render::block_face::pos_y), 78U);
+    EXPECT_EQ(mc125::render::terrain_tile_index(112U, mc125::render::block_face::pos_y), 224U);
+    EXPECT_EQ(mc125::render::terrain_tile_index(121U, mc125::render::block_face::pos_y), 175U);
+    EXPECT_EQ(mc125::render::terrain_tile_index(124U, mc125::render::block_face::pos_z), 212U);
+}

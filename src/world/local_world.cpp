@@ -149,10 +149,15 @@ void local_world::generate_terrain_chunk(std::int32_t chunk_x, std::int32_t chun
         for (int lx = 0; lx < 16; ++lx) {
             const std::int32_t wx = ox + lx;
             const std::int32_t wz = oz + lz;
+            const std::uint8_t biome_id = sample_genlayer_biome(seed_, wx, wz);
             if (col_mut != nullptr) {
-                col_mut->biomes[static_cast<std::size_t>(lz * 16 + lx)] =
-                    sample_genlayer_biome(seed_, wx, wz);
+                col_mut->biomes[static_cast<std::size_t>(lz * 16 + lx)] = biome_id;
             }
+            const auto brule = get_biome_surface_rule(biome_id);
+            const bool hilly = (biome_id == 3U || biome_id == 13U || biome_id == 17U ||
+                                biome_id == 18U || biome_id == 19U || biome_id == 20U || biome_id == 22U);
+            const double base_h = (biome_id == 0U || biome_id == 10U) ? 46.0 : (hilly ? 68.0 : 56.0);
+            const double amp1 = hilly ? 22.0 : 14.0;
 
             const double n1 = value_noise_2d(seed_, static_cast<double>(wx) / 32.0,
                                              static_cast<double>(wz) / 32.0);
@@ -160,19 +165,22 @@ void local_world::generate_terrain_chunk(std::int32_t chunk_x, std::int32_t chun
                                              static_cast<double>(wx) / 12.0,
                                              static_cast<double>(wz) / 12.0);
             const int height = std::clamp(
-                static_cast<int>(56.0 + n1 * 14.0 + n2 * 5.0), 4, 120);
+                static_cast<int>(base_h + n1 * amp1 + n2 * 5.0), 4, 120);
 
             world_.apply_block_change(protocol::pkt_block_change{wx, 0, wz, 7, 0});  // bedrock
             for (int y = 1; y < height - 3; ++y) {
                 world_.apply_block_change(protocol::pkt_block_change{wx, static_cast<std::int8_t>(y), wz, 1, 0});  // stone
             }
-            const std::uint8_t top_block = (height <= sea_level) ? 12U : 2U;  // sand or grass
-            const std::uint8_t filler = (height <= sea_level) ? 12U : 3U;     // sand or dirt
+            const std::uint8_t top_block = (height <= sea_level) ? std::uint8_t{12U} : static_cast<std::uint8_t>(brule.top_block);
+            const std::uint8_t filler = (height <= sea_level) ? std::uint8_t{12U} : static_cast<std::uint8_t>(brule.filler_block);
             for (int y = std::max(1, height - 3); y < height; ++y) {
                 world_.apply_block_change(protocol::pkt_block_change{wx, static_cast<std::int8_t>(y), wz, static_cast<std::int8_t>(filler), 0});
             }
             world_.apply_block_change(protocol::pkt_block_change{wx, static_cast<std::int8_t>(height), wz, static_cast<std::int8_t>(top_block), 0});
 
+            if (height > sea_level && brule.snow_cover && height + 1 < 127) {
+                world_.apply_block_change(protocol::pkt_block_change{wx, static_cast<std::int8_t>(height + 1), wz, 78, 0});  // snow layer
+            }
             for (int y = height + 1; y <= sea_level; ++y) {
                 world_.apply_block_change(protocol::pkt_block_change{wx, static_cast<std::int8_t>(y), wz, 9, 0});  // still water
             }
