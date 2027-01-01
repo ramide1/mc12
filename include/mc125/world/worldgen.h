@@ -2,7 +2,9 @@
 
 #include "mc125/world/chunk.h"
 
+#include <cstddef>
 #include <cstdint>
+#include <string_view>
 
 namespace mc125::world {
 
@@ -23,6 +25,21 @@ struct biome_surface_rule {
                                            std::int32_t wx, std::int32_t wz) noexcept;
 
 // Returns surface block / cover / tree metadata rules for a vanilla biome ID.
+struct biome_info {
+    std::uint8_t id{0};
+    std::string_view name;
+    float temperature{0.5F};
+    float rainfall{0.5F};
+    float min_height{0.1F};
+    float max_height{0.3F};
+    bool has_rain{true};
+    bool has_snow{false};
+};
+
+[[nodiscard]] const biome_info& get_biome_info(std::uint8_t biome_id) noexcept;
+[[nodiscard]] bool is_valid_vanilla_biome_id(std::uint8_t biome_id) noexcept;
+[[nodiscard]] std::size_t vanilla_biome_count() noexcept;
+
 [[nodiscard]] biome_surface_rule get_biome_surface_rule(std::uint8_t biome_id) noexcept;
 
 // Smooth 3D value noise in [0, 1] for cave/terrain carving.

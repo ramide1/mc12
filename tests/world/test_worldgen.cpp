@@ -130,3 +130,26 @@ TEST(WorldgenTest, GeneratesVillageMineshaftAndStronghold) {
     EXPECT_EQ(w.get_block_id(-4, 36, -1), 47U);  // bookshelf
     EXPECT_EQ(w.get_block_id(11, 36, -2), 120U); // end portal frame
 }
+
+TEST(WorldgenTest, CoversAll23VanillaBiomes) {
+    using namespace mc125::world;
+    EXPECT_EQ(vanilla_biome_count(), 23U);
+    for (std::uint8_t id = 0; id <= 22; ++id) {
+        EXPECT_TRUE(is_valid_vanilla_biome_id(id));
+        const auto& b = get_biome_info(id);
+        EXPECT_EQ(b.id, id);
+        EXPECT_FALSE(b.name.empty());
+    }
+    EXPECT_FALSE(is_valid_vanilla_biome_id(23));
+
+    EXPECT_EQ(get_biome_info(8).name, "hell");
+    EXPECT_FALSE(get_biome_info(8).has_rain);
+    EXPECT_EQ(get_biome_surface_rule(8).top_block, 87U);
+
+    EXPECT_EQ(get_biome_info(9).name, "sky");
+    EXPECT_FALSE(get_biome_info(9).has_rain);
+    EXPECT_EQ(get_biome_surface_rule(9).top_block, 121U);
+
+    EXPECT_EQ(get_biome_info(20).name, "extreme_hills_edge");
+    EXPECT_EQ(get_biome_surface_rule(20).top_block, 2U);
+}

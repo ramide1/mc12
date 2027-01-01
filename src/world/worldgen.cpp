@@ -1,4 +1,5 @@
 #include "mc125/world/worldgen.h"
+#include <array>
 
 #include "mc125/rng/java_random.h"
 
@@ -165,6 +166,51 @@ std::uint8_t sample_biome_id(std::int64_t seed,
     return 1U;                     // plains
 }
 
+namespace {
+
+constexpr std::array<biome_info, 23> k_vanilla_biomes{{
+    { 0, "ocean",                 0.5F,  0.5F, -1.0F, 0.4F, true,  false},
+    { 1, "plains",                0.8F,  0.4F,  0.1F, 0.3F, true,  false},
+    { 2, "desert",                2.0F,  0.0F,  0.1F, 0.2F, false, false},
+    { 3, "extreme_hills",         0.2F,  0.3F,  0.2F, 1.3F, true,  false},
+    { 4, "forest",                0.7F,  0.8F,  0.1F, 0.3F, true,  false},
+    { 5, "taiga",                 0.05F, 0.8F,  0.1F, 0.4F, true,  true},
+    { 6, "swampland",             0.8F,  0.9F, -0.2F, 0.1F, true,  false},
+    { 7, "river",                 0.5F,  0.5F, -0.5F, 0.0F, true,  false},
+    { 8, "hell",                  2.0F,  0.0F,  0.1F, 0.3F, false, false},
+    { 9, "sky",                   0.5F,  0.5F,  0.1F, 0.3F, false, false},
+    {10, "frozen_ocean",          0.0F,  0.5F, -1.0F, 0.5F, true,  true},
+    {11, "frozen_river",          0.0F,  0.5F, -0.5F, 0.0F, true,  true},
+    {12, "ice_plains",            0.0F,  0.5F,  0.1F, 0.3F, true,  true},
+    {13, "ice_mountains",         0.0F,  0.5F,  0.2F, 1.2F, true,  true},
+    {14, "mushroom_island",       0.9F,  1.0F,  0.2F, 1.0F, true,  false},
+    {15, "mushroom_island_shore", 0.9F,  1.0F, -1.0F, 0.1F, true,  false},
+    {16, "beach",                 0.8F,  0.4F,  0.0F, 0.1F, true,  false},
+    {17, "desert_hills",          2.0F,  0.0F,  0.2F, 0.7F, false, false},
+    {18, "forest_hills",          0.7F,  0.8F,  0.2F, 0.6F, true,  false},
+    {19, "taiga_hills",           0.05F, 0.8F,  0.2F, 0.7F, true,  true},
+    {20, "extreme_hills_edge",    0.2F,  0.3F,  0.2F, 0.8F, true,  false},
+    {21, "jungle",                1.2F,  0.9F,  0.2F, 0.4F, true,  false},
+    {22, "jungle_hills",          1.2F,  0.9F,  1.8F, 0.2F, true,  false},
+}};
+
+}  // namespace
+
+const biome_info& get_biome_info(std::uint8_t biome_id) noexcept {
+    if (biome_id < k_vanilla_biomes.size()) {
+        return k_vanilla_biomes[biome_id];
+    }
+    return k_vanilla_biomes[0];
+}
+
+bool is_valid_vanilla_biome_id(std::uint8_t biome_id) noexcept {
+    return biome_id < k_vanilla_biomes.size();
+}
+
+std::size_t vanilla_biome_count() noexcept {
+    return k_vanilla_biomes.size();
+}
+
 biome_surface_rule get_biome_surface_rule(std::uint8_t biome_id) noexcept {
     biome_surface_rule r;
     switch (biome_id) {
@@ -204,6 +250,18 @@ biome_surface_rule get_biome_surface_rule(std::uint8_t biome_id) noexcept {
         case 14U:  // mushroom_island
         case 15U:  // mushroom_island_shore
             r.top_block = 110U;    // mycelium
+            r.filler_block = 3U;
+            break;
+        case 8U:   // hell (nether)
+            r.top_block = 87U;     // netherrack
+            r.filler_block = 87U;
+            break;
+        case 9U:   // sky (end)
+            r.top_block = 121U;    // end stone
+            r.filler_block = 121U;
+            break;
+        case 20U:  // extreme_hills_edge
+            r.top_block = 2U;
             r.filler_block = 3U;
             break;
         case 21U:  // jungle
