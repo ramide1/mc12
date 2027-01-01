@@ -844,7 +844,9 @@ bool renderer::load_inventory_from_zip(const assets::zip_reader& archive) {
 bool renderer::update_lightmap_texture(std::int64_t world_time, float rain_strength) noexcept {
     std::int64_t mod = world_time % 24000LL;
     if (mod < 0) mod += 24000LL;
-    if (has_lightmap_texture_ && mod == cached_lightmap_time_mod_) {
+    const int rain_bucket = static_cast<int>(std::clamp(std::lround(rain_strength * 20.0F), 0L, 20L));
+    if (has_lightmap_texture_ && mod == cached_lightmap_time_mod_ &&
+        rain_bucket == cached_lightmap_rain_bucket_) {
         return true;
     }
     const assets::image_rgba8 img = build_lightmap_image(mod, rain_strength);
@@ -853,6 +855,7 @@ bool renderer::update_lightmap_texture(std::int64_t world_time, float rain_stren
     }
     has_lightmap_texture_ = true;
     cached_lightmap_time_mod_ = mod;
+    cached_lightmap_rain_bucket_ = rain_bucket;
     return true;
 }
 

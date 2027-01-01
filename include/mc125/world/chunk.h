@@ -32,6 +32,7 @@ struct chunk_section {
     void set_block_light(int x, int y, int z, std::uint8_t value) noexcept;
     [[nodiscard]] std::uint8_t get_sky_light(int x, int y, int z) const noexcept;
     void set_sky_light(int x, int y, int z, std::uint8_t value) noexcept;
+    [[nodiscard]] bool is_empty() const noexcept;
 
 private:
     static std::size_t block_index(int x, int y, int z) noexcept {

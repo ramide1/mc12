@@ -51,6 +51,19 @@ void chunk_section::write_nibble(
     }
 }
 
+
+bool chunk_section::is_empty() const noexcept {
+    if (has_add) {
+        for (const std::uint8_t v : add) {
+            if (v != 0U) return false;
+        }
+    }
+    for (const std::uint8_t v : blocks) {
+        if (v != 0U) return false;
+    }
+    return true;
+}
+
 std::uint16_t chunk_section::get_block_id(int x, int y, int z) const noexcept {
     const std::size_t idx = block_index(x, y, z);
     std::uint16_t id = blocks[idx];

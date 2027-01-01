@@ -249,6 +249,7 @@ private:
     bool has_lightmap_texture_{false};
     std::uint32_t lightmap_tex_id_{0};
     std::int64_t cached_lightmap_time_mod_{-1};
+    int cached_lightmap_rain_bucket_{-1};
     std::uint32_t core_program_id_{0};
     std::uint32_t core_vao_id_{0};
     std::uint32_t core_vbo_id_{0};
