@@ -46,6 +46,8 @@ public:
     // Advances projectiles by 1 game tick and resolves collisions against world & mobs.
     // Returns number of mobs hit during this tick.
     std::size_t tick(const world_cache& world, mob_manager& mobs);
+    // Resolves flying arrows colliding with player position; removes hitting arrows and returns damage.
+    std::int16_t check_player_hit(double px, double py, double pz, double radius = 0.65);
 
     [[nodiscard]] const std::vector<projectile>& all() const noexcept { return projectiles_; }
     [[nodiscard]] std::size_t size() const noexcept { return projectiles_.size(); }

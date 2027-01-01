@@ -40,3 +40,16 @@ TEST(ProjectilesTest, SpawnsThrowableKinds) {
     EXPECT_EQ(pm.all()[0].kind, projectile_kind::snowball);
     EXPECT_EQ(pm.all()[1].kind, projectile_kind::ender_pearl);
 }
+
+TEST(ProjectilesTest, ResolvesArrowHitAgainstPlayer) {
+    mc125::world::world_cache w;
+    w.apply_pre_chunk(mc125::protocol::pkt_pre_chunk{0, 0, true});
+    mc125::world::mob_manager mobs(1);
+    mc125::world::projectile_manager pm;
+    (void)pm.spawn_arrow(0.0, 0.9, 0.0, 0.0, 0.0, 0.0, 3);
+    for (int i = 0; i < 4; ++i) {
+        (void)pm.tick(w, mobs);
+    }
+    EXPECT_EQ(pm.check_player_hit(0.0, 0.0, 0.0, 1.0), 3);
+    EXPECT_TRUE(pm.empty());
+}

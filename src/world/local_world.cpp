@@ -234,6 +234,27 @@ void local_world::generate_terrain_chunk(std::int32_t chunk_x, std::int32_t chun
             (void)carve_cave_sphere(world_, cx, cy, cz, 3);
         }
     }
+
+    // Deterministic underground/surface vanilla structures.
+    if (tree_rng.next_int(16) == 0) {
+        generate_dungeon(world_, seed_, ox + 4, 14 + tree_rng.next_int(24), oz + 4);
+    }
+    if (tree_rng.next_int(24) == 0) {
+        generate_mineshaft(world_, seed_, ox + 2, 18 + tree_rng.next_int(18), oz + 2, 12);
+    }
+    if ((chunk_x % 16) == 0 && (chunk_z % 16) == 0 && (chunk_x != 0 || chunk_z != 0)) {
+        int surf_y = sea_level + 1;
+        for (int y = 110; y >= sea_level; --y) {
+            if (world_.get_block_id(ox + 8, y, oz + 8) != 0U) {
+                surf_y = y + 1;
+                break;
+            }
+        }
+        generate_village(world_, seed_, ox + 2, surf_y, oz + 2);
+    }
+    if (chunk_x == 32 && chunk_z == 32) {
+        generate_stronghold(world_, seed_, ox + 2, 24, oz + 2);
+    }
 }
 
 bool local_world::save_level_dat(const std::string& world_dir) const {

@@ -19,7 +19,8 @@ namespace mc125::world {
 [[nodiscard]] bool can_tool_harvest_block(std::int16_t held_item_id, std::uint16_t block_id) noexcept;
 
 // Returns break duration in seconds (negative value for unbreakable blocks).
-[[nodiscard]] float mining_break_seconds(std::uint16_t block_id, std::int16_t held_item_id) noexcept;
+[[nodiscard]] float mining_break_seconds(std::uint16_t block_id, std::int16_t held_item_id,
+                                         int efficiency_level = 0) noexcept;
 
 // Maps normalized break progress [0,1] to vanilla crack stage 0..9 (-1 if inactive).
 [[nodiscard]] int mining_crack_stage(float progress) noexcept;

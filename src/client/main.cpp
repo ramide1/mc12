@@ -1443,6 +1443,14 @@ int run_singleplayer(const std::string& world_dir, const play_options& opts) {
                     mc125::world::tick_minecart(cart, lw.world());
                 }
                 (void)projectiles.tick(lw.world(), mobs);
+                if (const auto arrow_dmg = projectiles.check_player_hit(player.x, player.y, player.z); arrow_dmg > 0) {
+                    const float dmg_mult = effects.damage_reduction_multiplier();
+                    const auto scaled = static_cast<std::int16_t>(
+                        std::max(0, static_cast<int>(std::lround(static_cast<float>(arrow_dmg) * dmg_mult))));
+                    if (scaled > 0 && vitals.apply_damage(scaled)) {
+                        sound.play(mc125::audio::sound_event::hurt);
+                    }
+                }
                 if (bobber_active) {
                     active_bobber.tick(lw.world(), sp_rng);
                 }

@@ -108,12 +108,16 @@ bool can_tool_harvest_block(std::int16_t held_item_id, std::uint16_t block_id) n
     }
 }
 
-float mining_break_seconds(std::uint16_t block_id, std::int16_t held_item_id) noexcept {
+float mining_break_seconds(std::uint16_t block_id, std::int16_t held_item_id,
+                           int efficiency_level) noexcept {
     const float h = block_hardness(block_id);
     if (h < 0.0F) return -1.0F;
     if (h == 0.0F) return 0.0F;
     const bool harvestable = can_tool_harvest_block(held_item_id, block_id);
-    const float speed = tool_mining_speed(held_item_id, block_id);
+    float speed = tool_mining_speed(held_item_id, block_id);
+    if (speed > 1.0F && efficiency_level > 0) {
+        speed += static_cast<float>(efficiency_level * efficiency_level + 1);
+    }
     return (h * (harvestable ? 1.5F : 5.0F)) / (speed > 0.0F ? speed : 1.0F);
 }
 

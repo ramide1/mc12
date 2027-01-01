@@ -112,4 +112,26 @@ std::size_t projectile_manager::tick(const world_cache& world, mob_manager& mobs
     return hits;
 }
 
+std::int16_t projectile_manager::check_player_hit(double px, double py, double pz, double radius) {
+    std::int16_t total_dmg = 0;
+    const double r_sq = radius * radius;
+    const double target_y = py + 0.9;
+    std::vector<projectile> kept;
+    kept.reserve(projectiles_.size());
+    for (const auto& p : projectiles_) {
+        if (!p.in_ground && p.kind == projectile_kind::arrow && p.age_ticks >= 3) {
+            const double dx = p.x - px;
+            const double dy = p.y - target_y;
+            const double dz = p.z - pz;
+            if ((dx * dx + dy * dy + dz * dz) <= r_sq) {
+                total_dmg = static_cast<std::int16_t>(total_dmg + p.damage);
+                continue;
+            }
+        }
+        kept.push_back(p);
+    }
+    projectiles_.swap(kept);
+    return total_dmg;
+}
+
 }  // namespace mc125::world

@@ -39,3 +39,9 @@ TEST(ToolsTest, ComputesHardnessHarvestabilityAndBreakDuration) {
     EXPECT_EQ(mining_crack_stage(0.5F), 5);
     EXPECT_EQ(mining_crack_stage(1.0F), 9);
 }
+
+TEST(ToolsTest, AppliesEfficiencyEnchantmentToBreakDuration) {
+    const float base_s = mining_break_seconds(1U, 278, 0);
+    const float eff5_s = mining_break_seconds(1U, 278, 5);
+    EXPECT_LT(eff5_s, base_s);
+}
