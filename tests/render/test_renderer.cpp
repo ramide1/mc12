@@ -314,3 +314,29 @@ TEST(RendererTest, BuildsDynamic16x16LightmapWithWarmBlockAndCoolNightSky) {
     EXPECT_TRUE(r.update_lightmap_texture(6000, 0.0F));
     EXPECT_TRUE(r.has_lightmap_texture());
 }
+
+TEST(RendererTest, ComputesFogParamsAndProceduralTextureFx) {
+    const mc125::render::sky_color sky{0.5F, 0.7F, 1.0F};
+    const auto air_fog = mc125::render::compute_fog_params(sky, 96.0F, false, false);
+    EXPECT_FLOAT_EQ(air_fog.end, 96.0F);
+    EXPECT_FLOAT_EQ(air_fog.start, 72.0F);
+
+    const auto water_fog = mc125::render::compute_fog_params(sky, 96.0F, true, false);
+    EXPECT_GT(water_fog.b, water_fog.r);
+
+    const auto lava_fog = mc125::render::compute_fog_params(sky, 96.0F, false, true);
+    EXPECT_GT(lava_fog.r, lava_fog.b);
+
+    const auto t0 = mc125::render::compute_texture_fx_tile(mc125::render::texture_fx_kind::water_still, 0U);
+    const auto t5 = mc125::render::compute_texture_fx_tile(mc125::render::texture_fx_kind::water_still, 5U);
+    EXPECT_NE(t0, t5);
+
+    mc125::assets::image_rgba8 atlas;
+    atlas.width = 256U;
+    atlas.height = 256U;
+    atlas.pixels.assign(256U * 256U * 4U, 0U);
+    mc125::render::patch_terrain_atlas_fx(atlas, 3U);
+    // Water tile 205 alpha at (x=13*16, y=12*16) should be non-zero.
+    const std::size_t px = static_cast<std::size_t>(((12U * 16U) * 256U + (13U * 16U)) * 4U);
+    EXPECT_GT(atlas.pixels[px + 3U], 0U);
+}

@@ -153,3 +153,14 @@ TEST(WorldgenTest, CoversAll23VanillaBiomes) {
     EXPECT_EQ(get_biome_info(20).name, "extreme_hills_edge");
     EXPECT_EQ(get_biome_surface_rule(20).top_block, 2U);
 }
+
+TEST(WorldgenTest, GenLayerBiomeRemainsDeterministicAndValid) {
+    for (std::int32_t z = -64; z <= 64; z += 16) {
+        for (std::int32_t x = -64; x <= 64; x += 16) {
+            const auto b1 = sample_genlayer_biome(12345LL, x, z);
+            const auto b2 = sample_genlayer_biome(12345LL, x, z);
+            EXPECT_EQ(b1, b2);
+            EXPECT_TRUE(is_valid_vanilla_biome_id(b1));
+        }
+    }
+}

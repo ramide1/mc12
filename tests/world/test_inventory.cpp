@@ -60,3 +60,25 @@ TEST(InventoryTest, RespectsVanillaMaxStackSizesFromItemRegistry) {
     EXPECT_EQ(hb.at(3).item_id, 325);
     EXPECT_EQ(hb.at(3).count, 4U);
 }
+
+TEST(InventoryTest, SupportsShiftClickArmorSlotsAndDefensePoints) {
+    mc125::world::player_inventory inv;
+    inv.set_slot(0U, mc125::world::item_stack{1, 32, 0});
+    inv.shift_click_slot(0U);
+    EXPECT_TRUE(inv.at(0U).empty());
+    EXPECT_EQ(inv.at(27U).item_id, 1);
+    EXPECT_EQ(inv.at(27U).count, 32U);
+
+    // Shift-click back from hotbar to main inventory.
+    inv.shift_click_slot(27U);
+    EXPECT_TRUE(inv.at(27U).empty());
+    EXPECT_EQ(inv.at(0U).item_id, 1);
+
+    // Equip diamond chestplate (311) into armor slot 1.
+    EXPECT_TRUE(mc125::world::is_armor_item_for_slot(311, 1U));
+    EXPECT_FALSE(mc125::world::is_armor_item_for_slot(311, 0U));
+    inv.set_slot(1U, mc125::world::item_stack{311, 1, 0});
+    inv.click_slot(1U, false);
+    inv.click_armor_slot(1U);
+    EXPECT_EQ(inv.total_armor_points(), 8);
+}

@@ -84,3 +84,36 @@ TEST(MobsTest, AppliesKnockbackAndChecksVanillaSpawnLightRules) {
     EXPECT_FALSE(mc125::world::mob_manager::can_spawn_mob_at(
         w, mc125::world::mob_type::pig, 4, 4, 4));
 }
+
+TEST(MobsTest, HandlesLifecycleLootXpDespawnSunburnAndEvents) {
+    mc125::world::world_cache w;
+    w.apply_pre_chunk(mc125::protocol::pkt_pre_chunk{0, 0, true});
+    w.set_block(4, 3, 4, 2U, 0U);
+
+    mc125::world::mob_manager mobs(42);
+    EXPECT_EQ(mc125::world::mob_xp_drop(mc125::world::mob_type::zombie), 5);
+    EXPECT_EQ(mc125::world::mob_xp_drop(mc125::world::mob_type::pig), 2);
+    EXPECT_FALSE(mc125::world::mob_loot_drops(mc125::world::mob_type::creeper).empty());
+    EXPECT_TRUE(mc125::world::burns_in_sunlight(mc125::world::mob_type::zombie));
+    EXPECT_FALSE(mc125::world::burns_in_sunlight(mc125::world::mob_type::pig));
+
+    // Despawn > 128 blocks away.
+    (void)mobs.spawn(mc125::world::mob_type::zombie, 200.0, 4.0, 0.0);
+    EXPECT_EQ(mobs.despawn_far_mobs(0.0, 4.0, 0.0, 128.0), 1U);
+    EXPECT_TRUE(mobs.empty());
+
+    // Creeper fuse completes at <= 3 blocks and drains explosion event.
+    (void)mobs.spawn(mc125::world::mob_type::creeper, 1.0, 4.0, 0.0);
+    std::int16_t total_dmg = 0;
+    for (int t = 0; t < 31; ++t) {
+        total_dmg = static_cast<std::int16_t>(total_dmg + mobs.tick_with_target(w, 0.0, 4.0, 0.0));
+    }
+    EXPECT_GE(total_dmg, 12);
+    const auto exps = mobs.drain_explosions();
+    EXPECT_EQ(exps.size(), 1U);
+
+    // Skeleton shoots arrows at medium range.
+    (void)mobs.spawn(mc125::world::mob_type::skeleton, 8.0, 4.0, 0.0);
+    (void)mobs.tick_with_target(w, 0.0, 4.0, 0.0);
+    EXPECT_EQ(mobs.drain_arrows().size(), 1U);
+}

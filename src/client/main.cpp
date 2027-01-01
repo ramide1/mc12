@@ -1364,6 +1364,37 @@ int run_singleplayer(const std::string& world_dir, const play_options& opts) {
                 }
                 vitals.tick();
                 const auto mob_dmg = mobs.tick_with_target(lw.world(), player.x, player.y, player.z);
+                for (const auto& exp : mobs.drain_explosions()) {
+                    particles.spawn_block_burst(exp[0], exp[1] + 0.5, exp[2]);
+                    sound.play_at(mc125::audio::sound_event::hurt,
+                                  static_cast<float>(exp[0]),
+                                  static_cast<float>(exp[1]),
+                                  static_cast<float>(exp[2]));
+                    const auto cx0 = static_cast<std::int32_t>(std::floor(exp[0]));
+                    const auto cy0 = static_cast<std::int32_t>(std::floor(exp[1]));
+                    const auto cz0 = static_cast<std::int32_t>(std::floor(exp[2]));
+                    for (std::int32_t dy = -1; dy <= 1; ++dy) {
+                        for (std::int32_t dz = -1; dz <= 1; ++dz) {
+                            for (std::int32_t dx = -1; dx <= 1; ++dx) {
+                                const auto bid = lw.world().get_block_id(cx0 + dx, cy0 + dy, cz0 + dz);
+                                if (bid != 0U && bid != 7U && bid != 8U && bid != 9U && bid != 10U && bid != 11U) {
+                                    lw.world().set_block(cx0 + dx, cy0 + dy, cz0 + dz, 0, 0);
+                                    mark_block_dirty(cx0 + dx, cz0 + dz);
+                                }
+                            }
+                        }
+                    }
+                }
+                for (const auto& arr : mobs.drain_arrows()) {
+                    (void)projectiles.spawn_arrow(arr[0], arr[1], arr[2], arr[3], arr[4], arr[5], 2);
+                }
+                if ((lw.time() % 20LL) == 0LL) {
+                    (void)mobs.apply_sunlight_burn(lw.world(), lw.time());
+                }
+                if ((lw.time() % 100LL) == 0LL) {
+                    (void)mobs.despawn_far_mobs(player.x, player.y, player.z, 128.0);
+                    (void)mobs.try_natural_spawn(lw.world(), player.x, player.y, player.z, lw.time());
+                }
                 if (mob_dmg > 0) {
                     const float dmg_mult = effects.damage_reduction_multiplier();
                     const auto scaled_dmg = static_cast<std::int16_t>(

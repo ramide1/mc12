@@ -288,3 +288,29 @@ TEST(ChunkMesherTest, RendersBedsRailsAndRedstoneWireWithPowerTint) {
     EXPECT_GT(mesh.vertices.back().r, 200U);
     EXPECT_EQ(mesh.vertices.back().b, 0U);
 }
+
+TEST(ChunkMesherTest, BuildsConnectedFencesTrapdoorsAndSortsTranslucents) {
+    mc125::world::world_cache w;
+    w.apply_pre_chunk(mc125::protocol::pkt_pre_chunk{0, 0, true});
+    w.set_block(4, 4, 4, 85U, 0U);   // fence
+    w.set_block(5, 4, 4, 1U, 0U);    // opaque stone neighbor -> fence connects +X
+    w.set_block(2, 4, 2, 96U, 4U);   // open trapdoor
+    w.set_block(6, 4, 6, 83U, 0U);   // sugar cane
+
+    const auto mesh = mc125::render::build_chunk_mesh(w, 0, 0);
+    EXPECT_GT(mesh.indices.size(), 60U);
+
+    mc125::render::chunk_mesh tm;
+    // Near quad (z = 1), then far quad (z = 10)
+    tm.vertices.push_back({0.0F, 0.0F, 1.0F});
+    tm.vertices.push_back({1.0F, 0.0F, 1.0F});
+    tm.vertices.push_back({1.0F, 1.0F, 1.0F});
+    tm.vertices.push_back({0.0F, 1.0F, 1.0F});
+    tm.vertices.push_back({0.0F, 0.0F, 10.0F});
+    tm.vertices.push_back({1.0F, 0.0F, 10.0F});
+    tm.vertices.push_back({1.0F, 1.0F, 10.0F});
+    tm.vertices.push_back({0.0F, 1.0F, 10.0F});
+    tm.indices = {0U, 1U, 2U, 0U, 2U, 3U, 4U, 5U, 6U, 4U, 6U, 7U};
+    mc125::render::sort_translucent_mesh_back_to_front(tm, 0.5F, 0.5F, 0.0F);
+    EXPECT_EQ(tm.indices[0], 4U);  // far quad drawn first
+}
