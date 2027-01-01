@@ -321,6 +321,8 @@ renderer::renderer(renderer&& other) noexcept
       terrain_width_(other.terrain_width_),
       terrain_height_(other.terrain_height_),
       terrain_tex_id_(std::exchange(other.terrain_tex_id_, 0U)),
+      has_font_texture_(std::exchange(other.has_font_texture_, false)),
+      font_tex_id_(std::exchange(other.font_tex_id_, 0U)),
       core_program_id_(std::exchange(other.core_program_id_, 0U)),
       core_vao_id_(std::exchange(other.core_vao_id_, 0U)),
       core_vbo_id_(std::exchange(other.core_vbo_id_, 0U)),
@@ -345,6 +347,8 @@ renderer& renderer::operator=(renderer&& other) noexcept {
         terrain_width_ = other.terrain_width_;
         terrain_height_ = other.terrain_height_;
         terrain_tex_id_ = std::exchange(other.terrain_tex_id_, 0U);
+        has_font_texture_ = std::exchange(other.has_font_texture_, false);
+        font_tex_id_ = std::exchange(other.font_tex_id_, 0U);
         core_program_id_ = std::exchange(other.core_program_id_, 0U);
         core_vao_id_ = std::exchange(other.core_vao_id_, 0U);
         core_vbo_id_ = std::exchange(other.core_vbo_id_, 0U);
@@ -521,6 +525,49 @@ bool renderer::load_terrain_from_zip(const assets::zip_reader& archive) {
     return upload_terrain_texture(*atlas);
 }
 
+
+bool renderer::upload_font_texture(const assets::image_rgba8& image) noexcept {
+    if (image.width == 0U || image.height == 0U || image.pixels.empty()) {
+        return false;
+    }
+    const std::size_t expected =
+        static_cast<std::size_t>(image.width) * static_cast<std::size_t>(image.height) * 4U;
+    if (image.pixels.size() < expected) {
+        return false;
+    }
+#ifdef MC125_HAVE_GLFW
+    if (glfwGetCurrentContext() != nullptr) {
+        auto tex_id = static_cast<GLuint>(font_tex_id_);
+        if (tex_id == 0U) {
+            glGenTextures(1, &tex_id);
+            font_tex_id_ = static_cast<std::uint32_t>(tex_id);
+        }
+        if (tex_id == 0U) {
+            return false;
+        }
+        glBindTexture(GL_TEXTURE_2D, tex_id);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA,
+                     static_cast<GLsizei>(image.width),
+                     static_cast<GLsizei>(image.height),
+                     0, GL_RGBA, GL_UNSIGNED_BYTE, image.pixels.data());
+    }
+#endif
+    has_font_texture_ = true;
+    return true;
+}
+
+bool renderer::load_font_from_zip(const assets::zip_reader& archive) {
+    const auto atlas = assets::load_font_atlas(archive);
+    if (!atlas.has_value()) {
+        return false;
+    }
+    return upload_font_texture(*atlas);
+}
+
 void renderer::release_textures() noexcept {
 #ifdef MC125_HAVE_GLFW
     if (terrain_tex_id_ != 0U) {
@@ -531,6 +578,16 @@ void renderer::release_textures() noexcept {
         terrain_tex_id_ = 0U;
     }
 #endif
+#ifdef MC125_HAVE_GLFW
+    if (font_tex_id_ != 0U) {
+        if (glfwGetCurrentContext() != nullptr) {
+            const auto ftex_id = static_cast<GLuint>(font_tex_id_);
+            glDeleteTextures(1, &ftex_id);
+        }
+        font_tex_id_ = 0U;
+    }
+#endif
+    has_font_texture_ = false;
     has_terrain_texture_ = false;
     terrain_width_ = 0U;
     terrain_height_ = 0U;
@@ -1161,7 +1218,10 @@ void renderer::render_hud(int width, int height, const hud_state& hud) noexcept 
 #endif
 }
 
-void renderer::render_overlay(int width, int height, const chunk_mesh& overlay) noexcept {
+void renderer::render_overlay(int width, int height, const chunk_mesh& overlay, bool use_font_texture) noexcept {
+#ifndef MC125_HAVE_GLFW
+    (void)use_font_texture;
+#endif
     if (backend_ == gl_backend::none || width <= 0 || height <= 0) {
         return;
     }
@@ -1193,8 +1253,16 @@ void renderer::render_overlay(int width, int height, const chunk_mesh& overlay) 
         if (u_mvp_loc_ >= 0) {
             gl.uniform_mat4(u_mvp_loc_, 1, GL_FALSE, ortho.data());
         }
+        const bool bind_font = use_font_texture && has_font_texture_ && font_tex_id_ != 0U;
+        if (bind_font) {
+            gl.active_texture(GL_TEXTURE0);
+            glBindTexture(GL_TEXTURE_2D, static_cast<GLuint>(font_tex_id_));
+            if (u_tex_loc_ >= 0) {
+                gl.uniform_1i(u_tex_loc_, 0);
+            }
+        }
         if (u_has_tex_loc_ >= 0) {
-            gl.uniform_1i(u_has_tex_loc_, 0);
+            gl.uniform_1i(u_has_tex_loc_, bind_font ? 1 : 0);
         }
         gl.bind_vertex_array(static_cast<GLuint>(core_vao_id_));
         gl.bind_buffer(GL_ARRAY_BUFFER, static_cast<GLuint>(core_vbo_id_));

@@ -281,7 +281,14 @@ std::uint8_t terrain_tile_index(std::uint16_t block_id, block_face face) noexcep
             if (face == block_face::pos_y) return 176U;
             if (face == block_face::neg_y) return 208U;
             return 192U;
+        case 6:  return 15U;   // sapling
         case 31: return 39U;   // tallgrass
+        case 32: return 55U;   // dead_bush
+        case 37: return 13U;   // yellow_flower
+        case 38: return 12U;   // red_rose
+        case 39: return 29U;   // brown_mushroom
+        case 40: return 28U;   // red_mushroom
+        case 59: return 88U;   // crops
         case 35: return 64U;   // wool
         case 41: return 23U;   // gold_block
         case 42: return 22U;   // iron_block
@@ -373,6 +380,45 @@ chunk_mesh build_chunk_mesh(
                     const bool is_door = (id == 64U || id == 71U);
                     const bool is_stairs = (id == 53U || id == 67U);
                     const bool is_sign = (id == 63U || id == 68U);
+                    const bool is_cross_plant =
+                        (id == 6U || id == 31U || id == 32U || id == 37U ||
+                         id == 38U || id == 39U || id == 40U || id == 59U);
+                    if (is_cross_plant) {
+                        const std::uint8_t tile = terrain_tile_index(id, block_face::pos_z);
+                        constexpr float step = 1.0F / 16.0F;
+                        const float u0 = static_cast<float>(tile % 16U) * step;
+                        const float v0 = static_cast<float>(tile / 16U) * step;
+                        const float u1 = u0 + step;
+                        const float v1 = v0 + step;
+                        const std::uint8_t bl = cache->get_block_light(lx, ly, lz);
+                        const std::uint8_t sl = cache->get_sky_light(lx, ly, lz);
+                        const std::uint8_t sh = compute_final_shade(230U, static_cast<float>(bl), static_cast<float>(sl), 1.0F);
+                        const std::uint8_t tr = (id == 31U) ? 140U : 255U;
+                        const std::uint8_t tg = (id == 31U) ? 200U : 255U;
+                        const std::uint8_t tb = (id == 31U) ? 90U  : 255U;
+                        const float px0 = static_cast<float>(lx) + 0.1F;
+                        const float px1 = static_cast<float>(lx) + 0.9F;
+                        const float py0 = static_cast<float>(wy);
+                        const float py1 = static_cast<float>(wy) + 0.85F;
+                        const float pz0 = static_cast<float>(lz) + 0.1F;
+                        const float pz1 = static_cast<float>(lz) + 0.9F;
+                        auto emit_diag = [&](float ax, float az, float bx, float bz) {
+                            const auto base = static_cast<std::uint32_t>(mesh.vertices.size());
+                            mesh.vertices.push_back(chunk_vertex{ax, py0, az, u0, v1, bl, sl, sh, tr, tg, tb, 255U});
+                            mesh.vertices.push_back(chunk_vertex{bx, py0, bz, u1, v1, bl, sl, sh, tr, tg, tb, 255U});
+                            mesh.vertices.push_back(chunk_vertex{bx, py1, bz, u1, v0, bl, sl, sh, tr, tg, tb, 255U});
+                            mesh.vertices.push_back(chunk_vertex{ax, py1, az, u0, v0, bl, sl, sh, tr, tg, tb, 255U});
+                            mesh.indices.push_back(base + 0U);
+                            mesh.indices.push_back(base + 1U);
+                            mesh.indices.push_back(base + 2U);
+                            mesh.indices.push_back(base + 0U);
+                            mesh.indices.push_back(base + 2U);
+                            mesh.indices.push_back(base + 3U);
+                        };
+                        emit_diag(px0, pz0, px1, pz1);
+                        emit_diag(px0, pz1, px1, pz0);
+                        continue;
+                    }
                     if (info.shape != registries::block_render_shape::full_cube &&
                         !is_slab && !is_torch && !is_fluid && !is_fence && !is_door && !is_stairs && !is_sign) {
                         continue;

@@ -261,3 +261,15 @@ TEST(ChunkMesherTest, ParallelMesherMatchesSequentialOutput) {
         EXPECT_EQ(par[i].indices.size(), seq.indices.size());
     }
 }
+
+TEST(ChunkMesherTest, RendersCrossedPlantQuadsForTallgrassAndFlowers) {
+    mc125::world::world_cache w;
+    w.apply_pre_chunk(mc125::protocol::pkt_pre_chunk{0, 0, true});
+    w.set_block(3, 4, 3, 31U, 0U);  // tallgrass
+    w.set_block(5, 4, 5, 38U, 0U);  // red_rose
+
+    const auto mesh = mc125::render::build_chunk_mesh(w, 0, 0);
+    // 2 plants * 2 diagonal quads = 4 quads = 16 vertices, 24 indices
+    EXPECT_EQ(mesh.vertices.size(), 16U);
+    EXPECT_EQ(mesh.indices.size(), 24U);
+}

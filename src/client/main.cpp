@@ -313,11 +313,16 @@ bool setup_visual_renderer(app_window& window,
         const auto archive = mc125::assets::zip_reader::open_file(opts.assets_path);
         if (!archive) {
             std::cerr << "Warning: could not open assets archive: " << opts.assets_path << '\n';
-        } else if (r.load_terrain_from_zip(*archive)) {
-            std::cout << "Loaded terrain.png: " << r.terrain_width()
-                      << "x" << r.terrain_height() << '\n';
         } else {
-            std::cerr << "Warning: terrain.png missing or invalid in " << opts.assets_path << '\n';
+            if (r.load_terrain_from_zip(*archive)) {
+                std::cout << "Loaded terrain.png: " << r.terrain_width()
+                          << "x" << r.terrain_height() << '\n';
+            } else {
+                std::cerr << "Warning: terrain.png missing or invalid in " << opts.assets_path << '\n';
+            }
+            if (r.load_font_from_zip(*archive)) {
+                std::cout << "Loaded font/default.png\n";
+            }
         }
     }
     return true;
