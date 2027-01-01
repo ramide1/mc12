@@ -277,6 +277,14 @@ std::uint8_t terrain_tile_index(std::uint16_t block_id, block_face face) noexcep
         case 20: return 49U;   // glass
         case 21: return 160U;  // lapis_ore
         case 22: return 144U;  // lapis_block
+        case 26:               // bed
+            if (face == block_face::pos_y) return 134U;
+            if (face == block_face::neg_y) return 4U;
+            return 150U;
+        case 27: return 163U;  // golden_rail (powered rail)
+        case 28: return 195U;  // detector_rail
+        case 55: return 165U;  // redstone_wire
+        case 66: return 128U;  // rail
         case 24:               // sandstone
             if (face == block_face::pos_y) return 176U;
             if (face == block_face::neg_y) return 208U;
@@ -380,6 +388,9 @@ chunk_mesh build_chunk_mesh(
                     const bool is_door = (id == 64U || id == 71U);
                     const bool is_stairs = (id == 53U || id == 67U);
                     const bool is_sign = (id == 63U || id == 68U);
+                    const bool is_bed = (id == 26U);
+                    const bool is_rail = (id == 27U || id == 28U || id == 66U);
+                    const bool is_wire = (id == 55U);
                     const bool is_cross_plant =
                         (id == 6U || id == 31U || id == 32U || id == 37U ||
                          id == 38U || id == 39U || id == 40U || id == 59U);
@@ -419,11 +430,46 @@ chunk_mesh build_chunk_mesh(
                         emit_diag(px0, pz1, px1, pz0);
                         continue;
                     }
-                    if (info.shape != registries::block_render_shape::full_cube &&
-                        !is_slab && !is_torch && !is_fluid && !is_fence && !is_door && !is_stairs && !is_sign) {
+                    if (is_rail || is_wire) {
+                        const std::uint8_t tile = terrain_tile_index(id, block_face::pos_y);
+                        constexpr float step = 1.0F / 16.0F;
+                        const float u0 = static_cast<float>(tile % 16U) * step;
+                        const float v0 = static_cast<float>(tile / 16U) * step;
+                        const float u1 = u0 + step;
+                        const float v1 = v0 + step;
+                        const std::uint8_t bl = cache->get_block_light(lx, ly, lz);
+                        const std::uint8_t sl = cache->get_sky_light(lx, ly, lz);
+                        const std::uint8_t sh = compute_final_shade(255U, static_cast<float>(bl), static_cast<float>(sl), 1.0F);
+                        std::uint8_t cr = 255U, cg = 255U, cb = 255U;
+                        if (is_wire) {
+                            const std::uint8_t pwr = col->get_metadata(lx, wy, lz) & 0x0FU;
+                            cr = static_cast<std::uint8_t>(76U + pwr * 11U);
+                            cg = static_cast<std::uint8_t>(pwr > 0U ? (10U + pwr * 2U) : 0U);
+                            cb = 0U;
+                        }
+                        const float py = static_cast<float>(wy) + (is_rail ? 0.0625F : 0.015625F);
+                        const float px0 = static_cast<float>(lx);
+                        const float px1 = px0 + 1.0F;
+                        const float pz0 = static_cast<float>(lz);
+                        const float pz1 = pz0 + 1.0F;
+                        const auto base = static_cast<std::uint32_t>(mesh.vertices.size());
+                        mesh.vertices.push_back(chunk_vertex{px0, py, pz1, u0, v1, bl, sl, sh, cr, cg, cb, 255U});
+                        mesh.vertices.push_back(chunk_vertex{px1, py, pz1, u1, v1, bl, sl, sh, cr, cg, cb, 255U});
+                        mesh.vertices.push_back(chunk_vertex{px1, py, pz0, u1, v0, bl, sl, sh, cr, cg, cb, 255U});
+                        mesh.vertices.push_back(chunk_vertex{px0, py, pz0, u0, v0, bl, sl, sh, cr, cg, cb, 255U});
+                        mesh.indices.push_back(base + 0U);
+                        mesh.indices.push_back(base + 1U);
+                        mesh.indices.push_back(base + 2U);
+                        mesh.indices.push_back(base + 0U);
+                        mesh.indices.push_back(base + 2U);
+                        mesh.indices.push_back(base + 3U);
                         continue;
                     }
-                    if (is_slab || is_torch || is_fluid || is_fence || is_door || is_stairs || is_sign) {
+                    if (info.shape != registries::block_render_shape::full_cube &&
+                        !is_slab && !is_torch && !is_fluid && !is_fence && !is_door && !is_stairs && !is_sign && !is_bed) {
+                        continue;
+                    }
+                    if (is_slab || is_torch || is_fluid || is_fence || is_door || is_stairs || is_sign || is_bed) {
                         float fluid_h = 0.875F;
                         if (is_fluid) {
                             const std::uint8_t meta = col->get_metadata(lx, wy, lz);
@@ -436,8 +482,8 @@ chunk_mesh build_chunk_mesh(
                         }
                         const float x0 = static_cast<float>(lx) + (is_torch ? 0.4375F : (is_fence ? 0.375F : (is_sign ? 0.0625F : 0.0F)));
                         const float x1 = static_cast<float>(lx) + (is_torch ? 0.5625F : (is_fence ? 0.625F : (is_sign ? 0.9375F : 1.0F)));
-                        const float y0 = static_cast<float>(wy) + (is_sign ? 0.25F : 0.0F);
-                        const float y1 = static_cast<float>(wy) + (is_slab ? 0.5F : (is_torch ? 0.625F : (is_fluid ? fluid_h : (is_stairs ? 0.5F : (is_sign ? 0.875F : 1.0F)))));
+                        const float y0 = static_cast<float>(wy) + (is_sign ? 0.25F : (is_bed ? 0.1875F : 0.0F));
+                        const float y1 = static_cast<float>(wy) + (is_slab ? 0.5F : (is_torch ? 0.625F : (is_fluid ? fluid_h : (is_stairs ? 0.5F : (is_sign ? 0.875F : (is_bed ? 0.5625F : 1.0F))))));
                         const float z0 = static_cast<float>(lz) + (is_torch ? 0.4375F : (is_fence ? 0.375F : (is_sign ? 0.4375F : 0.0F)));
                         const float z1 = static_cast<float>(lz) + (is_torch ? 0.5625F : (is_fence ? 0.625F : (is_door ? 0.1875F : (is_sign ? 0.5625F : 1.0F))));
                         const std::uint8_t tile = terrain_tile_index(id, block_face::pos_y);
@@ -457,7 +503,34 @@ chunk_mesh build_chunk_mesh(
                             for (int vi = 0; vi < 4; ++vi) {
                                 const auto& c = f.corners[static_cast<std::size_t>(vi)];
                                 const float px = (c[0] == 0) ? x0 : x1;
-                                const float py = (c[1] == 0) ? y0 : y1;
+                                float py = (c[1] == 0) ? y0 : y1;
+                                const std::uint8_t self_meta = is_fluid ? col->get_metadata(lx, wy, lz) : 0U;
+                                if (is_fluid && c[1] != 0 && (self_meta & 0x08U) == 0U && (self_meta & 0x07U) != 0U) {
+                                    const int ox = (c[0] == 0) ? -1 : 1;
+                                    const int oz = (c[2] == 0) ? -1 : 1;
+                                    float h_sum = fluid_h;
+                                    int h_cnt = 1;
+                                    auto sample_f = [&](int dx, int dz) {
+                                        const int nx = lx + dx;
+                                        const int nz = lz + dz;
+                                        if (nx < 0 || nx >= 16 || nz < 0 || nz >= 16) return;
+                                        const auto nid = col->get_block_id(nx, wy, nz);
+                                        if (nid == id) {
+                                            const std::uint8_t nmeta = col->get_metadata(nx, wy, nz);
+                                            const float nh = ((nmeta & 0x08U) != 0U) ? 1.0F
+                                                : ((nmeta & 0x07U) == 0U ? 0.875F
+                                                   : (static_cast<float>(8 - static_cast<int>(nmeta & 0x07U)) / 9.0F));
+                                            h_sum += nh;
+                                            ++h_cnt;
+                                        } else if (nid == 0U) {
+                                            h_sum += 0.125F;
+                                            ++h_cnt;
+                                        }
+                                    };
+                                    sample_f(ox, 0);
+                                    sample_f(0, oz);
+                                    py = static_cast<float>(wy) + (h_sum / static_cast<float>(h_cnt));
+                                }
                                 const float pz = (c[2] == 0) ? z0 : z1;
                                 const float u = (vi == 1 || vi == 2) ? u1 : u0;
                                 const float v = (vi == 2 || vi == 3) ? v0 : v1;

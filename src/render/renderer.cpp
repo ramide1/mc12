@@ -1,4 +1,5 @@
 #include "mc125/render/renderer.h"
+#include "mc125/render/bitmap_font.h"
 
 #include "mc125/assets/texture_loader.h"
 
@@ -583,6 +584,7 @@ bool renderer::upload_font_texture(const assets::image_rgba8& image) noexcept {
                      0, GL_RGBA, GL_UNSIGNED_BYTE, image.pixels.data());
     }
 #endif
+    set_active_glyph_metrics(compute_glyph_metrics(image));
     has_font_texture_ = true;
     return true;
 }

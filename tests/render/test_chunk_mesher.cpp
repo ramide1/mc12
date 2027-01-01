@@ -273,3 +273,18 @@ TEST(ChunkMesherTest, RendersCrossedPlantQuadsForTallgrassAndFlowers) {
     EXPECT_EQ(mesh.vertices.size(), 16U);
     EXPECT_EQ(mesh.indices.size(), 24U);
 }
+
+TEST(ChunkMesherTest, RendersBedsRailsAndRedstoneWireWithPowerTint) {
+    mc125::world::world_cache w;
+    w.apply_pre_chunk(mc125::protocol::pkt_pre_chunk{0, 0, true});
+    w.set_block(2, 4, 2, 26U, 0U);   // bed (6 faces = 24 verts)
+    w.set_block(4, 4, 4, 66U, 0U);   // rail (1 flat quad = 4 verts)
+    w.set_block(6, 4, 6, 55U, 15U);  // powered redstone wire (1 flat quad = 4 verts)
+
+    const auto mesh = mc125::render::build_chunk_mesh(w, 0, 0);
+    EXPECT_EQ(mesh.vertices.size(), 32U);
+    EXPECT_EQ(mesh.indices.size(), 48U);
+    // Redstone wire vertex (last quad) should be strongly red-tinted when power=15.
+    EXPECT_GT(mesh.vertices.back().r, 200U);
+    EXPECT_EQ(mesh.vertices.back().b, 0U);
+}

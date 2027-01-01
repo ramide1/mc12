@@ -52,3 +52,24 @@ TEST(UiMeshTest, SeparatesMenuBackgroundFromTextLayer) {
     EXPECT_FALSE(layers.background.indices.empty());
     EXPECT_FALSE(layers.text.indices.empty());
 }
+
+TEST(UiMeshTest, ComputesVariableGlyphAdvancesFromAlphaColumns) {
+    mc125::assets::image_rgba8 atlas;
+    atlas.width = 128U;
+    atlas.height = 128U;
+    atlas.pixels.assign(128U * 128U * 4U, 0U);
+    auto set_px = [&](std::uint32_t glyph, std::uint32_t col, std::uint32_t row) {
+        const std::uint32_t x = (glyph % 16U) * 8U + col;
+        const std::uint32_t y = (glyph / 16U) * 8U + row;
+        atlas.pixels[(y * 128U + x) * 4U + 3U] = 255U;
+    };
+    set_px(static_cast<std::uint32_t>('i'), 1U, 2U);  // narrow glyph -> advance 3
+    set_px(static_cast<std::uint32_t>('W'), 6U, 2U);  // wide glyph -> advance 8
+
+    const auto m = mc125::render::compute_glyph_metrics(atlas);
+    EXPECT_FLOAT_EQ(m.advances[static_cast<std::size_t>('i')], 3.0F);
+    EXPECT_FLOAT_EQ(m.advances[static_cast<std::size_t>('W')], 8.0F);
+    mc125::render::set_active_glyph_metrics(m);
+    EXPECT_FLOAT_EQ(mc125::render::measure_text_width("iW", 1.0F), 11.0F);
+    mc125::render::reset_active_glyph_metrics();
+}
