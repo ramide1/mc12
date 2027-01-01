@@ -396,6 +396,10 @@ int run_play(const std::string& host, std::uint16_t port, const std::string& use
     float cam_pitch = session.player().pitch;
     mc125::ui::game_options game_opts;
     (void)mc125::ui::load_options_txt("options.txt", game_opts);
+    mc125::ui::screen_manager mp_screens(mc125::ui::screen_kind::playing);
+    bool prev_smooth_lighting_mp = game_opts.smooth_lighting;
+    bool prev_pause_mp = false;
+    bool mp_running = true;
     bool station_open = false;
     bool prev_toggle_crafting_mp = false;
     std::int16_t next_mp_action = 1;
@@ -404,7 +408,7 @@ int run_play(const std::string& host, std::uint16_t port, const std::string& use
     auto last_time = std::chrono::steady_clock::now();
     std::size_t frames = 0;
 
-    while (!window.should_close() && (opts.max_frames == 0U || frames < opts.max_frames)) {
+    while (mp_running && !window.should_close() && (opts.max_frames == 0U || frames < opts.max_frames)) {
         const auto now = std::chrono::steady_clock::now();
         const float dt = std::clamp(
             std::chrono::duration<float>(now - last_time).count(), 0.0F, 0.1F);
@@ -424,10 +428,51 @@ int run_play(const std::string& host, std::uint16_t port, const std::string& use
 
         input = mc125::input::input_state{};
         window.poll_events(input);
-        const bool moved = (input.move_forward != 0.0F || input.move_strafe != 0.0F ||
+        const bool pause_edge_mp = input.toggle_pause && !prev_pause_mp;
+        prev_pause_mp = input.toggle_pause;
+        if (pause_edge_mp) {
+            if (station_open) {
+                station_open = false;
+            } else {
+                mp_screens.toggle_pause();
+            }
+        }
+        if (!mp_screens.captures_cursor() && input.ui_click) {
+            const auto btns = mc125::ui::layout_screen_buttons(
+                mp_screens.current(), static_cast<float>(opts.width), static_cast<float>(opts.height),
+                &game_opts);
+            for (const auto& btn : btns) {
+                if (input.cursor_x >= btn.x && input.cursor_x <= btn.x + btn.width &&
+                    input.cursor_y >= btn.y && input.cursor_y <= btn.y + btn.height) {
+                    if (mc125::ui::apply_option_action(game_opts, btn.action)) {
+                        (void)mc125::ui::save_options_txt("options.txt", game_opts);
+                        break;
+                    }
+                    if (btn.action == mc125::ui::menu_action::quit_to_title ||
+                        btn.action == mc125::ui::menu_action::quit_game) {
+                        mp_running = false;
+                        break;
+                    }
+                    mc125::ui::apply_menu_action(mp_screens, btn.action);
+                    break;
+                }
+            }
+        }
+
+        const bool mp_active = mp_screens.captures_cursor() && !station_open;
+        const float sens_scale_mp = 0.5F + game_opts.mouse_sensitivity;
+        const float y_sign_mp = game_opts.invert_y_mouse ? -1.0F : 1.0F;
+        if (mp_active) {
+            input.look_yaw_delta *= sens_scale_mp;
+            input.look_pitch_delta *= sens_scale_mp * y_sign_mp;
+        }
+        const bool moved = mp_active &&
+                           (input.move_forward != 0.0F || input.move_strafe != 0.0F ||
                             input.jump || input.sneak ||
                             input.look_yaw_delta != 0.0F || input.look_pitch_delta != 0.0F);
-        apply_camera_input(input, dt, cam_x, cam_y, cam_z, cam_yaw, cam_pitch);
+        if (mp_active) {
+            apply_camera_input(input, dt, cam_x, cam_y, cam_z, cam_yaw, cam_pitch);
+        }
         if (moved && session.is_connected()) {
             (void)session.send_position_look();
         }
@@ -475,10 +520,10 @@ int run_play(const std::string& host, std::uint16_t port, const std::string& use
                 (void)session.send_window_click(pkt);
             }
         }
-        window.set_cursor_captured(!station_open);
+        window.set_cursor_captured(mp_screens.captures_cursor() && !station_open);
 
-        const bool break_edge = input.primary_action && !prev_primary;
-        const bool place_edge = input.secondary_action && !prev_secondary;
+        const bool break_edge = mp_active && input.primary_action && !prev_primary;
+        const bool place_edge = mp_active && input.secondary_action && !prev_secondary;
         prev_primary = input.primary_action;
         prev_secondary = input.secondary_action;
 
@@ -506,11 +551,18 @@ int run_play(const std::string& host, std::uint16_t port, const std::string& use
             }
         }
 
+        if (game_opts.smooth_lighting != prev_smooth_lighting_mp) {
+            prev_smooth_lighting_mp = game_opts.smooth_lighting;
+            for (const auto& kv : chunk_meshes) {
+                dirty_chunks.insert(kv.first);
+            }
+        }
         if (!dirty_chunks.empty()) {
+            const mc125::render::mesh_options mopts_mp{game_opts.smooth_lighting};
             for (const auto& key : dirty_chunks) {
                 if (session.world().find_chunk(key.first, key.second) != nullptr) {
                     chunk_meshes[key] = mc125::render::build_chunk_mesh(
-                        session.world(), key.first, key.second);
+                        session.world(), key.first, key.second, mopts_mp);
                 } else {
                     chunk_meshes.erase(key);
                 }
@@ -556,12 +608,22 @@ int run_play(const std::string& host, std::uint16_t port, const std::string& use
             frame_meshes.push_back(mc125::render::build_first_person_hand_mesh(swing_phase, walk_phase, held_id));
         }
 
+        frame_meshes.push_back(mc125::render::build_sky_celestial_mesh(session.player().world_time));
+        if (game_opts.clouds) {
+            frame_meshes.push_back(
+                mc125::render::build_clouds_mesh(session.player().world_time, game_opts.fancy_graphics));
+        }
+
+        const float bob_y_mp = (game_opts.view_bobbing && moved)
+            ? std::abs(std::sin(static_cast<float>(frames) * 0.25F)) * 0.05F
+            : 0.0F;
         mc125::render::camera cam;
         cam.x = static_cast<float>(cam_x);
-        cam.y = static_cast<float>(cam_y);
+        cam.y = static_cast<float>(cam_y) + bob_y_mp;
         cam.z = static_cast<float>(cam_z);
         cam.yaw_deg = cam_yaw;
         cam.pitch_deg = cam_pitch;
+        cam.fov_deg = 70.0F + game_opts.fov * 40.0F;
 
         const auto mp_hud = make_hud_state(
             session.hotbar(), session.player().health, session.player().food);
@@ -572,8 +634,24 @@ int run_play(const std::string& host, std::uint16_t port, const std::string& use
             active_vk->render_world(opts.width, opts.height, cam, frame_meshes);
         } else {
             r.set_world_time(session.player().world_time);
+            r.set_anaglyph_3d(game_opts.anaglyph_3d);
+            r.set_gui_scale(game_opts.gui_scale);
+            (void)r.update_lightmap_texture(session.player().world_time, 0.0F, game_opts.brightness);
             r.render_frame(opts.width, opts.height, cam, frame_meshes);
             r.render_hud(opts.width, opts.height, mp_hud);
+            if (!mp_screens.captures_cursor()) {
+                const auto btns = mc125::ui::layout_screen_buttons(
+                    mp_screens.current(), static_cast<float>(opts.width), static_cast<float>(opts.height),
+                    &game_opts);
+                const auto mp_menu_layers = mc125::render::build_menu_overlay_layers(
+                    mp_screens, btns, static_cast<float>(opts.width), static_cast<float>(opts.height));
+                if (!mp_menu_layers.background.indices.empty()) {
+                    r.render_overlay(opts.width, opts.height, mp_menu_layers.background, false);
+                }
+                if (!mp_menu_layers.text.indices.empty()) {
+                    r.render_overlay(opts.width, opts.height, mp_menu_layers.text, true);
+                }
+            }
             window.swap_buffers();
         }
         if (!window.is_focused()) {
@@ -1648,6 +1726,19 @@ int run_singleplayer(const std::string& world_dir, const play_options& opts) {
                         sp_worlds, {}, sp_selected_world,
                         static_cast<float>(opts.width), static_cast<float>(opts.height));
                     mc125::render::append_list_rows_overlay(menu_layers, rows);
+                    if (sp_renaming_world) {
+                        const float fw = 220.0F;
+                        const float fh = 20.0F;
+                        mc125::ui::ui_text_field rf;
+                        rf.x = (static_cast<float>(opts.width) - fw) * 0.5F;
+                        rf.y = 40.0F;
+                        rf.width = fw;
+                        rf.height = fh;
+                        rf.label = "New World Name";
+                        rf.value = sp_rename_buf;
+                        rf.focused = true;
+                        mc125::render::append_text_fields_overlay(menu_layers, {rf});
+                    }
                 } else if (screens.current() == mc125::ui::screen_kind::server_list) {
                     std::vector<std::string> snames, sips;
                     for (const auto& sv : sp_servers) { snames.push_back(sv.name); sips.push_back(sv.ip); }
@@ -1677,18 +1768,6 @@ int run_singleplayer(const std::string& world_dir, const play_options& opts) {
                         {std::to_string(lw.time()), std::to_string(vitals.health), std::to_string(hud_st.xp_level)}, 0U,
                         static_cast<float>(opts.width), static_cast<float>(opts.height));
                     mc125::render::append_list_rows_overlay(menu_layers, rows);
-                } else if (screens.current() == mc125::ui::screen_kind::world_select && sp_renaming_world) {
-                    const float fw = 220.0F;
-                    const float fh = 20.0F;
-                    mc125::ui::ui_text_field rf;
-                    rf.x = (static_cast<float>(opts.width) - fw) * 0.5F;
-                    rf.y = 40.0F;
-                    rf.width = fw;
-                    rf.height = fh;
-                    rf.label = "New World Name";
-                    rf.value = sp_rename_buf;
-                    rf.focused = true;
-                    mc125::render::append_text_fields_overlay(menu_layers, {rf});
                 } else if (screens.current() == mc125::ui::screen_kind::create_world ||
                            screens.current() == mc125::ui::screen_kind::direct_connect ||
                            screens.current() == mc125::ui::screen_kind::add_server) {
