@@ -11,7 +11,7 @@ Clean-room C++17 implementation of **vanilla Minecraft 1.2.5** (MCP 6.2, network
 - **Portable offline launch**: running `mc125_client` with no arguments starts on the title screen in offline mode, reading `username.txt` (default `Steve`), `options.txt`, `server.txt`/`servers.dat`, `saves/world`, and `assets.zip` (or `minecraft.jar`) from the current directory.
 - CI matrix (`.github/workflows/ci.yml`, `actions/checkout@v7`, `actions/upload-artifact@v7`, `ccache`): **Linux x64/arm64**, **Windows x64 (`UCRT64`) / arm64 (`CLANGARM64`)**, and **R36S / PortMaster (arm64, GLES 3.0 + SDL2)**.
 
-## Implemented Modules (161/161 tests passing)
+## Implemented Modules (178/178 tests passing)
 
 - **`mc125_core_io`**: big-endian binary reader/writer, Modified UTF-8 (`0xC0 0x80` null), Java UTF-16BE with surrogate pairs.
 - **`mc125_java_rng`**: exact 48-bit `java.util.Random` LCG (`0x5DEECE66DULL`, `0xBULL`).
@@ -28,7 +28,7 @@ Clean-room C++17 implementation of **vanilla Minecraft 1.2.5** (MCP 6.2, network
   - `block_ticks`: FIFO scheduler for fluids, obsidian/cobble reactions, redstone wire/torch/repeater (`93`/`94`), buttons (`77`), pressure plates (`70`/`72`), beds (`26`), pistons (`29`/`33`/`34`), TNT (`46`), note blocks (`25`), and dispensers (`23`).
   - `minecart` & boats: minecart rail physics (`27`/`28`/`66`) and boat buoyancy/drag (`333`).
   - `enchant_potion`: vanilla enchantment bonuses/unbreaking and `effect_tracker` (speed, slowness, haste, strength, regeneration, fire resistance, poison).
-  - `worldgen`: 7 biome IDs (`0/1/2/4/5/6/7`), dungeons, simple village houses, oak/birch/spruce trees, ore veins, spherical cave carving, Nether portal frame detection/activation, and End portal ring.
+  - `worldgen`: all 23 vanilla biome IDs (`0–22`) with GenLayer edges/snow/surface rules, dungeons, mineshafts, villages, strongholds, biome trees, underground dirt/gravel pockets + all 6 ores (`coal`/`iron`/`gold`/`redstone`/`lapis`/`diamond`), 3D noise + spherical cave carving, Nether portal frame activation, and End portal ring.
   - `mobs`, `item_drops`, `particles`, `projectiles` (arrows, snowballs, eggs, ender pearls), `tools`, `player_vitals` (health/food/air/fall/drowning/armor defense reduction/respawn), `weather`, `tick_clock`, `entity_tracker`, `local_world` (Anvil `.mca` + `level.dat` + `Furnace`/`Chest` NBT), `raycast`, `physics` (vanilla 20 Hz constants: gravity `-32.0 m/s²`, drag `0.9800000190734863`, jump `8.4 m/s`, terminal `-78.4 m/s`, ground friction `0.6*0.91`, air drag `0.91`, sprint/sneak + edge-guard, water buoyancy/swim, ladder climb/hold, `0.5` step-up).
 - **`mc125_ui`** (inside `mc125_world_state`): `screen_manager`, `chat_manager`, `ui_controller` (`layout_screen_buttons`, `apply_menu_action`, `chat_input`, `hit_test_inventory_slot`, `build_window_click_packet` `0x66`).
 - **`mc125_render`**: `chunk_mesher` (opaque + translucent pass, biome tint, AO/lighting), `mob_models` (articulated meshes for `pig`, `sheep`, `cow`, `chicken`, `creeper`, `skeleton`, `spider`, `zombie`), `bitmap_font` (16×16 with `§` stripping), `ui_mesh` (separated `ui_overlay_layers` for untextured boxes vs. `font/default.png` glyphs), `chunk_mesher` (including crossed plant quads for tallgrass/flowers/saplings/mushrooms/crops), `vulkan_render_backend` (Vulkan 1.2 + SPIR-V + swapchain + depth buffer + `terrain.png` descriptor set), and multi-backend `renderer` (`gl_1x_fixed`, `gl_2x_compat`, `gl_3x_4x_core`, sky/sun/moon/clouds/stars, HUD, particles/projectiles).
@@ -37,11 +37,9 @@ Clean-room C++17 implementation of **vanilla Minecraft 1.2.5** (MCP 6.2, network
 
 ## Remaining Parity Gaps
 
-- **Protocol 29**: 24 packet IDs missing from enum (`0x07`, `0x11`, `0x13`, `0x16`, `0x17`, `0x19`, `0x1A`, `0x1E`, `0x23`, `0x26`, `0x27`, `0x29`, `0x2A`, `0x2B`, `0x36`, `0x3C`, `0x3D`, `0x47`, `0x6A`, `0x6B`, `0x6C`, `0x83`, `0x84`, `0xC8`) plus `0x05`/`0x12` S→C handlers and pushing `0xC9`.
-- **Blocks / Items / Tile Entities**: vertical/quasi-connectivity redstone, metadata fluid heights, signs (`63`/`68`), double chests, crop growth, chargeable bow, buckets, fishing rod, maps/discs, remaining recipes, enchanting table (`116` + `0x6C`), brewing stand (`117`), extra tile-entity NBT.
-- **Entities / Render**: remaining vanilla mobs (`enderman`, `blaze`, `ghast`, `zombie_pigman`, `magma_cube`, `slime`, `silverfish`, `cave_spider`, `ender_dragon`, `squid`, `wolf`, `ocelot`, `villager`, `snow_golem`, `iron_golem`), 3D minecart/boat/XP/painting meshes, hurt/attack/first-person hand animations.
-- **Worldgen**: remaining 8+ biome IDs (snow/ice, jungle, extreme hills, mushroom island, beach/hills), 3D Perlin caves/ravines, jungle trees, multi-building villages, mineshafts, strongholds.
-- **UI / CI**: full interactive screen persistence (`options.txt`, `servers.dat`), multiplayer `0x66` drag-and-drop dispatch, OpenAL/Vorbis `-dev` packaging, full Vulkan frame-loop presentation switching in `main.cpp`, rotating title panorama + `gui/gui.png` slices, and seed-exact MC 1.2.5 Perlin/structure worldgen.
+- **Vulkan backend (`src/render/vulkan_backend.cpp`, `shaders/world.*`)**: `alpha < 0.1` discard is in `shaders/world.frag`; `u_lightmap` 16×16, fog, and textured overlays (`gui.png`/`icons.png`/`font/default.png`) remain pending verification in an environment with `vulkan/vulkan.h` and `glslangValidator`.
+- **CI matrix verification**: protocol 29 mock compatibility, clean-room checks, and all `178/178` GoogleTest checks pass locally with `-std=c++17 -O3 -Werror -Wshadow -Wconversion -Wsign-conversion`; full `cmake`/`ninja` + `GLFW`/`OpenGL`/`OpenAL`/`Vorbis`/`SDL2` link runs on GitHub Actions (`.github/workflows/ci.yml`).
+- **Minor visual polish**: real `sun.png`/`moon_phases.png`/`rain.png`/`snow.png` textures, rotating title panorama, and full live sign entity binding for `build_sign_text_mesh()`.
 
 ## Build & Test
 

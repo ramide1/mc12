@@ -643,6 +643,8 @@ std::size_t generate_chunk_ores(world_cache& world, std::int64_t seed,
         int max_y;
     };
     constexpr ore_band kBands[] = {
+        {3U,  20, 32, 128},  // underground dirt pockets
+        {13U, 10, 32, 128},  // underground gravel pockets
         {16U, 20, 16, 128},  // coal ore
         {15U, 20, 8,  64},   // iron ore
         {14U, 2,  8,  32},   // gold ore
