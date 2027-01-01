@@ -82,6 +82,9 @@ struct hud_state {
     std::array<std::uint8_t, 9> slot_count{};
     std::int16_t health{20};
     std::int16_t food{20};
+    int armor{0};                       // 0..20
+    float xp_progress{0.0F};            // [0, 1]
+    int xp_level{0};
     bool station_open{false};
     std::uint8_t station_grid_size{0};  // 2=2x2, 3=3x3, 4=furnace, 5=chest(27)
     bool furnace_burning{false};

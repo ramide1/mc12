@@ -1667,12 +1667,23 @@ void renderer::render_hud(int width, int height, const hud_state& hud) noexcept 
             push_uv_quad(icons_crosshair, cx - hs, cy - hs, cx + hs, cy + hs,
                          0.0F, 0.0F, 15.0F / 256.0F, 15.0F / 256.0F);
 
-            // Hearts (left) & Food drumsticks (right) above hotbar from gui/icons.png (256x256).
+            // XP bar above hotbar + Hearts/Armor (left) & Food drumsticks (right) from gui/icons.png.
             constexpr float slot_size = 36.0F;
             constexpr float pad = 4.0F;
             constexpr float total_w = 9.0F * slot_size + 10.0F * pad;
             const float bar_x0 = (fw - total_w) * 0.5F;
-            const float stat_y0 = 16.0F + slot_size + 2.0F * pad + 6.0F;
+            const float xp_y0 = 16.0F + slot_size + 2.0F * pad + 3.0F;
+            constexpr float xp_h = 8.0F;
+            // XP bar empty: (0,64)-(182,69)
+            push_uv_quad(icons_crosshair, bar_x0, xp_y0, bar_x0 + total_w, xp_y0 + xp_h,
+                         0.0F, 64.0F / 256.0F, 182.0F / 256.0F, 69.0F / 256.0F);
+            const float xp_fill = std::clamp(hud.xp_progress, 0.0F, 1.0F);
+            if (xp_fill > 0.0F) {
+                // XP bar full: (0,69)-(182*xp_fill,74)
+                push_uv_quad(icons_crosshair, bar_x0, xp_y0, bar_x0 + total_w * xp_fill, xp_y0 + xp_h,
+                             0.0F, 69.0F / 256.0F, (182.0F * xp_fill) / 256.0F, 74.0F / 256.0F);
+            }
+            const float stat_y0 = xp_y0 + xp_h + 6.0F;
             constexpr float icon_sz = 18.0F;
             constexpr float icon_step = 16.0F;
             const int hp = std::clamp(static_cast<int>(hud.health), 0, 20);
@@ -1705,6 +1716,25 @@ void renderer::render_hud(int width, int height, const hud_state& hud) noexcept 
                     // Food half: (61,27)-(70,36)
                     push_uv_quad(icons_crosshair, fx0, stat_y0, fx1, stat_y0 + icon_sz,
                                  61.0F / 256.0F, 27.0F / 256.0F, 70.0F / 256.0F, 36.0F / 256.0F);
+                }
+            }
+            const int armor = std::clamp(hud.armor, 0, 20);
+            if (armor > 0) {
+                const float armor_y0 = stat_y0 + icon_sz + 2.0F;
+                for (int i = 0; i < 10; ++i) {
+                    const float ax0 = bar_x0 + static_cast<float>(i) * icon_step;
+                    // Armor empty: (16,9)-(25,18)
+                    push_uv_quad(icons_crosshair, ax0, armor_y0, ax0 + icon_sz, armor_y0 + icon_sz,
+                                 16.0F / 256.0F, 9.0F / 256.0F, 25.0F / 256.0F, 18.0F / 256.0F);
+                    if (i * 2 + 1 < armor) {
+                        // Armor full: (34,9)-(43,18)
+                        push_uv_quad(icons_crosshair, ax0, armor_y0, ax0 + icon_sz, armor_y0 + icon_sz,
+                                     34.0F / 256.0F, 9.0F / 256.0F, 43.0F / 256.0F, 18.0F / 256.0F);
+                    } else if (i * 2 < armor) {
+                        // Armor half: (25,9)-(34,18)
+                        push_uv_quad(icons_crosshair, ax0, armor_y0, ax0 + icon_sz, armor_y0 + icon_sz,
+                                     25.0F / 256.0F, 9.0F / 256.0F, 34.0F / 256.0F, 18.0F / 256.0F);
+                    }
                 }
             }
         }

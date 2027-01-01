@@ -480,12 +480,45 @@ chunk_mesh build_chunk_mesh(
                                 fluid_h = (lvl == 0) ? 0.875F : (static_cast<float>(8 - lvl) / 9.0F);
                             }
                         }
-                        const float x0 = static_cast<float>(lx) + (is_torch ? 0.4375F : (is_fence ? 0.375F : (is_sign ? 0.0625F : 0.0F)));
-                        const float x1 = static_cast<float>(lx) + (is_torch ? 0.5625F : (is_fence ? 0.625F : (is_sign ? 0.9375F : 1.0F)));
-                        const float y0 = static_cast<float>(wy) + (is_sign ? 0.25F : (is_bed ? 0.1875F : 0.0F));
-                        const float y1 = static_cast<float>(wy) + (is_slab ? 0.5F : (is_torch ? 0.625F : (is_fluid ? fluid_h : (is_stairs ? 0.5F : (is_sign ? 0.875F : (is_bed ? 0.5625F : 1.0F))))));
-                        const float z0 = static_cast<float>(lz) + (is_torch ? 0.4375F : (is_fence ? 0.375F : (is_sign ? 0.4375F : 0.0F)));
-                        const float z1 = static_cast<float>(lz) + (is_torch ? 0.5625F : (is_fence ? 0.625F : (is_door ? 0.1875F : (is_sign ? 0.5625F : 1.0F))));
+                        const std::uint8_t meta = col->get_metadata(lx, wy, lz);
+                        float ox0 = is_torch ? 0.4375F : (is_fence ? 0.375F : (is_sign ? 0.0625F : 0.0F));
+                        float ox1 = is_torch ? 0.5625F : (is_fence ? 0.625F : (is_sign ? 0.9375F : 1.0F));
+                        float oy0 = is_sign ? 0.25F : (is_bed ? 0.1875F : 0.0F);
+                        float oy1 = is_slab ? 0.5F : (is_torch ? 0.625F : (is_fluid ? fluid_h : (is_stairs ? 0.5F : (is_sign ? 0.875F : (is_bed ? 0.5625F : 1.0F)))));
+                        float oz0 = is_torch ? 0.4375F : (is_fence ? 0.375F : (is_sign ? 0.4375F : 0.0F));
+                        float oz1 = is_torch ? 0.5625F : (is_fence ? 0.625F : (is_door ? 0.1875F : (is_sign ? 0.5625F : 1.0F)));
+                        if (is_torch) {
+                            const std::uint8_t dir = static_cast<std::uint8_t>(meta & 0x07U);
+                            if (dir == 1U) { ox0 = 0.0F; ox1 = 0.1875F; oy0 = 0.2F; oy1 = 0.8F; }
+                            else if (dir == 2U) { ox0 = 0.8125F; ox1 = 1.0F; oy0 = 0.2F; oy1 = 0.8F; }
+                            else if (dir == 3U) { oz0 = 0.0F; oz1 = 0.1875F; oy0 = 0.2F; oy1 = 0.8F; }
+                            else if (dir == 4U) { oz0 = 0.8125F; oz1 = 1.0F; oy0 = 0.2F; oy1 = 0.8F; }
+                        } else if (is_door) {
+                            const bool open = (meta & 0x04U) != 0U;
+                            const std::uint8_t facing = static_cast<std::uint8_t>(meta & 0x03U);
+                            constexpr float t = 0.1875F;
+                            ox0 = 0.0F; ox1 = 1.0F; oz0 = 0.0F; oz1 = 1.0F;
+                            if (!open) {
+                                if (facing == 0U) oz1 = t;
+                                else if (facing == 1U) ox0 = 1.0F - t;
+                                else if (facing == 2U) oz0 = 1.0F - t;
+                                else ox1 = t;
+                            } else {
+                                if (facing == 0U) ox1 = t;
+                                else if (facing == 1U) oz1 = t;
+                                else if (facing == 2U) ox0 = 1.0F - t;
+                                else oz0 = 1.0F - t;
+                            }
+                        } else if (is_stairs && (meta & 0x04U) != 0U) {
+                            oy0 = 0.5F;
+                            oy1 = 1.0F;
+                        }
+                        const float x0 = static_cast<float>(lx) + ox0;
+                        const float x1 = static_cast<float>(lx) + ox1;
+                        const float y0 = static_cast<float>(wy) + oy0;
+                        const float y1 = static_cast<float>(wy) + oy1;
+                        const float z0 = static_cast<float>(lz) + oz0;
+                        const float z1 = static_cast<float>(lz) + oz1;
                         const std::uint8_t tile = terrain_tile_index(id, block_face::pos_y);
                         const float u0 = static_cast<float>(tile % 16U) / 16.0F;
                         const float v0 = static_cast<float>(tile / 16U) / 16.0F;
@@ -544,12 +577,19 @@ chunk_mesh build_chunk_mesh(
                             mesh.indices.push_back(base + 3U);
                         }
                         if (is_stairs) {
-                            const float sx0 = static_cast<float>(lx);
-                            const float sx1 = static_cast<float>(lx) + 1.0F;
-                            const float sy0 = static_cast<float>(wy) + 0.5F;
-                            const float sy1 = static_cast<float>(wy) + 1.0F;
-                            const float sz0 = static_cast<float>(lz);
-                            const float sz1 = static_cast<float>(lz) + 0.5F;
+                            const bool inverted = (meta & 0x04U) != 0U;
+                            const std::uint8_t sdir = static_cast<std::uint8_t>(meta & 0x03U);
+                            float lx0 = 0.0F, lx1 = 1.0F, lz0 = 0.0F, lz1 = 1.0F;
+                            if (sdir == 0U) lx0 = 0.5F;
+                            else if (sdir == 1U) lx1 = 0.5F;
+                            else if (sdir == 2U) lz0 = 0.5F;
+                            else lz1 = 0.5F;
+                            const float sx0 = static_cast<float>(lx) + lx0;
+                            const float sx1 = static_cast<float>(lx) + lx1;
+                            const float sy0 = static_cast<float>(wy) + (inverted ? 0.0F : 0.5F);
+                            const float sy1 = static_cast<float>(wy) + (inverted ? 0.5F : 1.0F);
+                            const float sz0 = static_cast<float>(lz) + lz0;
+                            const float sz1 = static_cast<float>(lz) + lz1;
                             for (const auto& f : all_faces) {
                                 const std::uint32_t base = static_cast<std::uint32_t>(mesh.vertices.size());
                                 for (int vi = 0; vi < 4; ++vi) {
@@ -594,7 +634,23 @@ chunk_mesh build_chunk_mesh(
                             static_cast<float>(wy),
                             static_cast<float>(lz),
                             f,
-                            terrain_tile_index(id, f.face),
+                            [&]() noexcept -> std::uint8_t {
+                                if (id == 61U || id == 62U || id == 54U) {
+                                    const std::uint8_t fmeta = static_cast<std::uint8_t>(col->get_metadata(lx, wy, lz) & 0x07U);
+                                    block_face front = block_face::pos_z;
+                                    if (fmeta == 2U) front = block_face::neg_z;
+                                    else if (fmeta == 4U) front = block_face::neg_x;
+                                    else if (fmeta == 5U) front = block_face::pos_x;
+                                    if (id == 54U) {
+                                        if (f.face == block_face::pos_y || f.face == block_face::neg_y) return 25U;
+                                        return (f.face == front) ? 27U : 26U;
+                                    }
+                                    if (f.face == block_face::pos_y || f.face == block_face::neg_y) return 62U;
+                                    if (f.face == front) return (id == 62U) ? 61U : 44U;
+                                    return 45U;
+                                }
+                                return terrain_tile_index(id, f.face);
+                            }(),
                             options.smooth_lighting,
                             tr, tg, tb, 255U);
                     }

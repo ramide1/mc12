@@ -84,10 +84,24 @@ public:
     // Left-click (right_click=false) or right-click (right_click=true) slot interaction.
     void click_slot(std::size_t slot, bool right_click = false) noexcept;
 
+    // Shift-click quick move between main inventory (0..26) and hotbar (27..35).
+    void shift_click_slot(std::size_t slot) noexcept;
+
+    // Equips or swaps cursor stack into armor slot (0=helmet, 1=chest, 2=legs, 3=boots).
+    void click_armor_slot(std::size_t armor_slot) noexcept;
+
+    // Total MC 1.2.5 armor defense points (0..20).
+    [[nodiscard]] int total_armor_points() const noexcept;
+
 private:
+    void transfer_range(std::size_t src_slot, std::size_t dst_begin, std::size_t dst_end) noexcept;
+
     std::array<item_stack, total_slot_count> slots_{};
     std::array<item_stack, armor_slot_count> armor_{};
     item_stack cursor_{};
 };
+
+[[nodiscard]] bool is_armor_item_for_slot(std::int16_t item_id, std::size_t armor_slot) noexcept;
+[[nodiscard]] int armor_defense_points(std::int16_t item_id) noexcept;
 
 }  // namespace mc125::world
