@@ -183,6 +183,8 @@ bool step_random_block_tick(world_cache& world, std::int32_t x, std::int32_t y, 
 // Inserts an Eye of Ender into an End portal frame (120) at (x, y, z).
 // When all 12 frames of the 3x3 ring hold an eye (bit 0x04), fills center with portal (119).
 bool step_redstone_lamp(world_cache& world, std::int32_t x, std::int32_t y, std::int32_t z);
+// Drops sand (12), gravel (13), or dragon egg (122) down to the first solid support.
+bool step_falling_block(world_cache& world, std::int32_t x, std::int32_t y, std::int32_t z);
 bool try_activate_end_portal(world_cache& world, std::int32_t x, std::int32_t y, std::int32_t z);
 
 // Chargeable bow (261) helpers scaling arrow speed and base damage from draw duration (ticks).

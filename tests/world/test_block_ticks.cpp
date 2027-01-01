@@ -283,3 +283,27 @@ TEST(BlockTicks, RedstoneLampTogglesWithPower) {
     EXPECT_TRUE(step_redstone_lamp(w, 4, 10, 4));
     EXPECT_EQ(w.get_block_id(4, 10, 4), block_redstone_lamp_off);
 }
+
+TEST(BlockTicks, FallingSandAndGravelDropThroughAirAndWater) {
+    local_world lw;
+    lw.generate_flat_chunk(0, 0);
+    auto& w = lw.world();
+
+    // Sand at y=10 over air + water at y=5 drops onto solid flat ground at y=4
+    w.set_block(7, 10, 7, 12U, 0U);
+    w.set_block(7, 5, 7, block_water_still, 0U);
+    w.set_block(7, 3, 7, 1U, 0U);
+    for (int y = 4; y < 10; ++y) {
+        if (y != 5) w.set_block(7, y, 7, block_air, 0U);
+    }
+    block_tick_scheduler sched;
+    sched.schedule(7, 10, 7, 12U, 0);
+    EXPECT_EQ(sched.tick(w), 1U);
+    EXPECT_EQ(w.get_block_id(7, 10, 7), block_air);
+    EXPECT_EQ(w.get_block_id(7, 4, 7), 12U);
+
+    // Gravel resting on solid stone does not move
+    w.set_block(7, 5, 7, 13U, 0U);
+    EXPECT_FALSE(step_falling_block(w, 7, 5, 7));
+    EXPECT_EQ(w.get_block_id(7, 5, 7), 13U);
+}

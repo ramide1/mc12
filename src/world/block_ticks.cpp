@@ -117,6 +117,10 @@ std::size_t block_tick_scheduler::tick(world_cache& world) {
         if (is_fluid_block(entry.block_id)) {
             (void)step_fluid_tick(world, entry.x, entry.y, entry.z, this);
             ++executed;
+        } else if (entry.block_id == 12U || entry.block_id == 13U || entry.block_id == 122U) {
+            if (step_falling_block(world, entry.x, entry.y, entry.z)) {
+                ++executed;
+            }
         } else if (entry.block_id == block_redstone_torch_off ||
                    entry.block_id == block_redstone_torch_on) {
             if (step_redstone_torch(world, entry.x, entry.y, entry.z)) {
@@ -846,6 +850,30 @@ void fishing_bobber::tick(const world_cache& world, rng::java_random& rng) noexc
         vy = (vy - 0.04) * 0.92;
         y += vy;
     }
+}
+
+
+bool step_falling_block(world_cache& world, std::int32_t x, std::int32_t y, std::int32_t z) {
+    const std::uint16_t id = world.get_block_id(x, y, z);
+    if (id != 12U && id != 13U && id != 122U) {
+        return false;
+    }
+    const auto can_fall_into = [](std::uint16_t below) noexcept -> bool {
+        return below == block_air || below == 51U ||
+               below == block_water_flowing || below == block_water_still ||
+               below == block_lava_flowing || below == block_lava_still;
+    };
+    std::int32_t dest_y = y;
+    while (dest_y > 0 && can_fall_into(world.get_block_id(x, dest_y - 1, z))) {
+        --dest_y;
+    }
+    if (dest_y == y) {
+        return false;
+    }
+    const std::uint8_t meta = world.get_metadata(x, y, z);
+    world.set_block(x, y, z, block_air, 0U);
+    world.set_block(x, dest_y, z, id, meta);
+    return true;
 }
 
 }  // namespace mc125::world
