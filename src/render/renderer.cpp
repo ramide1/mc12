@@ -1049,29 +1049,53 @@ void renderer::render_frame(int width, int height, const camera& cam,
             gl.uniform_1f(u_fog_end_loc_, fog.end);
         }
 
-        gl.bind_vertex_array(static_cast<GLuint>(core_vao_id_));
-        for (const auto& mesh : meshes) {
-            if (mesh.vertices.empty() || mesh.indices.empty()) {
-                continue;
+        auto draw_all_meshes = [&]() {
+            gl.bind_vertex_array(static_cast<GLuint>(core_vao_id_));
+            for (const auto& mesh : meshes) {
+                if (mesh.vertices.empty() || mesh.indices.empty()) {
+                    continue;
+                }
+                gl.bind_buffer(GL_ARRAY_BUFFER, static_cast<GLuint>(core_vbo_id_));
+                gl.buffer_data(
+                    GL_ARRAY_BUFFER,
+                    static_cast<std::ptrdiff_t>(mesh.vertices.size() * sizeof(chunk_vertex)),
+                    mesh.vertices.data(),
+                    GL_DYNAMIC_DRAW);
+                gl.bind_buffer(GL_ELEMENT_ARRAY_BUFFER, static_cast<GLuint>(core_ebo_id_));
+                gl.buffer_data(
+                    GL_ELEMENT_ARRAY_BUFFER,
+                    static_cast<std::ptrdiff_t>(mesh.indices.size() * sizeof(std::uint32_t)),
+                    mesh.indices.data(),
+                    GL_DYNAMIC_DRAW);
+                glDrawElements(GL_TRIANGLES,
+                               static_cast<GLsizei>(mesh.indices.size()),
+                               GL_UNSIGNED_INT,
+                               nullptr);
             }
-            gl.bind_buffer(GL_ARRAY_BUFFER, static_cast<GLuint>(core_vbo_id_));
-            gl.buffer_data(
-                GL_ARRAY_BUFFER,
-                static_cast<std::ptrdiff_t>(mesh.vertices.size() * sizeof(chunk_vertex)),
-                mesh.vertices.data(),
-                GL_DYNAMIC_DRAW);
-            gl.bind_buffer(GL_ELEMENT_ARRAY_BUFFER, static_cast<GLuint>(core_ebo_id_));
-            gl.buffer_data(
-                GL_ELEMENT_ARRAY_BUFFER,
-                static_cast<std::ptrdiff_t>(mesh.indices.size() * sizeof(std::uint32_t)),
-                mesh.indices.data(),
-                GL_DYNAMIC_DRAW);
-            glDrawElements(GL_TRIANGLES,
-                           static_cast<GLsizei>(mesh.indices.size()),
-                           GL_UNSIGNED_INT,
-                           nullptr);
+            gl.bind_vertex_array(0U);
+        };
+        if (anaglyph_3d_) {
+            const float yaw_rad = cam.yaw_deg * (pi_f / 180.0F);
+            const float rx = std::cos(yaw_rad) * 0.06F;
+            const float rz = std::sin(yaw_rad) * 0.06F;
+            camera cam_pass = cam;
+            cam_pass.x = cam.x - rx;
+            cam_pass.z = cam.z - rz;
+            const mat4 mvp_l = multiply_mat4(proj, make_view_matrix(cam_pass));
+            if (u_mvp_loc_ >= 0) gl.uniform_mat4(u_mvp_loc_, 1, GL_FALSE, mvp_l.data());
+            glColorMask(GL_TRUE, GL_FALSE, GL_FALSE, GL_TRUE);
+            draw_all_meshes();
+            glClear(GL_DEPTH_BUFFER_BIT);
+            cam_pass.x = cam.x + rx;
+            cam_pass.z = cam.z + rz;
+            const mat4 mvp_r = multiply_mat4(proj, make_view_matrix(cam_pass));
+            if (u_mvp_loc_ >= 0) gl.uniform_mat4(u_mvp_loc_, 1, GL_FALSE, mvp_r.data());
+            glColorMask(GL_FALSE, GL_TRUE, GL_TRUE, GL_TRUE);
+            draw_all_meshes();
+            glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+        } else {
+            draw_all_meshes();
         }
-        gl.bind_vertex_array(0U);
         gl.use_program(0U);
         return;
     }
@@ -1201,7 +1225,7 @@ chunk_mesh build_sign_text_mesh(
     return out;
 }
 
-chunk_mesh build_clouds_mesh(std::int64_t world_time) {
+chunk_mesh build_clouds_mesh(std::int64_t world_time, bool fancy) {
     chunk_mesh out;
     const float drift = static_cast<float>(world_time % 24000LL) * 0.03F;
     constexpr float y0 = 128.0F;
@@ -1233,13 +1257,18 @@ chunk_mesh build_clouds_mesh(std::int64_t world_time) {
             const float x1 = x0 + tile;
             const float z0 = static_cast<float>(gz) * tile * 2.0F;
             const float z1 = z0 + tile;
-            // Top (+Y), bottom (-Y), north/south (-Z/+Z), west/east (-X/+X)
-            push_quad(x0, y1, z1, x1, y1, z1, x1, y1, z0, x0, y1, z0, 255U);
-            push_quad(x0, y0, z0, x1, y0, z0, x1, y0, z1, x0, y0, z1, 178U);
-            push_quad(x1, y0, z0, x0, y0, z0, x0, y1, z0, x1, y1, z0, 230U);
-            push_quad(x0, y0, z1, x1, y0, z1, x1, y1, z1, x0, y1, z1, 230U);
-            push_quad(x0, y0, z0, x0, y0, z1, x0, y1, z1, x0, y1, z0, 204U);
-            push_quad(x1, y0, z1, x1, y0, z0, x1, y1, z0, x1, y1, z1, 204U);
+            if (fancy) {
+                // Fancy: 3D extruded clouds (top, bottom, N/S, W/E)
+                push_quad(x0, y1, z1, x1, y1, z1, x1, y1, z0, x0, y1, z0, 255U);
+                push_quad(x0, y0, z0, x1, y0, z0, x1, y0, z1, x0, y0, z1, 178U);
+                push_quad(x1, y0, z0, x0, y0, z0, x0, y1, z0, x1, y1, z0, 230U);
+                push_quad(x0, y0, z1, x1, y0, z1, x1, y1, z1, x0, y1, z1, 230U);
+                push_quad(x0, y0, z0, x0, y0, z1, x0, y1, z1, x0, y1, z0, 204U);
+                push_quad(x1, y0, z1, x1, y0, z0, x1, y1, z0, x1, y1, z1, 204U);
+            } else {
+                // Fast: single flat 2D cloud layer at y=128
+                push_quad(x0, y0, z0, x1, y0, z0, x1, y0, z1, x0, y0, z1, 255U);
+            }
         }
     }
     return out;
@@ -1426,6 +1455,15 @@ void renderer::set_fog_state(bool in_water, bool in_lava, float render_distance_
     fog_in_water_ = in_water;
     fog_in_lava_ = in_lava;
     fog_render_distance_ = std::max(render_distance_blocks, 16.0F);
+}
+
+int renderer::effective_gui_scale(int width, int height, int gui_scale_setting) noexcept {
+    int sf = 1;
+    const int max_scale = (gui_scale_setting <= 0) ? 1000 : std::min(gui_scale_setting, 3);
+    while (sf < max_scale && width / (sf + 1) >= 320 && height / (sf + 1) >= 240) {
+        ++sf;
+    }
+    return sf;
 }
 
 std::array<std::uint8_t, 16U * 16U * 4U> compute_lightmap_rgba(

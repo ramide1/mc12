@@ -691,6 +691,7 @@ int run_singleplayer(const std::string& world_dir, const play_options& opts) {
     std::optional<std::size_t> sp_rebinding_idx;
     bool sp_renaming_world = false;
     std::string sp_rename_buf;
+    bool prev_smooth_lighting = sp_opts.smooth_lighting;
     mc125::audio::sound_engine sound;
     sound.set_master_volume(sp_opts.sound);
     sound.set_music_volume(sp_opts.music);
@@ -1464,11 +1465,18 @@ int run_singleplayer(const std::string& world_dir, const play_options& opts) {
             }
         }
 
+        if (sp_opts.smooth_lighting != prev_smooth_lighting) {
+            prev_smooth_lighting = sp_opts.smooth_lighting;
+            for (const auto& kv : chunk_meshes) {
+                dirty_chunks.insert(kv.first);
+            }
+        }
         if (!dirty_chunks.empty()) {
+            const mc125::render::mesh_options mopts{sp_opts.smooth_lighting};
             for (const auto& key : dirty_chunks) {
                 if (lw.world().find_chunk(key.first, key.second) != nullptr) {
                     chunk_meshes[key] = mc125::render::build_chunk_mesh(
-                        lw.world(), key.first, key.second);
+                        lw.world(), key.first, key.second, mopts);
                 }
             }
             dirty_chunks.clear();
@@ -1532,7 +1540,7 @@ int run_singleplayer(const std::string& world_dir, const play_options& opts) {
         }
         frame_meshes.push_back(mc125::render::build_sky_celestial_mesh(lw.time()));
         if (sp_opts.clouds) {
-            frame_meshes.push_back(mc125::render::build_clouds_mesh(lw.time()));
+            frame_meshes.push_back(mc125::render::build_clouds_mesh(lw.time(), sp_opts.fancy_graphics));
         }
         if (auto stars = mc125::render::build_stars_mesh(lw.time()); !stars.indices.empty()) {
             frame_meshes.push_back(std::move(stars));
@@ -1591,6 +1599,8 @@ int run_singleplayer(const std::string& world_dir, const play_options& opts) {
             const bool eye_in_lava = (eye_block == 10U || eye_block == 11U);
             r.set_world_time(lw.time());
             r.set_fog_state(eye_in_water, eye_in_lava, static_cast<float>(render_dist * 16));
+            r.set_anaglyph_3d(sp_opts.anaglyph_3d);
+            r.set_gui_scale(sp_opts.gui_scale);
             (void)r.update_lightmap_texture(lw.time(), sp_weather.rain_strength, sp_opts.brightness);
             if (has_terrain_atlas_fx && (frames % 4U) == 0U) {
                 mc125::render::patch_terrain_atlas_fx(

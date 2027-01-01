@@ -76,7 +76,7 @@ struct fog_params {
     float x, float y, float z,
     std::uint8_t meta, bool wall_sign,
     const std::array<std::string, 4>& lines);
-[[nodiscard]] chunk_mesh build_clouds_mesh(std::int64_t world_time);
+[[nodiscard]] chunk_mesh build_clouds_mesh(std::int64_t world_time, bool fancy = true);
 [[nodiscard]] chunk_mesh build_stars_mesh(std::int64_t world_time);
 // Generates vertical rain streaks or falling snow flakes around camera coords.
 [[nodiscard]] chunk_mesh build_weather_mesh(
@@ -214,6 +214,12 @@ public:
     [[nodiscard]] bool update_lightmap_texture(
         std::int64_t world_time, float rain_strength = 0.0F, float gamma = 0.5F) noexcept;
     void set_fog_state(bool in_water, bool in_lava, float render_distance_blocks) noexcept;
+    void set_anaglyph_3d(bool enabled) noexcept { anaglyph_3d_ = enabled; }
+    [[nodiscard]] bool anaglyph_3d() const noexcept { return anaglyph_3d_; }
+    void set_gui_scale(int scale) noexcept { gui_scale_ = (scale < 0) ? 0 : (scale > 3 ? 3 : scale); }
+    [[nodiscard]] int gui_scale() const noexcept { return gui_scale_; }
+    // Vanilla MC 1.2.5 ScaledResolution scale factor (0=Auto, 1=Small, 2=Normal, 3=Large).
+    [[nodiscard]] static int effective_gui_scale(int width, int height, int gui_scale_setting) noexcept;
     [[nodiscard]] std::uint32_t terrain_width() const noexcept { return terrain_width_; }
     [[nodiscard]] std::uint32_t terrain_height() const noexcept { return terrain_height_; }
     [[nodiscard]] bool core_pipeline_ready() const noexcept { return core_pipeline_ready_; }
@@ -268,6 +274,8 @@ private:
     bool fog_in_water_{false};
     bool fog_in_lava_{false};
     float fog_render_distance_{64.0F};
+    bool anaglyph_3d_{false};
+    int gui_scale_{0};
     bool core_pipeline_ready_{false};
 };
 
