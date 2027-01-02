@@ -469,7 +469,12 @@ bool save_options_txt(const std::string& path, const game_options& opts) {
     out << "fancyGraphics:" << (opts.fancy_graphics ? "true" : "false") << '\n';
     out << "ao:" << (opts.smooth_lighting ? "true" : "false") << '\n';
     out << "clouds:" << (opts.clouds ? "true" : "false") << '\n';
+    out << "skin:" << opts.skin << '\n';
+    out << "lastServer:" << opts.last_server << '\n';
     out << "lang:" << opts.lang << '\n';
+    for (const auto& kb : opts.key_bindings) {
+        out << "key_" << kb.first << ':' << kb.second << '\n';
+    }
     return static_cast<bool>(out);
 }
 
@@ -499,7 +504,26 @@ bool load_options_txt(const std::string& path, game_options& opts) {
         else if (key == "fancyGraphics") opts.fancy_graphics = (val == "true");
         else if (key == "ao") opts.smooth_lighting = (val == "true");
         else if (key == "clouds") opts.clouds = (val == "true");
+        else if (key == "skin" && !val.empty()) opts.skin = val;
+        else if (key == "lastServer") opts.last_server = val;
         else if (key == "lang" && !val.empty()) opts.lang = val;
+        else if (key.size() > 4U && key.compare(0U, 4U, "key_") == 0) {
+            int code = 0;
+            if (parse_int_safe(val, code)) {
+                const std::string desc = key.substr(4U);
+                bool updated = false;
+                for (auto& kb : opts.key_bindings) {
+                    if (kb.first == desc) {
+                        kb.second = code;
+                        updated = true;
+                        break;
+                    }
+                }
+                if (!updated) {
+                    opts.key_bindings.emplace_back(desc, code);
+                }
+            }
+        }
     }
     return true;
 }

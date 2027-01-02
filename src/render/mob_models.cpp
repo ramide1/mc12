@@ -139,6 +139,10 @@ chunk_mesh build_mob_mesh(const world::passive_mob& mob, float walk_phase) {
             build_quadruped(mesh, mob, yaw_rad, swing,
                             {95, 70, 50}, {85, 62, 42}, {75, 55, 38}, 0.9F, 0.65F);
             break;
+        case world::mob_type::mooshroom:
+            build_quadruped(mesh, mob, yaw_rad, swing,
+                            {165, 30, 30}, {145, 25, 25}, {120, 20, 20}, 0.9F, 0.65F);
+            break;
         case world::mob_type::chicken:
             // Legs, body, head
             append_box(mesh, {-0.1F, 0.15F, 0.0F, 0.06F, 0.3F, 0.06F,  swing, {220, 180, 60}}, ox, oy, oz, yaw_rad);
@@ -159,6 +163,7 @@ chunk_mesh build_mob_mesh(const world::passive_mob& mob, float walk_phase) {
             build_biped(mesh, mob, yaw_rad, swing, {220, 220, 215}, {200, 200, 195}, {190, 190, 185});
             break;
         case world::mob_type::zombie:
+        case world::mob_type::giant:
             build_biped(mesh, mob, yaw_rad, swing, {90, 150, 85}, {55, 130, 145}, {60, 75, 130});
             break;
         case world::mob_type::spider:

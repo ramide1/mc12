@@ -99,7 +99,10 @@ struct game_options {
     float brightness{0.5F};      // gamma (0.0=Moody .. 1.0=Bright)
     bool clouds{true};
     int particles{0};            // 0=All, 1=Decreased, 2=Minimal
+    std::string skin{"Default"};
+    std::string last_server{};
     std::string lang{"en_US"};
+    std::vector<std::pair<std::string, int>> key_bindings{};
 };
 
 // Create New World configuration matching vanilla MC 1.2.5 GuiCreateWorld.

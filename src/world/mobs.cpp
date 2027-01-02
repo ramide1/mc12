@@ -40,6 +40,7 @@ std::int32_t mob_manager::spawn(mob_type type, double x, double y, double z) {
         case mob_type::cave_spider:  m.health = 12; break;
         case mob_type::spider:       m.health = 16; break;
         case mob_type::enderman:     m.health = 40; break;
+        case mob_type::giant:        m.health = 100; break;
         case mob_type::iron_golem:   m.health = 100; break;
         case mob_type::ender_dragon: m.health = 200; break;
         default:                     m.health = is_hostile_mob(type) ? std::int16_t{20} : std::int16_t{10}; break;
@@ -265,7 +266,8 @@ std::vector<mob_drop_item> mob_loot_drops(mob_type type) {
         case mob_type::enderman: return {{368, 1U}};              // ender pearl
         case mob_type::pig: return {{319, 1U}};                   // raw porkchop
         case mob_type::sheep: return {{35, 1U}};                  // white wool
-        case mob_type::cow: return {{363, 1U}, {334, 1U}};        // raw beef, leather
+        case mob_type::cow:
+        case mob_type::mooshroom: return {{363, 1U}, {334, 1U}};  // raw beef, leather
         case mob_type::chicken: return {{365, 1U}, {288, 1U}};    // raw chicken, feather
         case mob_type::squid: return {{351, 1U}};                 // ink sac
         default: return {};

@@ -766,6 +766,19 @@ int run_singleplayer(const std::string& world_dir, const play_options& opts) {
     std::string sp_srv_ip_in;
     std::size_t sp_focused_field = 0U;
     std::vector<mc125::ui::keybind_entry> sp_keybinds = mc125::ui::default_keybinds();
+    for (auto& kb : sp_keybinds) {
+        for (const auto& saved : sp_opts.key_bindings) {
+            if (saved.first == kb.action_name) {
+                kb.key_code = saved.second;
+                if (saved.second == ' ') {
+                    kb.key_name = "SPACE";
+                } else if (saved.second >= 0x20 && saved.second < 0x7F) {
+                    kb.key_name = std::string(1U, static_cast<char>(saved.second));
+                }
+                break;
+            }
+        }
+    }
     std::optional<std::size_t> sp_rebinding_idx;
     bool sp_renaming_world = false;
     std::string sp_rename_buf;
@@ -882,6 +895,18 @@ int run_singleplayer(const std::string& world_dir, const play_options& opts) {
                 const char up = static_cast<char>(std::toupper(u));
                 kb.key_name = (ch == ' ') ? std::string("SPACE") : std::string(1U, up);
                 kb.key_code = static_cast<int>(up);
+                bool found_opt = false;
+                for (auto& saved : sp_opts.key_bindings) {
+                    if (saved.first == kb.action_name) {
+                        saved.second = kb.key_code;
+                        found_opt = true;
+                        break;
+                    }
+                }
+                if (!found_opt) {
+                    sp_opts.key_bindings.emplace_back(kb.action_name, kb.key_code);
+                }
+                (void)mc125::ui::save_options_txt("options.txt", sp_opts);
                 sp_rebinding_idx.reset();
             }
         }

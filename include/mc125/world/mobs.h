@@ -15,6 +15,7 @@ enum class mob_type : std::uint8_t {
     creeper = 50,
     skeleton = 51,
     spider = 52,
+    giant = 53,
     zombie = 54,
     slime = 55,
     ghast = 56,
@@ -31,6 +32,7 @@ enum class mob_type : std::uint8_t {
     chicken = 93,
     squid = 94,
     wolf = 95,
+    mooshroom = 96,
     snow_golem = 97,
     ocelot = 98,
     iron_golem = 99,
@@ -39,7 +41,8 @@ enum class mob_type : std::uint8_t {
 
 [[nodiscard]] constexpr bool is_hostile_mob(mob_type type) noexcept {
     return type == mob_type::creeper || type == mob_type::skeleton ||
-           type == mob_type::spider || type == mob_type::zombie ||
+           type == mob_type::spider || type == mob_type::giant ||
+           type == mob_type::zombie ||
            type == mob_type::slime || type == mob_type::ghast ||
            type == mob_type::enderman || type == mob_type::cave_spider ||
            type == mob_type::silverfish || type == mob_type::blaze ||
