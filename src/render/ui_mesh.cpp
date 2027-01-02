@@ -3,6 +3,7 @@
 #include "mc125/render/bitmap_font.h"
 
 #include <algorithm>
+#include <cmath>
 #include <cstdint>
 
 namespace mc125::render {
@@ -51,15 +52,52 @@ ui_overlay_layers build_menu_overlay_layers(const ui::screen_manager& screens,
         append_rect(layers.background, 0.0F, 0.0F, viewport_w, viewport_h, 16U, 16U, 16U, 160U);
     }
 
-    for (const auto& btn : buttons) {
-        // Button border + interior fill.
-        append_rect(layers.background, btn.x - 1.0F, btn.y - 1.0F, btn.width + 2.0F, btn.height + 2.0F, 20U, 20U, 20U, 230U);
-        append_rect(layers.background, btn.x, btn.y, btn.width, btn.height, 112U, 112U, 112U, 235U);
+    if (screens.current() == ui::screen_kind::title) {
+        // Clean-room title banner & angled yellow splash text matching vanilla MC 1.2.5 proportions.
+        const std::string title = "MINECRAFT";
+        const float tscale = 3.0F;
+        const float tw = measure_text_width(title, tscale);
+        const float tx = (viewport_w - tw) * 0.5F;
+        const float ty = viewport_h * 0.14F;
+        merge_mesh(layers.text, build_text_mesh(title, tx + 2.0F, ty + 2.0F, tscale, 38U, 38U, 38U, 255U));
+        merge_mesh(layers.text, build_text_mesh(title, tx, ty, tscale, 230U, 230U, 230U, 255U));
 
-        const float text_w = measure_text_width(btn.label, 1.5F);
+        const std::string splash = "Clean-room C++17!";
+        const float sscale = 1.15F;
+        const float sw = measure_text_width(splash, sscale);
+        const float anchor_x = tx + tw * 0.85F;
+        const float anchor_y = ty + 20.0F;
+        chunk_mesh sm = build_text_mesh(splash, -sw * 0.5F, -4.0F, sscale, 255U, 255U, 0U, 255U);
+        constexpr float angle_rad = -0.34906585F;  // -20 deg
+        const float ca = std::cos(angle_rad);
+        const float sa = std::sin(angle_rad);
+        for (auto& v : sm.vertices) {
+            const float rx = v.x * ca - v.y * sa;
+            const float ry = v.x * sa + v.y * ca;
+            v.x = anchor_x + rx;
+            v.y = anchor_y + ry;
+        }
+        merge_mesh(layers.text, sm);
+
+        const std::string ver = "Minecraft 1.2.5";
+        merge_mesh(layers.text, build_text_mesh(ver, 4.0F, viewport_h - 12.0F, 1.0F, 255U, 255U, 255U, 255U));
+    }
+
+    for (const auto& btn : buttons) {
+        // Classic MC 1.2.5 beveled button: black outline, light top/left bevel, dark bottom/right bevel.
+        append_rect(layers.background, btn.x - 1.0F, btn.y - 1.0F, btn.width + 2.0F, btn.height + 2.0F, 0U, 0U, 0U, 240U);
+        append_rect(layers.background, btn.x, btn.y, btn.width, btn.height, 114U, 114U, 114U, 240U);
+        append_rect(layers.background, btn.x, btn.y, btn.width, 1.0F, 175U, 175U, 175U, 240U);
+        append_rect(layers.background, btn.x, btn.y, 1.0F, btn.height, 175U, 175U, 175U, 240U);
+        append_rect(layers.background, btn.x, btn.y + btn.height - 1.0F, btn.width, 1.0F, 64U, 64U, 64U, 240U);
+        append_rect(layers.background, btn.x + btn.width - 1.0F, btn.y, 1.0F, btn.height, 64U, 64U, 64U, 240U);
+
+        const float text_scale = 1.0F;
+        const float text_w = measure_text_width(btn.label, text_scale);
         const float tx = btn.x + (btn.width - text_w) * 0.5F;
-        const float ty = btn.y + (btn.height - 12.0F) * 0.5F;
-        merge_mesh(layers.text, build_text_mesh(btn.label, tx, ty, 1.5F, 255U, 255U, 255U, 255U));
+        const float ty = btn.y + (btn.height - 8.0F) * 0.5F;
+        merge_mesh(layers.text, build_text_mesh(btn.label, tx + 1.0F, ty + 1.0F, text_scale, 38U, 38U, 38U, 255U));
+        merge_mesh(layers.text, build_text_mesh(btn.label, tx, ty, text_scale, 255U, 255U, 255U, 255U));
     }
     return layers;
 }
