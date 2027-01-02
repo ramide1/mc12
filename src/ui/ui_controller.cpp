@@ -158,6 +158,7 @@ std::vector<ui_button> layout_screen_buttons(
             add_full(menu_action::texture_packs, "Texture Packs", 2.0F);
             buttons.push_back(ui_button{menu_action::options, "Options...", bx, start_y + 3.4F * (bh + gap), 98.0F, bh});
             buttons.push_back(ui_button{menu_action::quit_game, "Quit Game", bx + 102.0F, start_y + 3.4F * (bh + gap), 98.0F, bh});
+            buttons.push_back(ui_button{menu_action::open_language, "L", bx - 24.0F, start_y + 3.4F * (bh + gap), 20.0F, bh});
             break;
         case screen_kind::paused:
             add_full(menu_action::resume, "Back to Game", 0.0F);

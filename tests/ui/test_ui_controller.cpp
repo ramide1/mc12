@@ -8,7 +8,7 @@ using namespace mc125::ui;
 TEST(UiControllerTest, LayoutButtonsAndApplyMenuActions) {
     screen_manager screens(screen_kind::title);
     const auto buttons = layout_screen_buttons(screens.current(), 854.0F, 480.0F);
-    ASSERT_EQ(buttons.size(), 5U);
+    ASSERT_EQ(buttons.size(), 6U);
     EXPECT_TRUE(buttons[0].hit_test(427.0F, buttons[0].y + 10.0F));
     EXPECT_FALSE(buttons[0].hit_test(10.0F, 10.0F));
 
