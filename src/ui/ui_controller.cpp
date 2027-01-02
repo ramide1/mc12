@@ -134,12 +134,12 @@ std::vector<ui_button> layout_screen_buttons(
     const float bw = 200.0F;
     const float half_w = 150.0F;
     const float bh = 20.0F;
-    const float gap = 6.0F;
+    const float gap = 4.0F;
     const float cx = viewport_w * 0.5F;
     const float bx = cx - bw * 0.5F;
     const float left_x = cx - half_w - 5.0F;
     const float right_x = cx + 5.0F;
-    const float start_y = viewport_h * 0.28F;
+    const float start_y = viewport_h * 0.25F + 48.0F;
 
     auto add_full = [&](menu_action action, std::string label, float row) {
         buttons.push_back(ui_button{action, std::move(label), bx, start_y + row * (bh + gap), bw, bh});

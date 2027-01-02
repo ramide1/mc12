@@ -665,7 +665,16 @@ int run_play(const std::string& host, std::uint16_t port, const std::string& use
     return 0;
 }
 
-int run_singleplayer(const std::string& world_dir, const play_options& opts) {
+struct next_session_request {
+    bool switch_world{false};
+    bool join_server{false};
+    std::string target{};
+    std::uint16_t port{25565};
+    play_options opts{};
+};
+
+int run_singleplayer(const std::string& world_dir, const play_options& opts,
+                     next_session_request* next_req = nullptr) {
     app_window window;
     mc125::render::renderer r;
     std::unique_ptr<mc125::render::vulkan_render_backend> active_vk;
@@ -1021,7 +1030,6 @@ int run_singleplayer(const std::string& world_dir, const play_options& opts) {
                         break;
                     }
                     if (btn.action == mc125::ui::menu_action::quit_game) {
-                        window.destroy();
                         (void)mc125::ui::save_options_txt("options.txt", sp_opts);
                         lw.set_player_pos(player.x, player.y, player.z);
                         (void)lw.save_level_dat(world_dir);
@@ -1030,11 +1038,11 @@ int run_singleplayer(const std::string& world_dir, const play_options& opts) {
                     if (btn.action == mc125::ui::menu_action::confirm_create_world) {
                         const std::string safe_name = mc125::ui::sanitize_world_folder_name(sp_create_world.name);
                         if (mc125::ui::create_world_directory("saves", safe_name)) {
-                            window.destroy();
                             (void)mc125::ui::save_options_txt("options.txt", sp_opts);
                             lw.set_player_pos(player.x, player.y, player.z);
                             (void)lw.save_level_dat(world_dir);
                             play_options new_opts = opts;
+                            new_opts.start_on_title = false;
                             new_opts.terrain = (sp_create_world.world_type == 1) ? "flat" : "procedural";
                             if (!sp_create_world.seed.empty()) {
                                 char* end_ptr = nullptr;
@@ -1050,19 +1058,31 @@ int run_singleplayer(const std::string& world_dir, const play_options& opts) {
                                     new_opts.seed = static_cast<std::int64_t>(h);
                                 }
                             }
-                            return run_singleplayer("saves/" + safe_name, new_opts);
+                            if (next_req != nullptr) {
+                                next_req->switch_world = true;
+                                next_req->target = "saves/" + safe_name;
+                                next_req->opts = std::move(new_opts);
+                                return 0;
+                            }
+                            screens.enter_game();
                         }
                         break;
                     }
                     if (btn.action == mc125::ui::menu_action::play_selected_world) {
                         sp_worlds = mc125::ui::scan_world_directories("saves");
                         if (!sp_worlds.empty()) {
-                            const std::string& chosen = sp_worlds[std::min(sp_selected_world, sp_worlds.size() - 1U)];
-                            window.destroy();
+                            const std::string chosen = sp_worlds[std::min(sp_selected_world, sp_worlds.size() - 1U)];
                             (void)mc125::ui::save_options_txt("options.txt", sp_opts);
                             lw.set_player_pos(player.x, player.y, player.z);
                             (void)lw.save_level_dat(world_dir);
-                            return run_singleplayer("saves/" + chosen, opts);
+                            play_options new_opts = opts;
+                            new_opts.start_on_title = false;
+                            if (next_req != nullptr) {
+                                next_req->switch_world = true;
+                                next_req->target = "saves/" + chosen;
+                                next_req->opts = std::move(new_opts);
+                                return 0;
+                            }
                         }
                         screens.enter_game();
                         break;
@@ -1150,11 +1170,19 @@ int run_singleplayer(const std::string& world_dir, const play_options& opts) {
                             target = load_portable_server("server.txt");
                         }
                         if (target.has_value()) {
-                            window.destroy();
+                            sp_opts.last_server = raw_ip;
                             (void)mc125::ui::save_options_txt("options.txt", sp_opts);
                             lw.set_player_pos(player.x, player.y, player.z);
                             (void)lw.save_level_dat(world_dir);
-                            return run_play(target->first, target->second, opts.username, opts);
+                            if (next_req != nullptr) {
+                                next_req->join_server = true;
+                                next_req->target = target->first;
+                                next_req->port = target->second;
+                                next_req->opts = opts;
+                                next_req->opts.start_on_title = false;
+                                return 0;
+                            }
+                            return 0;
                         }
                         break;
                     }
@@ -2064,7 +2092,21 @@ int main(int argc, char** argv) {
         std::filesystem::create_directories("saves/world", ec);
         std::cout << "Starting offline mode as " << opts.username
                   << " (options: options.txt, saves: saves/world)\n";
-        return run_singleplayer("saves/world", opts);
+        std::string cur_world = "saves/world";
+        play_options cur_opts = opts;
+        for (;;) {
+            next_session_request next_req;
+            const int rc = run_singleplayer(cur_world, cur_opts, &next_req);
+            if (next_req.switch_world) {
+                cur_world = std::move(next_req.target);
+                cur_opts = std::move(next_req.opts);
+                continue;
+            }
+            if (next_req.join_server) {
+                return run_play(next_req.target, next_req.port, next_req.opts.username, next_req.opts);
+            }
+            return rc;
+        }
     }
 
     if (argc == 2 && (std::string(argv[1]) == "--help" || std::string(argv[1]) == "-h")) {
@@ -2084,7 +2126,21 @@ int main(int argc, char** argv) {
 
     const std::string cmd = argv[1];
     if (cmd == "singleplayer") {
-        return run_singleplayer(argv[2], parse_play_options(argc, argv, 3));
+        std::string cur_world = argv[2];
+        play_options cur_opts = parse_play_options(argc, argv, 3);
+        for (;;) {
+            next_session_request next_req;
+            const int rc = run_singleplayer(cur_world, cur_opts, &next_req);
+            if (next_req.switch_world) {
+                cur_world = std::move(next_req.target);
+                cur_opts = std::move(next_req.opts);
+                continue;
+            }
+            if (next_req.join_server) {
+                return run_play(next_req.target, next_req.port, next_req.opts.username, next_req.opts);
+            }
+            return rc;
+        }
     }
     if (argc < 4) {
         std::cerr << "Missing host or port\n";
